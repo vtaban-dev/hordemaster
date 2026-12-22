@@ -23,7 +23,13 @@ export class BaseScene {
   readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 1, 600); private views = new Map<number, View>(); private fx = new Fx(); private terrain: Set<string>; private tiles = new THREE.Group(); private grid = new THREE.Group(); private target = new THREE.Vector3(); private want = new THREE.Vector3(); private zoom = 46; private wantZoom = 46; private hover: string | null = null; private ghost: { type: BuildingType; level: number; rot: number; id: number; mesh: THREE.Mesh; gates: THREE.Group } | null = null; private time = 0; private bridges = new THREE.Group(); private bridgeSign = ''; private ray = new THREE.Raycaster(); private smoke = 0; focusX = 0;
   constructor(private s: GameState, private pipe: Pipeline) {
     this.terrain = terrainOf(s); const sun = new THREE.DirectionalLight('#fff0d8', 3.1); sun.position.set(-32, 46, 26); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 48, bottom: -48, near: 5, far: 140 }); sun.shadow.normalBias = 0.12;
-    this.scene.add(sun, new THREE.HemisphereLight('#a8c4ff', '#c8683a', 1.35), this.tiles, this.grid, this.bridges, this.fx.group); this.landscape(); const f = hexAt(-0.2, 0.3); this.target.set(f.x, 0, f.z + (touch ? 3 : 0)); /* a phone's menu covers more of the picture */ this.want.copy(this.target);
+    this.scene.add(sun, new THREE.HemisphereLight('#a8c4ff', '#c8683a', 1.35), this.tiles, this.grid, this.bridges, this.fx.group); this.landscape(); this.showAll();
+  }
+  /** Starts with the whole base in the picture, between the bars at the top and the bottom. */
+  private showAll() {
+    const at = this.s.buildings.map(b => hexAt(b.q, b.r)), xs = at.map(p => p.x), zs = at.map(p => p.z), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+    this.zoom = this.wantZoom = THREE.MathUtils.clamp(Math.max((z1 - z0 + 13) / (touch ? 0.5 : 0.54), (x1 - x0 + 14) / (0.6 * this.camera.aspect)), 46, 70);
+    this.target.set((x0 + x1) / 2, 0, (z0 + z1) / 2 + this.zoom * (touch ? 0.05 : 0.035)); this.want.copy(this.target);
   }
   private landscape() {
     const k = new Kit(), r = rng(this.s.seed); k.cyl(260, 1, { color: '#8f4527', at: [0, -9, 0] }, 40);
@@ -70,16 +76,16 @@ export class BaseScene {
   }
   pointer(mx: number, my: number) { const h = this.hexUnder(mx, my); if (h && h !== this.hover) { this.hover = h; const g = this.ghost; if (g) { const [q, r] = h.split(',').map(Number); g.rot = autoRotate(this.s.buildings, { id: g.id, type: g.type, q, r, rot: g.rot }, this.terrain) ?? g.rot; } this.hoverGhost(); } else if (!this.ghost) this.hover = h; return this.at(h); }
   at(h: string | null) { return h ? this.s.buildings.find(b => key(b.q, b.r) === h) ?? null : null; }
-  pan(dx: number, dy: number) { const k = this.zoom * 0.0011; this.want.x = THREE.MathUtils.clamp(this.want.x - dx * k, -36, 36); this.want.z = THREE.MathUtils.clamp(this.want.z - dy * k * 1.35, -34, 34); }
+  pan(dx: number, dy: number) { const k = this.zoom * 0.0011; this.want.x = THREE.MathUtils.clamp(this.want.x - dx * k, -36, 36); this.want.z = THREE.MathUtils.clamp(this.want.z - dy * k * 1.16, -34, 34); }
   zoomBy(d: number) { this.wantZoom = THREE.MathUtils.clamp(this.wantZoom + d * 4, 24, 72); }
   look(b: Building) { const p = hexAt(b.q, b.r); this.want.set(p.x, 0, p.z); this.wantZoom = Math.min(this.wantZoom, 34); }
   /** Where the sign of a building goes: the near corner of its plinth, with the size of things there. */
-  signSpot(b: Building) { const p = hexAt(b.q, b.r), v = new THREE.Vector3(p.x, 0, p.z + 4.35).project(this.camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight, k: THREE.MathUtils.clamp(innerHeight / 17 / this.zoom, touch ? 0.85 : 0.68, 1.15) }; }
+  signSpot(b: Building) { const p = hexAt(b.q, b.r), v = new THREE.Vector3(p.x, 0, p.z + 4.35).project(this.camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight, k: THREE.MathUtils.clamp(innerHeight / 17 / this.zoom, touch ? 0.66 : 0.68, 1.15) }; }
   screen(b: Building) { const p = hexAt(b.q, b.r), v = new THREE.Vector3(p.x, 0, p.z + 5).project(this.camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; }
   celebrate(b: Building) { const p = hexAt(b.q, b.r); this.fx.shell({ x: p.x, y: 1, z: p.z }, 1, 7, 0.7, '#ffb000', 2); for (let i = 0; i < 24; i++) { const a = i / 24 * 6.28; this.fx.add({ at: { x: p.x, y: 2, z: p.z }, vel: { x: Math.cos(a) * 7, y: 7 + Math.random() * 4, z: Math.sin(a) * 7 }, g: 14, size: 0.22, end: 0.08, life: 1.1, sprite: 'shard', color: ['#ffb000', '#45d8ff', '#ffffff'][i % 3], glow: 1.4, spin: 8 }); } }
 
   frame(dt: number, now: number) {
-    this.time += dt; this.sync(dt, now); const k = 1 - Math.exp(-dt * 7); this.target.lerp(this.want, k); this.zoom += (this.wantZoom - this.zoom) * k; const c = this.camera, off = this.focusX * this.zoom * 0.27; c.position.set(this.target.x + off, this.zoom * 0.76, this.target.z + this.zoom * 0.66); c.lookAt(this.target.x + off, 0, this.target.z);
+    this.time += dt; this.sync(dt, now); const k = 1 - Math.exp(-dt * 7); this.target.lerp(this.want, k); this.zoom += (this.wantZoom - this.zoom) * k; const c = this.camera, off = this.focusX * this.zoom * 0.27; c.position.set(this.target.x + off, this.zoom * 0.87, this.target.z + this.zoom * 0.52); c.lookAt(this.target.x + off, 0, this.target.z);
     if ((this.smoke -= dt) < 0) { this.smoke = 0.5; for (const b of this.s.buildings) if (b.type === 'forge' || b.type === 'chem') { const p = hexAt(b.q, b.r); this.fx.add({ at: { x: p.x, y: 6.3, z: p.z - 1 }, vel: { x: 0.5 + Math.random() * 0.5, y: 1.7, z: Math.random() - 0.5 }, size: 0.3, end: 1.0, life: 2, sprite: 'puff', color: b.type === 'forge' ? '#d8a88a' : '#b8e8a8', spin: 0.4 }); } }
     this.fx.update(dt); env.uEnvAccent.value.set('#ff9a3c'); env.uEnvLamp.value.set('#fff0d0'); env.uEnvSky.value.set('#7fb0ff'); env.uEnvGround.value.set('#b8602e'); const u = this.pipe.look.uniforms; u.uFog.value.set('#f0a878'); u.uFogNear.value = 55; u.uFogFar.value = 210; u.uFogMax.value = 0.9; u.uSkyTop.value.set('#5a7fd4'); u.uSkyLow.value.set('#ffc890'); this.pipe.render(this.scene, c, dt);
   }
