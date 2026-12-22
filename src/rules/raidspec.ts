@@ -70,7 +70,8 @@ export function rivalBases(playerLevel: number, seed: number): NpcBase[] {
   const r = rng(seed * 104729 + 7);
   return [0, 1, 2].map(i => {
     const level = Math.max(1, playerLevel - 1 + i);
-    const lv = (meta: number) => Math.max(1, Math.min(5, Math.round((level * 10) / meta)));
+    // slower than the player's level: levels come fast, the guns and armor to go with them do not
+    const might = 1 + (level - 1) * T.mutants.rivalGrowth, lv = (meta: number) => Math.max(1, Math.min(5, Math.round((might * 10) / meta)));
     const count = 2 + Math.min(3, Math.floor(level / 3)) + (i === 2 ? 1 : 0);
     const wave = (hard: number): WaveUnit[] => {
       const out: WaveUnit[] = [{ role: 'Grunt', level: lv(10), count: 1 + Math.floor(r() * 2) }];

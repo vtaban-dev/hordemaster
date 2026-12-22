@@ -462,7 +462,7 @@ export class Raid {
     if (this.ride) { this.time += dt; const done = this.ride.update(dt); this.fx.update(dt); this.updateLight(dt); if (done) { if (this.ride.kind === 'arrive') { this.away = this.ride.t - LIFTOFF; this.begin(); } else this.land(); } return; }
     const real = dt; dt = this.pace(real); if (this.stop > 0) { this.stop -= real; dt *= 0.1; }
     if (this.away >= 0) { this.away += dt; const s = this.rooms[0].room.ship!, g = s.group.position; s.leave(this.away, this.time); if (this.away < 5) sound.engine(s.power, Math.hypot(this.rooms[0].room.x + g.x - this.camera.position.x, g.y, this.rooms[0].room.z + g.z - this.camera.position.z)); if (this.away > 7) this.away = -1; }
-    this.time += dt; this.stateTime += dt; const p = this.player; this.tokens = Math.min(3, this.tokens + dt * (7 + this.spec.level));
+    this.time += dt; this.stateTime += dt; const p = this.player; this.tokens = Math.min(3, this.tokens + dt * (R.shotsPerSec + R.shotsPerLevel * this.spec.level));
     if (this.state === 'play') {
       if (this.last) this.updateFinale(real); else this.updatePlayer(dt, real); this.clock -= dt; const c = Math.ceil(this.clock); if (c <= 10 && c !== this.lastTick && c >= 0) { this.lastTick = c; sound.play('tick'); } if (this.clock <= 0) { this.hud.toast('Out of time', 'warn'); this.end(false); }
     } else if (this.state === 'dead') { p.vx = p.vz = 0; if (this.stateTime > 3) { if (this.lives >= 0) this.revive(); else this.end(false); } }
