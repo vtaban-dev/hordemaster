@@ -1,10 +1,11 @@
 import { NPC_BASES, type NpcBase } from './data';
+import { pace } from './pace';
 import type { RaidResult } from './economy';
 
 /** Three stars on every base of the road: take it, take it without dying, and one thing of its own. A star once won stays. */
 export interface Aim { text: string; done: (r: RaidResult) => boolean }
 export function aims(b: NpcBase): Aim[] {
-  const i = NPC_BASES.indexOf(b), n = b.rooms.length, time = n * 38 + 8, row = 8 + Math.floor(i / 2), heads = n * 3 + (i >> 1);
+  const i = NPC_BASES.indexOf(b), way = pace(b, i), time = way.length * 45, row = 8 + Math.floor(i / 2), heads = way.filter(r => !r.mood).length * 3 + (i >> 1);
   const own: Aim[] = [
     { text: `Finish within ${Math.floor(time / 60)}:${String(time % 60).padStart(2, '0')}`, done: r => r.seconds <= time },
     { text: `${row} kills in a row`, done: r => r.streak >= row },

@@ -41,8 +41,10 @@ export class Enemy {
   /** Back to the beat, as if nothing had happened. */
   settle() { if (!this.beat) return; this.watch = new Watch(this.beat); this.path = []; this.mode = 'think'; this.goal = null; this.wantCrouch = false; this.windup = 0; }
   /** It knows. With `shout`, so does everybody in earshot. */
-  alert(shout: boolean) { if (!this.watch) return; this.watch = null; this.alertAt = this.raid.time; this.path = []; this.mode = 'think'; this.cool = Math.max(this.cool, 0.5); if (shout) noise(this.raid, this.x, this.z, T.patrol.shout); this.raid.spotted(this); }
+  alert(shout: boolean) { if (!this.watch) return; this.watch = null; this.alertAt = this.raid.time; this.path = []; this.mode = 'think'; this.cool = Math.max(this.cool, 0.5); if (shout) noise(this.raid, this.x, this.z, T.patrol.shout * (this.room.spec.mood === 'patrol' ? 0.45 : 1)); this.raid.spotted(this); }
   get walking() { return this.path.length > 0; } stroll(x: number, z: number) { this.go(x, z); } halt() { this.path = []; }
+  /** Thrown back by a blow, along (x, z). A boss hardly feels it. */
+  stagger(x: number, z: number) { if (this.dead || this.role === 'Boss') return; this.vx = x * 8; this.vz = z * 8; this.swing = this.windup = 0; this.cool = Math.max(this.cool, 0.9); }
   /** From behind, without a sound. */
   takeDown(dir: { x: number; z: number }) { this.hp = 0; this.die(dir, false); }
   private get mates() { return this.guard ? this.raid.allies : this.raid.enemies; }

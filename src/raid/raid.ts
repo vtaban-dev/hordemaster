@@ -47,7 +47,10 @@ interface Orb { x: number; y: number; z: number; vx: number; vy: number; vz: num
 export interface Drop { item: WeaponItem; x: number; z: number; group: THREE.Group; beam: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; age: number }
 /** One thing to do: `verb` goes on its marker in the world. */
 export interface Step { id: string; verb: string; text: string; count: string; how: string; at: number; of: number }
-export interface RoomState { room: Room; state: 'idle' | 'fight' | 'clear'; wave: number; queue: { role: Role; level: number }[]; next: number; looted: boolean; seen: boolean; props: Prop[]; /** The room's job is done, or it has none. */ done: boolean; /** Seconds until the machine blows, or -1. */ overload: number; /** Help the mutants can still call while the job is open. */ help: number }
+type Find = 'res' | 'ammo' | 'gold' | 'part';
+/** Gun parts in a base; together they are a gun. */
+const PARTS = 3;
+export interface RoomState { room: Room; state: 'idle' | 'fight' | 'clear'; wave: number; queue: { role: Role; level: number }[]; next: number; looted: boolean; seen: boolean; props: Prop[]; /** What is in each small crate, null once it is open. */ stash: (Find | null)[]; /** The room's job is done, or it has none. */ done: boolean; /** Seconds until the machine blows, or -1. */ overload: number; /** Help the mutants can still call while the job is open. */ help: number }
 
 const PLATES: Record<Role, string[]> = { Grunt: ['#5f7a4a', '#8792b0', '#3a4058'], Flusher: ['#a8323a', '#5c6474', '#2a2f3e'], Support: ['#dfe5f2', '#3f9a6a', '#4a5470'], Sniper: ['#8a6a3a', '#4a5470', '#c9b27a'], Shield: ['#e8591c', '#5c6882', '#77829c'], Bomber: ['#ffc21a', '#262a3a', '#d92f2a'], Splitter: ['#e8457a', '#6b5a8c', '#5fa3ab'], Imp: ['#e8457a', '#e8e2d2', '#6b5a8c'], Boss: ['#ff8a1f', '#5c6474', '#ffd23c'] };
 /** What the job in a room asks for. */
@@ -83,7 +86,8 @@ export class Raid {
 
   constructor(readonly spec: RaidSpec, private s: GameState, private pipe: Pipeline, private input: Input, readonly hud: Hud) {
     this.rig = new Rig('hero', lookOf(s)); this.arms = new Arms(lookOf(s)); this.suit = gear(s); this.level = playerLevel(s); if (spec.night) { this.night = new NightShift(this, spec.night); this.lives = 0; } if (s.taught && !atHome(spec)) this.coach = new Coach(s.taught); const hp = maxHealth(s), sta = maxStamina(s);
-    this.owner = factionOf(spec); this.rooms = spec.rooms.map((r, i) => ({ room: buildRoom(r, i, spec.seed, this.owner), state: r.waves.length || r.mood ? 'idle' : 'clear', wave: 0, queue: [], next: 0, looted: false, seen: i === 0, props: [], done: !r.goal, overload: -1, help: 9 }));
+    this.owner = factionOf(spec); this.rooms = spec.rooms.map((r, i) => ({ room: buildRoom(r, i, spec.seed, this.owner), state: r.waves.length || r.mood ? 'idle' : 'clear', wave: 0, queue: [], next: 0, looted: false, seen: i === 0, props: [], stash: [] as (Find | null)[], done: !r.goal, overload: -1, help: 9 }));
+    for (const r of this.rooms) r.stash = r.room.stash.map(() => { const x = Math.random(); return x < 0.5 ? 'res' : x < 0.85 ? 'ammo' : 'gold'; }); this.hideParts();
     for (const r of this.rooms) r.props = r.room.props.map(x => new Prop(x, r.room, x.kind === 'cooler' ? mutant('Grunt', Math.min(5, spec.level)).health * 14 : 1));
     const extra: Solid[] = [];
     spec.rooms.forEach((r, i) => r.links.forEach(l => { if (l.to > i) { const d = buildDoor(this.rooms[i].room, this.rooms[l.to].room, l.side); this.doors.push(d.door); extra.push(...d.solids); this.scene.add(d.door.group); } })); this.doorSolids = extra;
@@ -253,7 +257,14 @@ export class Raid {
   private takeDown(e: Enemy) {
     const p = this.player, dx = e.x - p.x, dz = e.z - p.z, l = Math.hypot(dx, dz) || 1; p.yaw = Math.atan2(dx, dz); this.jab = 1; this.shake(0.25); this.hear('slam', e.x, e.z); e.takeDown({ x: dx / l * 0.5, z: dz / l * 0.5 });
   }
-  /** The blow of a takedown, 1 to 0. */ private jab = 0;
+  /** The blow of a takedown or of the gun's stock, 1 to 0. */ private jab = 0; private buttAt = 0;
+  /** At arm's length the trigger swings the gun: the nearest mutant in front takes the stock and staggers back. */
+  private butt() {
+    const p = this.player; if (this.time < this.buttAt || p.air) return; let e: Enemy | null = null, near = P.buttReach;
+    for (const x of this.enemies) { const dx = x.x - p.x, dz = x.z - p.z, d = Math.hypot(dx, dz) - x.radius, a = Math.atan2(dx, dz) - p.yaw; if (!x.dead && d < near && Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 0.9) { near = d; e = x; } }
+    if (!e) return; const dx = e.x - p.x, dz = e.z - p.z, l = Math.hypot(dx, dz) || 1; this.buttAt = this.time + P.buttEvery; this.jab = 1; p.cool = Math.max(p.cool, 0.3); this.shake(0.2); this.hear('slam', e.x, e.z);
+    this.fx.add({ at: { x: e.x - dx / l * 0.3, y: 1.25 * e.scale, z: e.z - dz / l * 0.3 }, size: 0.35, end: 0.9, life: 0.14, sprite: 'star', color: '#fff0c0', glow: 2 }); const d = e.hurt(mutant('Grunt', e.level).health * P.buttShare, { x: dx, z: dz }, false, true); e.stagger(dx / l, dz / l); this.report(e, d, false);
+  }
   private queueWave(r: RoomState) { for (const u of r.room.spec.waves[r.wave]) for (let i = 0; i < u.count; i++) r.queue.push({ role: u.role, level: u.level }); r.queue.sort(() => Math.random() - 0.5); r.wave++; }
   summon(role: Role, level: number, n: number) { for (let i = 0; i < n; i++) this.room.queue.push({ role, level }); }
   get alive() { return this.enemies.filter(e => !e.dead && e.room === this.room.room).length; }
@@ -289,6 +300,7 @@ export class Raid {
     const c = r.room.chest;
     if (r.state === 'clear' && !r.looted && this.cur && c && Math.hypot(c.x - p.x, c.z - p.z) < 2.6 && p.alive) this.openChest(r);
     if (c && r.looted) c.lid.rotation.x = damp(c.lid.rotation.x, -1.9, 9, dt);
+    r.room.stash.forEach((c, i) => { const f = r.stash[i]; if (f && p.alive && this.state === 'play' && Math.hypot(c.x - p.x, c.z - p.z) < 1.9) this.openCrate(r, i, f); if (!r.stash[i]) c.lid.rotation.x = damp(c.lid.rotation.x, -1.9, 11, dt); });
     const h = r.room.haul;
     if (h) { h.load.update(this.state === 'haul' && !this.stock ? this.stateTime : -1, this.time, !this.stock && r.state === 'clear' && r.looted && this.stateTime < Haul.TIME + 0.25 || undefined); if (!this.stock && r.state === 'clear' && r.looted && this.state === 'play' && p.alive && Math.hypot(h.x - p.x, h.z - p.z) < 2.3) { this.state = 'haul'; this.stateTime = 0; sound.play('beam'); } }
   }
@@ -333,6 +345,17 @@ export class Raid {
     for (const k of RES) if (l[k]) for (let i = 0; i < 9; i++) this.orb(c.x, 0.9, c.z, k, l[k]! / 9, true); for (let i = 0; i < 3; i++) this.orb(c.x, 0.9, c.z, 'ammo', 0.34, true);
     if (r.room.spec.goal) { const won = prizes(Math.random, [...this.s.weapons, ...this.found], this.level + Math.floor(this.spec.level / 3), this.spec.name === 'Miners 1'), a = Math.atan2(r.room.z - c.z, r.room.x - c.x); won.forEach((w, i) => { const b = a + (i - (won.length - 1) / 2) * 0.95; this.lay(w, c.x + Math.cos(b) * 2.5, c.z + Math.sin(b) * 2.5); }); return; }
     if (!this.spec.drill && Math.random() < R.chestWeaponChance + (r.room.spec.type === 'hq' ? 0.65 : 0)) this.drop(c.x, c.z, r.room.spec.type === 'hq' ? 1 : 0);
+  }
+  private partsFound = 0;
+  /** The parts of one gun, spread over crates before the last room. */
+  private hideParts() { const all = this.rooms.slice(1, -1).flatMap(r => r.stash.map((_, i) => ({ r, i }))); if (all.length > PARTS) for (let n = 0; n < PARTS; n++) { const { r, i } = all.splice(Math.floor(Math.random() * all.length), 1)[0]; r.stash[i] = 'part'; } }
+  private openCrate(r: RoomState, i: number, f: Find) {
+    const c = r.room.stash[i], kinds = RES.filter(k => k in r.room.spec.loot), res = kinds[Math.floor(Math.random() * kinds.length)] ?? 'metal', p = this.player; r.stash[i] = null; this.hear('chest', c.x, c.z); this.fx.add({ at: { x: c.x, y: 0.7, z: c.z }, size: 0.4, end: 1, life: 0.22, sprite: 'star', color: '#7dffe4', glow: 2 });
+    if (f === 'res') for (let n = 0; n < 4; n++) this.orb(c.x, 0.7, c.z, res, Math.round(R.lootPerRoomBase * R.lootLevelGrowth ** (this.spec.level - 1) * R.crateShare / 4), true);
+    else if (f === 'ammo') for (let n = 0; n < 2; n++) this.orb(c.x, 0.7, c.z, 'ammo', 0.4, true);
+    else if (f === 'gold') for (let n = 0; n < 2; n++) this.orb(c.x, 0.7, c.z, 'gold', 1, true);
+    else if (++this.partsFound < PARTS) { sound.play('loot'); this.hud.toast(`Gun part ${this.partsFound} of ${PARTS}`, 'good'); }
+    else { this.hud.toast('All gun parts found. It is yours', 'good'); this.drop(p.x, p.z, 1); }
   }
   private orb(x: number, y: number, z: number, res: Orb['res'], amount: number, home: boolean) { const a = Math.random() * 6.28, k = 1.5 + Math.random() * 3; this.orbs.push({ x, y, z, vx: Math.cos(a) * k, vy: 4 + Math.random() * 3, vz: Math.sin(a) * k, age: 0, res, amount, home }); }
   private drop(x: number, z: number, min = 0) {
@@ -440,6 +463,7 @@ export class Raid {
     if (touch && trig && !g.ammo && !g.reserve) { const n = this.slots.findIndex(x => x && (x.ammo || x.reserve)); if (n >= 0) { pick(n); return; } } // a dry gun hands over to the next one
     // every gun dry in a locked room would be the end of the raid: the ship sends more
     if (this.slots.every(s => !s || !s.ammo && !s.reserve) && !this.orbs.some(o => o.res === 'ammo' && o.home)) { for (let n = 0; n < 3; n++) this.orb(p.x, 6, p.z, 'ammo', 0.5, true); this.hud.toast('Ammo from the ship', 'good'); }
+    if (trig && p.dodge <= 0 && !p.burst) this.butt();
     if (trig && p.cool <= 0 && p.reload <= 0 && p.dodge <= 0 && !p.burst) { if (g.ammo) { p.burst = Math.min(w.burst, g.ammo); p.burstT = 0; p.cool = 1 / (w.rate * (1 + 0.25 * this.has('rapid'))); } else if (i.clicked.has(0)) { sound.play('empty'); this.hud.toast('Out of ammo. Switch weapon.', 'warn'); } }
     if (p.burst > 0 && p.burstT <= 0) { p.burst--; p.burstT = 0.065; this.fire(); }
     if (i.pressed.has('KeyE')) { if (this.near) this.take(this.near); else if (this.prey) this.takeDown(this.prey); else this.night?.buy(); }

@@ -183,6 +183,6 @@ input[type=range] { accent-color: var(--y); height: 26px; }
 .gauge { position: fixed; left: 50%; bottom: 4px; transform: translateX(-50%); z-index: 90; font-size: 15px; font-weight: 600; color: #9fb0d8; pointer-events: none; }
 
 /* calm rooms */
-.hud.calm .clock { opacity: .45; } .rooms small { opacity: .75; font-weight: 600; } .touch .rooms { gap: 4px; } .touch .rooms span { padding: 2px 8px; font-size: 17px; }
+.hud.calm .clock { opacity: .45; } .rooms small { opacity: .75; font-weight: 600; } .touch .rooms { gap: 4px; } .touch .rooms span { padding: 2px 8px; font-size: 17px; } .touch .rooms:has(span:nth-child(6)) { gap: 3px; } .touch .rooms:has(span:nth-child(6)) span { padding: 0 7px; font-size: 16px; } .touch .rooms:has(span:nth-child(6)) small { display: none; }
 .letter { position: absolute; left: 28px; top: 34%; width: 300px; padding: 14px 18px 16px; background: #f2ead8; color: #2a2436; text-shadow: none; transform: rotate(-1.5deg) translateX(-24px); opacity: 0; transition: .3s; } .letter.on { opacity: 1; transform: rotate(-1.5deg); } .letter b { font: 21px var(--head, "Jockey One"); color: #a8421c; } .letter p { font-size: 18px; line-height: 1.3; font-weight: 600; margin-top: 4px; }
 .touch .letter { left: 24px; top: 92px; width: 330px; padding: 8px 14px 10px; } .touch .letter p { font-size: 15px; line-height: 1.22; }

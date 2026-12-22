@@ -32,10 +32,10 @@ export class Watch {
 /** Puts the crew of a calm room on its beats, away from the way in. */
 export function post(raid: Raid, r: RoomState) {
   const { room } = r, n = sideDir(room.spec.links[0].side), gate = { x: room.x + n.x * (APOTHEM - 2), z: room.z + n.z * (APOTHEM - 2) }, off = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
-  const cells = room.nav.freeCells.filter(c => off(c, gate) > 12), taken: { x: number; z: number }[] = [], reach = (c: { x: number; z: number }) => room.nav.path(c.x, c.z, gate.x, gate.z).length > 0;
-  const choose = (ok: (c: { x: number; z: number }) => boolean, score: (c: { x: number; z: number }) => number) => { let best = null as { x: number; z: number } | null, top = -Infinity; for (let i = 0; i < 60; i++) { const c = cells[Math.floor(Math.random() * cells.length)], s = score(c); if (s > top && ok(c) && reach(c)) { best = c; top = s; } } return best; };
+  const cells = room.nav.freeCells.filter(c => off(c, gate) > 12), taken: { x: number; z: number }[] = [];
+  const choose = (ok: (c: { x: number; z: number }) => boolean, score: (c: { x: number; z: number }) => number) => { let best = null as { x: number; z: number } | null, top = -Infinity; for (let i = 0; i < 60; i++) { const c = cells[Math.floor(Math.random() * cells.length)], s = score(c); if (s > top && ok(c)) { best = c; top = s; } } return best; };
   for (const u of room.spec.waves.flat()) for (let i = 0; i < u.count; i++) {
-    const still = u.role === 'Sniper', at = choose(c => taken.every(t => off(t, c) > 7), c => still ? off(c, gate) + rnd(0, 5) : rnd(0, 1)) ?? cells.find(reach) ?? gate; taken.push(at);
+    const still = u.role === 'Sniper', at = choose(c => taken.every(t => off(t, c) > 7), c => still ? off(c, gate) + rnd(0, 5) : rnd(0, 1)) ?? cells[0] ?? gate; taken.push(at);
     const points = [at]; if (!still) for (let k = 0; k < 2; k++) { const c = choose(q => points.every(t => off(t, q) > 4 && off(t, q) < 13), () => Math.random()); if (c) points.push(c); }
     const yaw = still ? Math.atan2(gate.x - at.x, gate.z - at.z) : rnd(-Math.PI, Math.PI), e = new Enemy(raid, u.role, u.level, room, { x: at.x, z: at.z, ox: at.x, oz: at.z }).place(at.x, at.z, yaw); e.beat = { points, yaw }; e.settle(); raid.enemies.push(e);
   }

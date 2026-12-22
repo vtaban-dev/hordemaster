@@ -41,6 +41,7 @@ export interface PropSpot { kind: 'barrel' | 'cooler'; solid: Solid }
 export interface Room {
   /** Night Shift: what takes scrap, the chest among them. */ machines: Machine[];
   spec: RoomSpec; index: number; /** No roof: the pad and the yards. */ open: boolean; x: number; z: number; group: THREE.Group; solids: Solid[]; nav: NavGrid; spawns: Spawn[]; covers: Cover[];
+  /** Small crates along the walls. */ stash: { x: number; z: number; lid: THREE.Object3D }[];
   chest: { x: number; z: number; lid: THREE.Object3D } | null; /** What the raid is after, stacked for the ship. */ haul: { x: number; z: number; load: Haul } | null; theme: Theme;
   /** the pad only: the ship, and what it blocks while it is parked */
   ship: Ship | null; berth: Solid[]; props: PropSpot[]; /** The machine in the middle, by itself where it can blow up. */ core: THREE.Mesh | null;
@@ -50,6 +51,7 @@ let worldMat: ReturnType<typeof inkMaterial> | null = null;
 export const inkWorld = () => (worldMat ??= inkMaterial(true));
 const lampMat = () => new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Color('#ff2a1e') } }, vertexShader: 'varying float d; varying vec3 n; void main(){ vec4 mv = modelViewMatrix*vec4(position,1.); d=-mv.z; n=normalMatrix*normal; gl_Position=projectionMatrix*mv; }', fragmentShader: 'layout(location = 1) out highp vec4 gInfo; uniform vec3 c; varying float d; varying vec3 n; void main(){ gl_FragColor=vec4(c*2.6,1.); gInfo=vec4(normalize(n),d); }' });
 
+const stashLid = () => { const k = new Kit(); k.box(0.96, 0.2, 0.64, { color: '#2fcdbb', panel: 0.6, at: [0, 0.1, 0.31] }, 0.08, [0.94, 0.8]); for (const s of [-1, 1]) k.box(0.12, 0.22, 0.68, { color: '#262c42', at: [s * 0.32, 0.1, 0.31] }, 0.03); return k.build(); };
 /** Places props, their colliders and cover points in room-local space. */
 class Builder {
   readonly kit = new Kit(); readonly shell = new Kit(); readonly solids: Solid[] = []; readonly spots: { x: number; z: number; r: number }[] = []; readonly covers: Cover[] = [];
@@ -105,13 +107,16 @@ class Builder {
     }
     for (const e of m.gaps) frame(e, () => { kit.box(L, 0.55, 0.6, { color: t.trim, panel: 0.6, at: [0, H - 0.25, 0] }, 0.1); kit.box(1.5, 0.2, 0.66, { color: '#5affc8', glow: 1.7, at: [0, H - 0.25, 0] }, 0.04); });
     // a small hex holds gear against one partition or a barrier in the middle, never both: that would close it
-    m.cells.forEach((c, i) => {
+    const gear = new Set<number>(); m.cells.forEach((c, i) => {
       const u = rand(), k = c.shut[Math.floor(rand() * c.shut.length)], turn = Math.floor(rand() * 3) * Math.PI / 3; if (i === m.nook || !c.far || c.far === m.way) return;
-      if (u < 0.4 && k !== undefined) { const d = sideDir(k), r = -k * Math.PI / 3 - Math.PI / 2, x = c.x + d.x * 2.45, z = c.z + d.z * 2.45; kit.push([x, 0, z], [0, r, 0]); clutter(kit, { ...t, type: this.type }, rand); kit.pop(); this.block(x, z, r, 1.9, 1.16, 1.5); }
-      else if (u < 0.7) this.barrier(c.x, c.z, turn, 2);
+      if (u < 0.3 && k !== undefined) { gear.add(i); const d = sideDir(k), r = -k * Math.PI / 3 - Math.PI / 2, x = c.x + d.x * 2.45, z = c.z + d.z * 2.45; kit.push([x, 0, z], [0, r, 0]); clutter(kit, { ...t, type: this.type }, rand); kit.pop(); this.block(x, z, r, 1.9, 1.16, 1.5); }
+      else if (u < 0.55) { gear.add(i); this.barrier(c.x, c.z, turn, 2); }
     });
+    // dead ends first: whoever looks behind the corner finds something
+    this.loose = m.cells.map((c, i) => ({ c, i, k: c.shut, r: c.shut.length + rand() })).filter(x => x.i !== m.nook && x.k.length && !gear.has(x.i)).sort((a, b) => b.r - a.r).slice(0, 5).map(({ c, k }) => { const s = k[Math.floor(rand() * k.length)], d = sideDir(s); return { x: c.x + d.x * 2.62, z: c.z + d.z * 2.62, a: s * Math.PI / 3 }; });
     this.reserve(0, 0, APOTHEM); const end = m.cells[m.nook], k = end.shut[end.shut.length >> 1], d = sideDir(k); return { x: end.x + d.x * 2.3, z: end.z + d.z * 2.3, a: k * Math.PI / 3 };
   }
+  /** Where the maze wants its crates. */ loose: { x: number; z: number; a: number }[] = [];
   private posts: { x: number; z: number }[] = [];
   /** A long steel box, dropped where the crane felt like it. */
   container(x: number, z: number, rot: number, color: string) {
@@ -382,12 +387,20 @@ export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Fa
   if (enemy && spec.waves.length) { // fuel in pairs, so that one lights the next
     for (let i = 0; i < (goal ? 5 : 3); i++) { const p = find(7, 14, 0.4); if (!p) continue; for (const s of [-0.47, 0.47]) spots.push({ kind: 'barrel', x: p.x - Math.sin(p.a) * s, z: p.z + Math.cos(p.a) * s, r: 0.4, h: 1.15 }); b.reserve(p.x, p.z, 2.6); }
   }
+  const stash: Room['stash'] = [];
+  // a crate has to be in reach: behind the big gear there are pockets nobody gets into
+  const ground = enemy && !pad ? new NavGrid(0, 0, [...b.solids, ...spots.map(p => cylSolid(p.x, p.z, p.r, p.h))], APOTHEM, 0.55, maze ? 0.5 : 1) : null, gate = sideDir(inward);
+  if (ground) for (const p of maze ? b.loose : Array.from({ length: yard ? 4 : spec.mood ? 3 : 2 }, () => { const q = find(8, 14.6, 0.5); if (q) b.reserve(q.x, q.z, 1.2); return q; })) {
+    if (!p) continue; const fx = p.x - Math.cos(p.a) * 1.3, fz = p.z - Math.sin(p.a) * 1.3, end = ground.path(gate.x * 14.5, gate.z * 14.5, fx, fz).pop(); if (!end || Math.hypot(end.x - fx, end.z - fz) > 0.8) continue;
+    const face = -p.a - Math.PI / 2; kit.push([p.x, 0, p.z], [0, face, 0]); kit.box(0.94, 0.42, 0.62, { color: '#1fa89a', panel: 0.6, at: [0, 0.23, 0] }, 0.07); for (const s of [-1, 1]) kit.box(0.12, 0.47, 0.67, { color: t.trim, at: [s * 0.32, 0.24, 0] }, 0.03); kit.box(0.2, 0.16, 0.06, { color: '#7dffe4', glow: 1.8, at: [0, 0.32, 0.32] }, 0.02); kit.pop();
+    const hinge = new THREE.Group(), lid = new THREE.Mesh(stashLid(), inkWorld()); hinge.position.set(p.x, 0.44, p.z); hinge.rotation.y = face; lid.position.z = -0.31; lid.castShadow = true; hinge.add(lid); group.add(hinge); b.solids.push(cylSolid(p.x, p.z, 0.42, 0.6)); stash.push({ x: x + p.x, z: z + p.z, lid });
+  }
   const props = spots.map((p): PropSpot => ({ kind: p.kind, solid: cylSolid(x + p.x, z + p.z, p.r, p.h) }));
   const move = (s: Solid) => ({ ...s, x: s.x + x, z: s.z + z }), solids = [...b.solids.map(move), ...walls, ...props.map(p => p.solid)], nav = new NavGrid(x, z, solids, APOTHEM, 0.55, maze ? 0.5 : 1);
   const mesh = (k: Kit, cast: boolean) => { const m = new THREE.Mesh(k.build(), inkWorld()); m.castShadow = cast; m.receiveShadow = true; group.add(m); };
   mesh(shell, false); mesh(kit, true);
   if (pad) { group.add(lay(emblem(owner.id, 5, t.accent, 0.8), 6, 0, -Math.PI / 2), lay(label(owner.sign, owner.id === 'home' ? 1.6 : 1.1, '#eef2fb', 0.8), 2.2, 11, 0)); }
-  return { machines, spec, index, open, x, z, group, solids, nav, spawns, theme: t, chest, haul, props, core, ship: dock?.ship ?? null, berth: dock?.berth.map(move) ?? [], covers: b.covers.map(c => ({ ...c, x: c.x + x, z: c.z + z })).filter(c => nav.free(c.x, c.z)) };
+  return { machines, spec, index, open, x, z, group, solids, nav, spawns, theme: t, chest, stash, haul, props, core, ship: dock?.ship ?? null, berth: dock?.berth.map(move) ?? [], covers: b.covers.map(c => ({ ...c, x: c.x + x, z: c.z + z })).filter(c => nav.free(c.x, c.z)) };
 }
 
 /** Corridor between two rooms with a sliding door in the middle. */

@@ -109,6 +109,9 @@ export class NavGrid {
       const q = { ...p }; pushOut(q, radius, solids);
       if (Math.hypot(q.x - p.x, q.z - p.z) > 0.12) this.blocked[i] = 1;
     }
+    // only the largest stretch of floor counts: who touches a pocket between two obstacles still finds the way out
+    const part = new Int32Array(N * N), size = [0]; for (let i = 0; i < N * N; i++) { if (this.blocked[i] || part[i]) continue; const q = [i], id = size.length; part[i] = id; for (const c of q) for (const n of [c % N ? c - 1 : -1, c % N < N - 1 ? c + 1 : -1, c - N, c + N]) if (n >= 0 && n < N * N && !this.blocked[n] && !part[n]) { part[n] = id; q.push(n); } size.push(q.length); }
+    const main = size.indexOf(Math.max(...size)); for (let i = 0; i < N * N; i++) if (part[i] !== main) this.blocked[i] = 1;
   }
   private at(i: number) { const N = this.n; return { x: this.cx + ((i % N) - N / 2 + 0.5) * this.step, z: this.cz + (Math.floor(i / N) - N / 2 + 0.5) * this.step }; }
   private cell(x: number, z: number) {
@@ -132,7 +135,7 @@ export class NavGrid {
   path(ax: number, az: number, bx: number, bz: number): { x: number; z: number }[] {
     const N = this.n, start = this.snap(this.cell(ax, az)), goal = this.snap(this.cell(bx, bz));
     if (start === goal) return [{ x: bx, z: bz }];
-    const g = new Float32Array(N * N).fill(Infinity), from = new Int32Array(N * N).fill(-1), heap: [number, number][] = [[0, start]];
+    const /** In full precision: rounded costs look cheaper every time they are met again, and the search never ends. */ g = new Float64Array(N * N).fill(Infinity), from = new Int32Array(N * N).fill(-1), heap: [number, number][] = [[0, start]];
     const gx = goal % N, gz = Math.floor(goal / N);
     g[start] = 0;
     while (heap.length) {

@@ -218,10 +218,9 @@ export const isBossBase = (name: string) => Object.values(BOSSES).some(b => b.na
     const entries = [...rooms.get(base.name)!].map(([k, waves]): NpcRoom => ({ type: ROOM_TYPE(k), waves: waves.filter(Boolean) }));
     base.rooms = [...entries.filter(e => e.type !== 'hq'), ...entries.filter(e => e.type === 'hq')];
   }
-  // The first base with ups and downs: slip in, clear the corridors, one fight behind locked doors, a breather, the yard, the finale.
+  // The first base with ups and downs: in through the corridors, one fight behind locked doors, a breather, the yard, the finale.
   const paced = NPC_BASES.find(b => b.name === 'Miners 2')!, [forge, hq] = paced.rooms, g = (role: Role, count: number): WaveUnit => ({ role, level: 1, count });
   paced.rooms = [
-    { type: 'junk', mood: 'patrol', waves: [[g('Grunt', 3)]] },
     { type: 'workshop', mood: 'maze', waves: [[g('Grunt', 5)]] }, forge,
     { type: 'armory', mood: 'quiet', waves: [], note: 'Day 212. The Foreman says the drill is safe. The Foreman says it from the other side of the yard. Snipers get the good chairs now. Whoever took my mug: I know where you sleep.' },
     { type: 'silo', mood: 'yard', waves: [[g('Grunt', 2), g('Sniper', 2)]] }, hq,
