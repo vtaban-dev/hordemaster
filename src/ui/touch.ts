@@ -11,9 +11,9 @@ export function touchControls(hud: HTMLElement, input: Input, pause: () => void)
   const fire = key('fire', 'ammo', 'Fire'), aim = key('aim', 'aim', 'Aim'), stop = key('stop', 'pause', 'Pause'), dodge = key('dodge', 'dodge', 'Dodge, hold to crouch'); key('jump', 'jump', 'Jump', 'Space');
   hud.querySelector<HTMLElement>('.arms')!.dataset.tap = 'NextGun'; hud.querySelector<HTMLElement>('.arms .ammo')!.dataset.tap = 'KeyR'; hud.querySelector<HTMLElement>('.near')!.dataset.tap = 'KeyE';
   /** Follows one finger from landing to lifting. A newer finger takes the control over: phones now and then never report that a finger has lifted, and waiting for it would leave the control dead. */
-  const lift: (() => void)[] = [], follow = (on: HTMLElement, down: (e: PointerEvent) => void, drag: (e: PointerEvent, dx: number, dy: number) => void, up: () => void) => {
+  const lift: (() => void)[] = [], follow = (on: HTMLElement, down: (e: PointerEvent) => void, drag: (e: PointerEvent, dx: number, dy: number) => void, up: () => void, only = '') => {
     let id = -1, x = 0, y = 0; const drop = () => { if (id >= 0) { id = -1; up(); } }, end = (e: PointerEvent) => { if (e.pointerId === id) drop(); }; lift.push(drop);
-    on.addEventListener('pointerdown', e => { drop(); id = e.pointerId; x = e.clientX; y = e.clientY; try { on.setPointerCapture(id); } catch { /* already lifted again */ } down(e); });
+    on.addEventListener('pointerdown', e => { if (only && !(e.target as HTMLElement).closest(only)) return; drop(); id = e.pointerId; x = e.clientX; y = e.clientY; try { on.setPointerCapture(id); } catch { /* already lifted again */ } down(e); });
     on.addEventListener('pointermove', e => { if (e.pointerId !== id) return; drag(e, e.clientX - x, e.clientY - y); x = e.clientX; y = e.clientY; });
     on.addEventListener('lostpointercapture', end); for (const t of ['pointerup', 'pointercancel'] as const) addEventListener(t, end);
   };
@@ -30,6 +30,8 @@ export function touchControls(hud: HTMLElement, input: Input, pause: () => void)
   // a tap rolls; a thumb that stays down keeps the hero low until it lifts
   let low = 0; follow(dodge, () => { input.pressed.add('AltLeft'); low = window.setTimeout(() => { input.pressed.add('ControlLeft'); input.down.add('ControlLeft'); }, 320); }, turn, () => { clearTimeout(low); input.down.delete('ControlLeft'); });
   aim.addEventListener('pointerdown', () => { if (!input.buttons.delete(2)) input.buttons.add(2); });
+  // a thumb that lands on a skill, jump or aim and stays down turns the view like anywhere else
+  follow(hud, () => undefined, turn, () => undefined, '.skill, .aim, .jump, .arms, .near');
   stop.addEventListener('click', pause);
   hud.addEventListener('pointerdown', e => { const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tap]'); if (t) input.pressed.add(t.dataset.tap!); });
 }
