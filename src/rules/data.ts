@@ -159,8 +159,10 @@ for (const r of parseCsv(skillsCsv)) {
 }
 
 export interface Tech { alias: string; name: string; kind: 'weapon' | 'armor'; cost: number; time: number; labLevel: number; needs: string | null }
+/** The old sheets left these without a name. */
+const TECH_NAMES: Record<string, string> = { Research_9: 'Twin Feeds', Research_10: 'Heavy Barrels', Research_11: 'Smart Magazines', Research_12: 'Wide Chokes', Research_13: 'Long Range Optics', Research_14: 'Overclocked Bolts', Research_15: 'Belt Drive', Research_16: 'Black Market Blueprints', Research_F: 'Impact Gel', Research_H: 'Servo Muscles', Research_I: 'Storm Coils' };
 const techs = (csv: string, kind: 'weapon' | 'armor') => parseCsv(csv).map((r, i, all): Tech => ({
-  alias: r.alias, name: r.tech, kind, cost: n(r.research_cost_machinery), time: n(r.research_time_sec),
+  alias: r.alias, name: TECH_NAMES[r.alias] ?? r.tech, kind, cost: n(r.research_cost_machinery), time: n(r.research_time_sec),
   labLevel: n(r.research_lab_level), needs: i ? all[i - 1].alias : null,
 }));
 export const TECHS: Tech[] = [...techs(weaponTechCsv, 'weapon'), ...techs(armorTechCsv, 'armor')]
@@ -179,7 +181,7 @@ export const staminaAt = (level: number) => T.player.staminaBase + T.player.stam
 export interface WaveUnit { role: Role; level: number; count: number }
 /** What a room asks of the player. Without one it is an arena: the doors lock and the mutants come in waves. In the others the doors stay open and the crew knows nothing yet: `patrol` indoors, `maze` in corridors, `yard` under the open sky. In `quiet` there is nobody. */
 export type Mood = 'patrol' | 'maze' | 'yard' | 'quiet';
-export interface NpcRoom { type: BuildingType; waves: WaveUnit[][]; mood?: Mood; /** Something to read, left behind by the crew. */ note?: string }
+export interface NpcRoom { type: BuildingType; waves: WaveUnit[][]; mood?: Mood }
 export interface NpcBase { name: string; faction: string; level: number; rooms: NpcRoom[]; blurb: string }
 
 const ROOM_TYPE = (s: string): BuildingType =>
@@ -193,14 +195,6 @@ const FACTION: Record<string, [string, string]> = {
   Plasma: ['Plasma Labs', 'They experiment. You are the control group.'],
 };
 export const NPC_BASES: NpcBase[] = [];
-/** Who waits at the end of each faction's road. The base carries the name of its boss. */
-export type BossBody = 'Boss' | 'Chairman' | 'Ohm';
-export const BOSSES: Record<string, { name: string; body: BossBody; line: string; beat: string }> = {
-  'Miners Guild': { name: 'The Foreman', body: 'Boss', line: 'Mind the drill', beat: 'Beat the Foreman' },
-  'Mecha Corp': { name: 'The Chairman', body: 'Chairman', line: 'You are not on the agenda', beat: 'Beat the Chairman' },
-  'Plasma Labs': { name: 'Professor Ohm', body: 'Ohm', line: 'Resistance is his field', beat: 'Beat Professor Ohm' },
-};
-export const isBossBase = (name: string) => Object.values(BOSSES).some(b => b.name === name);
 {
   const rooms = new Map<string, Map<string, WaveUnit[][]>>();
   for (const r of parseCsv(basesCsv)) {
@@ -222,7 +216,7 @@ export const isBossBase = (name: string) => Object.values(BOSSES).some(b => b.na
   const paced = NPC_BASES.find(b => b.name === 'Miners 2')!, [forge, hq] = paced.rooms, g = (role: Role, count: number): WaveUnit => ({ role, level: 1, count });
   paced.rooms = [
     { type: 'workshop', mood: 'maze', waves: [[g('Grunt', 5)]] }, forge,
-    { type: 'armory', mood: 'quiet', waves: [], note: 'Day 212. The Foreman says the drill is safe. The Foreman says it from the other side of the yard. Snipers get the good chairs now. Whoever took my mug: I know where you sleep.' },
+    { type: 'armory', mood: 'quiet', waves: [] },
     { type: 'silo', mood: 'yard', waves: [[g('Grunt', 2), g('Sniper', 2)]] }, hq,
   ];
   // The boss base's layout is missing from the archive (HANDOFF section 12); this one is new.

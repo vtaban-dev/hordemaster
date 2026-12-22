@@ -1,6 +1,8 @@
+import type { BossBody, BossDef } from '../rules/bosses';
+import { dye, outfit } from './outfit';
 import { markOf, MAX_PART_LEVEL, PART_SLOTS, type Look, type PartSlot } from '../rules/armor';
 import * as THREE from 'three';
-import type { BossBody, Role } from '../rules/data';
+import type { Role } from '../rules/data';
 import { boot, both, H, hand, INK, kits, muscleArm, type Dims, type Parts } from './body';
 import { chairman, doorman, half, ohm, shortFuse, twoForOne } from './horde';
 import { inkMaterial, type InkMaterial } from './ink';
@@ -415,8 +417,8 @@ export class Rig {
   private idle = Math.random() * -3; private act = Math.floor(Math.random() * 3); private yawWas: number | null = null; private spin = 0; private leanX = 0; private leanZ = 0; private side = 1; private shells = false; private hop = 0; private gestures = [0, 0, 0]; private stride = new THREE.Vector2(); private scan = 0; private wag = 0;
   private fall: { t: number; vel: THREE.Vector3; spin: number; side: number; loose: number[] } | null = null;
 
-  constructor(readonly kind: Figure, look?: Look) {
-    const { d, g } = figure(kind, look);
+  constructor(readonly kind: Figure, look?: Look, /** A mutant that made it to boss of a base. */ private readonly champ?: BossDef) {
+    const { d, g: plain } = figure(kind, look), g = champ?.champ?.hue ? Object.fromEntries(Object.entries(plain).map(([k, v]) => [k, dye(v, champ.champ!.hue)])) : plain;
     this.d = d;
     this.mat = inkMaterial(false, big(kind) ? 0.55 : 0.75);
     const part = (geo: THREE.BufferGeometry, parent: THREE.Object3D, x = 0, y = 0, z = 0) => {
@@ -439,6 +441,7 @@ export class Rig {
     if (g.gear) this.gear = part(g.gear, this.body, ...d.gear!);
     // the hero's limbs are drawn for the left side
     if (kind === 'hero') for (const o of [this.arms[0].sh, this.arms[0].pad, this.legs[0].hip]) o.scale.x = -1;
+    if (champ?.champ) { const o = outfit(champ.champ); part(o.hat, this.head); for (const a of this.arms) part(o.pads, a.pad, 0, 0.06); if (o.tool) part(o.tool, this.arms[1].el); this.root.scale.setScalar(champ.champ.size); }
     this.hold.position.set(...d.hold);
     this.chest.add(this.hold);
   }
@@ -497,7 +500,7 @@ export class Rig {
     if (this.fall) { this.updateFall(dt); return; }
     const ease = (o: number, t: number, r: number) => o + (t - o) * (1 - Math.exp(-dt * r));
     p.vx = ease(p.vx, want.vx / d.scale, 11); p.vz = ease(p.vz, want.vz / d.scale, 11); p.crouch = ease(p.crouch, want.crouch, 16); p.sprint = ease(p.sprint, want.sprint, 12); p.aim = ease(p.aim, want.aim, 16);
-    p.pitch = ease(p.pitch, want.pitch, 40); p.reload = ease(p.reload, want.reload > 0 ? bump(1 - want.reload, 0, 0.18, 0.8, 1) : 0, 18); p.throwing = big(this.kind) ? ease(p.throwing, want.throwing, 14) : ease(p.throwing, want.throwing > 0 ? 1 : 0, 20); p.strike = ease(p.strike ?? 0, want.strike ?? 0, 26);
+    p.pitch = ease(p.pitch, want.pitch, 40); p.reload = ease(p.reload, want.reload > 0 ? bump(1 - want.reload, 0, 0.18, 0.8, 1) : 0, 18); p.throwing = big(this.kind) || this.champ ? ease(p.throwing, want.throwing, 14) : ease(p.throwing, want.throwing > 0 ? 1 : 0, 20); p.strike = ease(p.strike ?? 0, want.strike ?? 0, 26);
     const roll = want.roll * want.roll * (3 - 2 * want.roll), tuck = Math.sin(roll * Math.PI);
     const gait = GAIT[this.kind], dash = Math.sin(smooth(want.dash ?? 0) * Math.PI), dx = want.dashX ?? 0, dz = want.dashZ ?? 0;
     // turning on the spot takes small steps, and the body leans into every start, stop and turn
@@ -548,8 +551,8 @@ export class Rig {
     else if (this.kind === 'Chairman') {
       this.arms[0].sh.rotation.set(-0.35 - p.aim * 0.85 - p.pitch * 0.6 + this.kick * 0.05, 0, -0.16 * (1 - p.aim)); this.arms[0].el.rotation.set(-0.5 + p.aim * 0.22, 0, 0);
       this.arms[1].sh.rotation.set(-0.3 - Math.sin(this.phase) * 0.35 * k - p.throwing * 1.9, 0, 0.2); this.arms[1].el.rotation.set(-0.7, 0, 0);
-    } else if (this.kind === 'Ohm') this.arms.forEach((a, i) => { a.sh.rotation.set(-0.55 + Math.sin(this.breathe * 1.3 + i * 2) * 0.12 - p.throwing * 1.9, 0, (i ? 1 : -1) * (0.5 + p.throwing * 0.35)); a.el.rotation.set(-0.95 + p.throwing * 0.7, 0, 0); });
-    else if (this.kind === 'Boss') {
+    } else if (this.kind === 'Ohm' || this.champ?.moves === 'spark') this.arms.forEach((a, i) => { a.sh.rotation.set(-0.55 + Math.sin(this.breathe * 1.3 + i * 2) * 0.12 - p.throwing * 1.9, 0, (i ? 1 : -1) * (0.5 + p.throwing * 0.35)); a.el.rotation.set(-0.95 + p.throwing * 0.7, 0, 0); });
+    else if (this.kind === 'Boss' || this.champ?.moves === 'smash') {
       this.arms[0].sh.rotation.set(-0.5 + p.throwing * -2.1 + Math.sin(this.phase) * 0.2 * k, 0, -0.35); this.arms[0].el.rotation.set(-0.7 + p.throwing * 0.6, this.phase * 0, 0);
       this.arms[1].sh.rotation.set(-0.3 - Math.sin(this.phase) * 0.4 * k - p.throwing * 1.8, 0, 0.35); this.arms[1].el.rotation.set(-0.6, 0, 0);
     } else if (this.weapon) {

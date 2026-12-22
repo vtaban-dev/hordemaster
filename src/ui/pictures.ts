@@ -4,6 +4,7 @@ import { pieceModel, Rig, REST, figureHeight } from '../gfx/characters';
 import { buildingMesh } from '../gfx/buildings';
 import type { Pipeline } from '../gfx/pipeline';
 import { weaponMesh } from '../gfx/weapons';
+import type { BossDef } from '../rules/bosses';
 import type { BuildingType, Role } from '../rules/data';
 
 const cache = new Map<string, string>(); let pipe: Pipeline;
@@ -20,6 +21,10 @@ export const weaponPicture = (alias: string, rarity: number) => shot(`w${alias}$
 }, 3);
 export const figurePicture = (kind: Role | 'hero', alias: string | null, rarity = 1, full = false, look?: Look) => shot(`f${kind}${alias}${rarity}${full}${look ? JSON.stringify(look) : ''}`, full ? 300 : 180, full ? 440 : 180, s => {
   const r = new Rig(kind, look); r.setWeapon(alias, rarity); r.root.rotation.y = 0.45; r.update({ ...REST, dt: 0.016 }); s.add(r.root); s.updateMatrixWorld(true); const h = figureHeight(kind), a = full ? 300 / 440 : 1, cam = new THREE.PerspectiveCamera(20, a, 0.1, 50), y = full ? h * 0.5 : h * 0.74, d = (full ? h * 0.58 : h * 0.33) / Math.tan(10 * Math.PI / 180); cam.position.set(0, y + d * 0.05, d); cam.lookAt(0, y, 0); cam.updateMatrixWorld(); return cam;
+});
+/** A boss from the belt up, for his poster. */
+export const bossPicture = (b: BossDef) => shot(`boss${b.name}`, 330, 230, s => {
+  const r = new Rig(b.body, undefined, b), h = figureHeight(b.body) * (b.champ?.size ?? 1), a = 330 / 230, cam = new THREE.PerspectiveCamera(20, a, 0.1, 80), y = h * 0.73, d = h * 0.44 / Math.tan(10 * Math.PI / 180); r.setWeapon(b.champ && b.moves === 'gun' ? 'BalancedMG_Mk1' : null, 2); r.root.rotation.y = 0.3; for (let i = 0; i < 20; i++) r.update({ ...REST, throwing: b.champ?.tool ? 0.42 : 0, dt: 0.05 }); s.add(r.root); s.updateMatrixWorld(true); cam.position.set(0, y - d * 0.04, d); cam.lookAt(0, y, 0); cam.updateMatrixWorld(); return cam;
 });
 export const piecePicture = (slot: PartSlot, suit: string, level: number) => shot(`p${slot}${suit}${level}`, 190, 190, s => {
   const m = pieceModel(slot, suit, level), box = new THREE.Box3(), a = 1; m.rotation.y = 0.5; s.add(m); m.updateMatrixWorld(true); box.setFromObject(m); const c = box.getCenter(new THREE.Vector3()), z = box.getSize(new THREE.Vector3()), d = Math.max(z.y / 2, z.x / 2 / a) * 1.12 / Math.tan(8 * Math.PI / 180) + z.z / 2;

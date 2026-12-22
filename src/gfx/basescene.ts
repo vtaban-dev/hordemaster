@@ -58,6 +58,12 @@ export class BaseScene {
   /* ---------- placing ---------- */
   place(type: BuildingType, level: number, id = -1, rot = 0) { this.stopPlacing(); const mesh = buildingMesh(type, level), gates = new THREE.Group(); this.ghost = { type, level, rot, id, mesh, gates }; this.scene.add(mesh, gates); this.bridgeSign = ''; this.hoverGhost(); }
   stopPlacing() { if (!this.ghost) return; this.scene.remove(this.ghost.mesh, this.ghost.gates); this.ghost = null; this.grid.clear(); this.bridgeSign = ''; }
+  /** Puts the building where it fits, as near to the middle of the picture as it can, turned the right way: a finger only has to say yes. */
+  settle() {
+    const g = this.ghost!, near = [...this.terrain].map(id => { const [q, r] = id.split(',').map(Number), p = hexAt(q, r); return { q, r, d: Math.hypot(p.x - this.target.x, p.z - this.target.z) }; }).sort((a, b) => a.d - b.d);
+    for (const { q, r } of near) { const rot = [0, 1, 2, 3, 4, 5].map(i => (g.rot + i) % 6).find(x => this.ok(q, r, x)); if (rot === undefined) continue; g.rot = rot; this.hover = key(q, r); if (touch) { const p = hexAt(q, r); this.want.set(p.x, 0, p.z); } break; }
+    this.hoverGhost();
+  }
   get placing() { return !!this.ghost; }
   rotateGhost(d: number) { if (this.ghost) { this.ghost.rot = (this.ghost.rot + d + 6) % 6; this.hoverGhost(); } }
   get ghostSpot() { const g = this.ghost; if (!g || !this.hover) return null; const [q, r] = this.hover.split(',').map(Number); return { q, r, rot: g.rot, id: g.id, type: g.type, ok: this.ok(q, r, g.rot) }; }

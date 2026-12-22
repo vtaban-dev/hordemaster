@@ -40,6 +40,7 @@
     "meleeRange": 1.9, "meleeDamageScale": 1.6, "closeRange": 6, "maxChasers": 3,
     "coverTime": [2.2, 4.5], "healRange": 16, "healPerSec": 0.12, "sniperAim": 1.15, "sniperFlee": 9,
     "boss": { "healthScale": 26, "damageScale": 1.6, "speed": 3.4, "slamRadius": 7, "slamWindup": 1.0, "summonEvery": 14 },
+    "champion": { "health": 0.3, "perLevel": 0.04, "damage": 0.6, "xp": 0.35, "drop": 0.5 },
     "chairman": { "spinUp": 0.75, "rate": 11, "burst": 22, "bullet": 0.55, "rockets": 6, "pause": 2.4, "summonEvery": 17 },
     "ohm": { "blinkEvery": 7, "orbs": 14, "orbSpeed": 8, "bolts": 5, "boltDelay": 0.85, "pause": 3.4, "summonEvery": 19 },
     "kin": {

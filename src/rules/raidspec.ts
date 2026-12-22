@@ -4,9 +4,10 @@ import { DIRS, key, links } from './layout';
 import { pace } from './pace';
 import { hash, pick, rng } from './rng';
 
-export interface RoomSpec { type: BuildingType; q: number; r: number; links: { side: number; to: number }[]; waves: WaveUnit[][]; loot: Cost; /** What has to be done here besides fighting. `overload`: break the parts that keep the big machine in the middle calm, and it takes the room with it. */ goal?: 'overload'; /** What stands along the walls and takes scrap. */ machines?: MachineKind[]; mood?: Mood; note?: string }
+export interface RoomSpec { type: BuildingType; q: number; r: number; links: { side: number; to: number }[]; waves: WaveUnit[][]; loot: Cost; /** What has to be done here besides fighting. `overload`: break the parts that keep the big machine in the middle calm, and it takes the room with it. */ goal?: 'overload'; /** What stands along the walls and takes scrap. */ machines?: MachineKind[]; mood?: Mood }
 import type { MachineKind, Night } from './night';
-export interface RaidSpec { name: string; faction: string; level: number; rooms: RoomSpec[]; seed: number; drill: boolean; rival: boolean; /** Somebody attacks the player's base; the hero stays and holds it. */ defend?: boolean; /** The daily Night Shift. */ night?: Night }
+import { BOSSES, CHAMPIONS, isBossBase, rivalBoss, type BossDef } from './bosses';
+export interface RaidSpec { name: string; faction: string; level: number; rooms: RoomSpec[]; seed: number; drill: boolean; rival: boolean; /** Somebody attacks the player's base; the hero stays and holds it. */ defend?: boolean; /** The daily Night Shift. */ night?: Night; /** Who comes with the last wave of the last room. */ boss?: BossDef }
 export const atHome = (s: RaidSpec) => s.drill || !!s.defend || !!s.night;
 
 function roomLoot(type: BuildingType, level: number): Cost {
@@ -58,9 +59,12 @@ export function baseSpec(b: NpcBase, rival = false): RaidSpec {
     }
     used.add(key(q, s));
     const own = plan[i - 1], mood = own?.mood, loot = roomLoot(type, b.level); if (mood) for (const k of Object.keys(loot) as (keyof Cost)[]) loot[k] = mood === 'yard' ? 0 : loot[k]! / 2; // a yard has no chest
-    rooms.push({ type, q, r: s, links: i ? [{ side: (dir + 3) % 6, to: i - 1 }] : [], waves: !i ? [] : mood ? own.waves : mix(crowd(own.waves), known, i === arena, dice), loot, ...(!mood && type !== 'hq' && i && fights++ % 2 === 0 ? { goal: 'overload' as const } : {}), ...(mood ? { mood } : {}), ...(own?.note ? { note: own.note } : {}) });
+    rooms.push({ type, q, r: s, links: i ? [{ side: (dir + 3) % 6, to: i - 1 }] : [], waves: !i ? [] : mood ? own.waves : mix(crowd(own.waves), known, i === arena, dice), loot, ...(!mood && type !== 'hq' && i && fights++ % 2 === 0 ? { goal: 'overload' as const } : {}), ...(mood ? { mood } : {}) });
   });
-  return { name: b.name, faction: b.faction, level: b.level, rooms, seed, drill: false, rival };
+  const boss = rival ? rivalBoss(b.name) : isBossBase(b.name) ? BOSSES[b.faction] : CHAMPIONS[b.name], waves = rooms[rooms.length - 1].waves, last = waves[waves.length - 1];
+  // the boss takes the place of half of the last crowd
+  if (boss?.champ && last) waves[waves.length - 1] = [{ role: 'Boss', level: Math.max(...last.map(u => u.level)), count: 1 }, ...last.map(u => ({ ...u, count: Math.floor(u.count / 2) })).filter(u => u.count)];
+  return { name: b.name, faction: b.faction, level: b.level, rooms, seed, drill: false, rival, ...(boss ? { boss } : {}) };
 }
 
 /** Drill: the player's own base, with the guards the player put in it. */
@@ -81,7 +85,7 @@ export function playerSpec(s: GameState): RaidSpec {
 
 /** A rival horde master at the player's own HQ, with the best of the crew that guards their rooms. */
 export function revengeSpec(b: NpcBase, seed: number): RaidSpec {
-  const waves = baseSpec(b, true).rooms.filter(r => !r.mood).flatMap(r => r.waves).slice(-Math.min(5, 3 + Math.floor(b.level / 4)));
+  const waves = baseSpec(b, true).rooms.filter(r => !r.mood).flatMap(r => r.waves).map(w => w.filter(u => u.role !== 'Boss')).filter(w => w.length).slice(-Math.min(5, 3 + Math.floor(b.level / 4)));
   return { name: b.name, faction: 'Defend your base', level: b.level, seed, drill: false, rival: false, defend: true, rooms: [
     { type: 'pad', q: 0, r: 0, links: [{ side: 0, to: 1 }], waves: [], loot: {} }, { type: 'hq', q: DIRS[0][0], r: DIRS[0][1], links: [{ side: 3, to: 0 }], waves, loot: roomLoot('hq', b.level) },
   ] };

@@ -23,7 +23,7 @@ describe('a base with ups and downs', () => {
     for (const b of [...NPC_BASES, ...Array.from({ length: 200 }, (_, i) => rivalBases(1 + i % 12, i)).flat()]) {
       const r = baseSpec(b, !NPC_BASES.includes(b)).rooms, moods = r.map(x => x.mood); expect(moods.slice(0, 3), b.name).toEqual([undefined, 'maze', undefined]); expect(r[2].goal, b.name).toBe('overload');
       if (b !== NPC_BASES[0] && b.name !== 'Miners 2') expect(moods.at(-2), b.name).toBe('quiet'); expect(r.at(-1)!.type).toBe('hq'); expect(r.at(-1)!.goal).toBeUndefined(); expect(r.length).toBeLessThanOrEqual(12);
-      expect(new Set(r.map(x => `${x.q},${x.r}`)).size, b.name).toBe(r.length); for (const x of r) if (x.mood === 'quiet') expect(x.note).toBeTruthy(); if (b.name !== 'Miners 2') expect(r.filter(x => !x.mood && x.type !== 'pad').map(x => x.waves.length)).toEqual(b.rooms.filter(x => !x.mood).map(x => x.waves.length));
+      expect(new Set(r.map(x => `${x.q},${x.r}`)).size, b.name).toBe(r.length); if (b.name !== 'Miners 2') expect(r.filter(x => !x.mood && x.type !== 'pad').map(x => x.waves.length)).toEqual(b.rooms.filter(x => !x.mood).map(x => x.waves.length));
     }
   });
 });

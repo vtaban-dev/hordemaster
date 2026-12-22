@@ -33,6 +33,8 @@ export class Ship {
     s = Math.max(0, s); const g = this.group, y = this.yaw + turn, go = Math.max(0, s - 1), run = 10 * go * go, k = ease(0.4, 2, s);
     g.position.set(this.at.x - Math.cos(y) * run, 5.6 * ease(0, 1.7, s) + 3.4 * go * go, this.at.z + Math.sin(y) * run); g.rotation.set(-Math.sign(turn) * Math.sin(k * Math.PI) * 0.22, this.yaw + turn * k, 0.13 * Math.sin(clamp((s - 0.7) / 1.3, 0, 1) * Math.PI) - 0.24 * ease(1.7, 2.8, s)); this.gear(1 - ease(0.5, 1.4, s)); this.throttle(0.5 + 0.8 * ease(0, 0.4, s), t); g.visible = s < 7;
   }
+  /** Hangs in the air with everything folded in, as on the map. */
+  hover(p: THREE.Vector3, yaw: number, bank: number, t: number) { this.hatch(0); this.gear(0); this.throttle(0.8, t); this.group.position.copy(p); this.group.rotation.set(-bank * 0.5, yaw, 0.04); }
   /** A place on the line of the ramp, `x` metres behind the ship's middle, at walking height. Same space as the group. */
   spot(x: number, out = new THREE.Vector3()) { return out.set(this.at.x + Math.cos(this.yaw) * x, x >= RAMP_FOOT ? 0 : Math.min(1, (RAMP_FOOT - x) / (RAMP_FOOT - RAMP_TOP)) * 1.72 + 0.08, this.at.z - Math.sin(this.yaw) * x); }
   /** Dust under the thrusters while they are close to the ground. */
