@@ -23,6 +23,8 @@ import { pushOut, rayCapsule, raySphere, rayWorld, type Solid } from './world';
 
 const P = T.player, R = T.raid, S = T.skills;
 export const RES_COLOR: Record<Res | 'gold', string> = { metal: '#ff8a1f', machinery: '#ffd23c', chemical: '#5dff3b', mineral: '#39c8ff', gold: '#ffe27a' };
+/** Pitch of the shot by build: big ones bark lower. */
+const VOICE: Record<string, number> = { Brute: 0.84, Heavy: 0.9, Extended: 0.97, Auto: 1.03, Rapid: 1.07, Light: 1.1 };
 const GUN_SFX: Record<WeaponClass, Sfx> = { Pistol: 'pistol', SMG: 'smg', Shotgun: 'shotgun', 'Assault Rifle': 'ar', Rifle: 'rifle', 'Machine Gun': 'mg' };
 const damp = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 - Math.exp(-dt * k));
 
@@ -93,7 +95,7 @@ export class Raid {
   /* ---------- rooms ---------- */
   private enterRoom(i: number, first = false) {
     this.cur = i; const r = this.rooms[i], n = i ? this.spec.rooms[i].type : ''; r.seen = true;
-    if (r.state === 'idle') { r.state = 'fight'; r.wave = 0; this.queueWave(r); this.hud.fight(true); sound.play('alarm'); this.hud.toast(n === 'hq' ? 'Construction Yard: clear it to win' : 'Doors locked. Clear the room.', 'warn'); }
+    if (r.state === 'idle') { r.state = 'fight'; r.wave = 0; this.queueWave(r); this.hud.fight(true); sound.play('alarm'); sound.play('lock'); this.hud.toast(n === 'hq' ? 'Construction Yard: clear it to win' : 'Doors locked. Clear the room.', 'warn'); }
     else if (!first) this.hud.fight(false);
   }
   private queueWave(r: RoomState) { for (const u of r.room.spec.waves[r.wave]) for (let i = 0; i < u.count; i++) r.queue.push({ role: u.role, level: u.level }); r.queue.sort(() => Math.random() - 0.5); r.wave++; }
@@ -110,7 +112,7 @@ export class Raid {
       if (r.queue.length && r.next <= 0 && this.alive < R.maxAlive) {
         const far = r.room.spawns.filter(s => s.open <= 0.05).sort((a, b) => Math.hypot(b.ox - p.x, b.oz - p.z) - Math.hypot(a.ox - p.x, a.oz - p.z)), s = far[Math.floor(Math.random() * Math.min(3, far.length))] ?? r.room.spawns[0], u = r.queue.shift()!;
         s.open = 1; r.next = 0.38; this.enemies.push(new Enemy(this, u.role, u.level, r.room, s)); this.hear('spawn', s.x, s.z); for (let i = 0; i < 6; i++) this.fx.add({ at: { x: s.ox, y: 0.3, z: s.oz }, vel: { x: Math.random() * 3 - 1.5, y: 0.8, z: Math.random() * 3 - 1.5 }, drag: 2, size: 0.3, end: 0.9, life: 0.8, sprite: 'puff', color: '#cfe8d8' });
-        if (u.role === 'Boss') { this.hud.banner('The Foreman', 'Mind the drill'); this.shake(0.6); sound.play('slam'); }
+        if (u.role === 'Boss') { this.hud.banner('The Foreman', 'Mind the drill'); this.shake(0.6); sound.play('roar'); }
       }
       if (!r.queue.length && r.wave < r.room.spec.waves.length && this.alive <= R.nextWaveAt) { this.queueWave(r); r.next = 1; this.hud.toast(`Wave ${r.wave} of ${r.room.spec.waves.length}`, 'warn'); }
       if (!r.queue.length && !this.alive && r.wave >= r.room.spec.waves.length) this.clearRoom(r);
@@ -217,7 +219,7 @@ export class Raid {
     }
     for (const [e, x] of sum) this.report(e, x.d, x.head);
     this.rig.recoil(0.5 + w.recoil * 0.03); this.kickP += w.recoil * P.recoilScale * (1 - p.aim * 0.35) * (1 - p.crouch * 0.25); p.yaw += (Math.random() - 0.5) * w.recoil * P.recoilScale * 0.5; this.bloom = Math.min(1, this.bloom + 0.12); this.shakeK = Math.max(this.shakeK, Math.min(0.35, w.recoil * 0.008));
-    const f = this.camera.getWorldDirection(new THREE.Vector3()); this.fx.muzzle(muzzle, f, w.pellets > 1 || w.cls === 'Rifle' ? 1.7 : 1, rage ? '#ff5a1e' : '#ffb43c'); this.flash.position.copy(muzzle); this.flash.intensity = 26; sound.play(GUN_SFX[w.cls]);
+    const f = this.camera.getWorldDirection(new THREE.Vector3()); this.fx.muzzle(muzzle, f, w.pellets > 1 || w.cls === 'Rifle' ? 1.7 : 1, rage ? '#ff5a1e' : '#ffb43c'); this.flash.position.copy(muzzle); this.flash.intensity = 26; sound.play(GUN_SFX[w.cls], 0, 0, VOICE[/^[A-Z][a-z]+/.exec(g.item.alias)![0]] ?? 1); sound.play('casing', 0, 0.25, 1, w.cls === 'Shotgun' ? 0.65 : 0.42);
     this.fx.add({ at: muzzle.clone().addScaledVector(f, -0.5), vel: { x: -Math.cos(p.yaw) * 2 + Math.random(), y: 2 + Math.random(), z: Math.sin(p.yaw) * 2 + Math.random() }, g: 12, size: 0.035, end: 0.035, life: 0.7, sprite: 'shard', color: '#ffc83c', spin: 14 }); this.hud.weapon();
   }
   private report(e: Enemy, d: number, head: boolean) { this.hud.number(new THREE.Vector3(e.x, e.height + 0.15, e.z), Math.max(1, Math.round(d)), head); this.hud.mark(e.dead ? 'kill' : head ? 'head' : 'hit'); if (!e.dead) sound.play(head ? 'head' : 'hit'); }
@@ -308,8 +310,9 @@ export class Raid {
   }
 
   update(dt: number) {
+    sound.space(this.cur ? 'room' : 'open'); sound.heat(!this.ride && this.room.state === 'fight' && this.state !== 'over');
     if (this.ride) { this.time += dt; const done = this.ride.update(dt); this.fx.update(dt); this.updateLight(dt); if (done) { if (this.ride.kind === 'arrive') { this.away = this.ride.t - LIFTOFF; this.begin(); } else this.land(); } return; }
-    if (this.away >= 0) { this.away += dt; this.rooms[0].room.ship!.leave(this.away, this.time); if (this.away > 7) this.away = -1; }
+    if (this.away >= 0) { this.away += dt; const s = this.rooms[0].room.ship!, g = s.group.position; s.leave(this.away, this.time); if (this.away < 5) sound.engine(s.power, Math.hypot(this.rooms[0].room.x + g.x - this.camera.position.x, g.y, this.rooms[0].room.z + g.z - this.camera.position.z)); if (this.away > 7) this.away = -1; }
     this.time += dt; this.stateTime += dt; const p = this.player; this.tokens = Math.min(3, this.tokens + dt * (7 + this.spec.level));
     if (this.state === 'play') {
       this.updatePlayer(dt); this.clock -= dt; const c = Math.ceil(this.clock); if (c <= 10 && c !== this.lastTick && c >= 0) { this.lastTick = c; sound.play('tick'); } if (this.clock <= 0) { this.hud.toast('Out of time', 'warn'); this.end(false); }

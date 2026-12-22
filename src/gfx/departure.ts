@@ -62,11 +62,13 @@ export class Departure {
     this.sun.position.set(-13, 21, 34); this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); Object.assign(this.sun.shadow.camera, { left: -30, right: 30, top: 28, bottom: -28, near: 1, far: 110 }); this.sun.shadow.normalBias = 0.05; this.sun.target.position.set(0, 0, 6); this.lamp.position.set(0, 7, -12);
     this.hero.setWeapon(gun, rarity); this.hero.root.position.set(0.4, 0, -10.5); this.scene.add(this.sun, this.sun.target, this.hemi, this.lamp, this.hero.root, this.ship.group, this.glare, this.fx.group, this.air);
   }
+  private stride = 0.5;
   private cue(name: Sfx, at: number, far = 0) { const id = name + at; if (this.t >= at && !this.cues.has(id)) { this.cues.add(id); sound.play(name, far); } }
 
   update(dt: number) {
     const t = this.t += dt, open = ease(1.2, 2.5, t), nudge = ease(0.6, 0.9, t) * 0.12, c = this.cam, h = this.hero.root.position, s = this.ship, p = s.group.position;
-    this.cue('swap', 0.4); this.cue('door', 1.1); this.cue('engine', 2.4, 8); this.cue('engine', 4.2, 2); this.cue('slam', DOWN, 2); this.cue('door', DOWN + 0.1); this.cue('door', UP - 0.7); this.cue('engine', UP - 0.2);
+    this.cue('lock', 0.35); this.cue('gate', 0.95); this.cue('whoosh', 2.9, 6); this.cue('touchdown', DOWN - 0.05, 3); this.cue('ramp', DOWN + 0.05, 3); this.cue('rampup', UP - 0.7, 3); this.cue('ignite', UP - 0.05, 5); this.cue('whoosh', UP + 1.5, 4);
+    sound.space(t < 3 ? 'room' : 'open'); if (t > 1.9) sound.engine(s.power * ease(1.9, 3, t), Math.hypot(p.x - c.position.x, p.y - c.position.y, p.z - c.position.z)); if ((this.stride -= this.walk * dt) < 0 && this.hero.root.visible) { this.stride = 1.25; sound.play(t > RUN && this.lane > 0 && this.lane < RAMP_FOOT ? 'clank' : 'step', 2); }
     for (const l of this.leaves) { const d = nudge + open * R * 1.12; l.position.set(l.userData.x * d, CY + l.userData.y * d, l.position.z); } this.hub.rotation.z = -ease(0.3, 0.9, t) * 2.1; this.hub.position.y = CY + (nudge + open * R * 1.5); this.hub.scale.setScalar(1 - open * 0.25);
     // the ship comes in from the canyon nose first, turns its ramp to the gate, takes the hero on and leaves
     if (t < UP) { s.approach((t - 1.9) / (DOWN - 1.9), FROM, t); s.hatch(ease(DOWN, DOWN + 0.75, t) * (1 - ease(UP - 0.7, UP, t))); } else s.leave(t - UP, t, -0.35);

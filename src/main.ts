@@ -58,7 +58,7 @@ function land(spec: RaidSpec) {
   screen = 'raid'; overlay = ''; open = ''; paused = false; stage = null; started = true; save(); raid = new Raid(spec, s, pipe, input, hud);
   raid.onRide = () => { const r = raid!.ride; overlay = ''; paused = false; input.release(); input.active = !r; if (!r) cine.hidden = true; else if (r.kind === 'arrive') bars(spec.name, spec.faction); else bars('Heading home', spec.name); draw(); if (!r && !input.captured) void input.lock(); };
   raid.onRide();
-  raid.onEnd = r => { cine.hidden = true; const out = applyRaid(s, r); save(); input.active = false; input.unlock(); screen = 'report'; overlay = report(r, out, s); sound.play(out.levelAfter > out.levelBefore ? 'level' : r.win ? 'clear' : 'no'); draw(); };
+  raid.onEnd = r => { cine.hidden = true; const out = applyRaid(s, r); save(); input.active = false; input.unlock(); screen = 'report'; overlay = report(r, out, s); sound.play(out.levelAfter > out.levelBefore ? 'level' : r.win ? 'clear' : 'fail'); draw(); };
 }
 function pause(on: boolean) { if (screen !== 'raid' || raid?.ride) return; paused = on; if (on) input.unlock(); overlay = on ? `<section class="pause"><h1>Paused</h1><button class="btn big gold" data-act="resume">Resume</button>${settingsBody(s)}<button class="btn ghost" data-act="retreat">Retreat, keep half the loot</button></section>` : ''; draw(); }
 input.onUnlock = () => { if (raid && screen === 'raid' && !raid.ride) pause(true); };
@@ -101,7 +101,7 @@ addEventListener('resize', () => base?.resize()); addEventListener('beforeunload
 /* ---------- loop ---------- */
 function finishJobs() { for (const j of tick(s, Date.now())) { say(`${j.label} is ready`); sound.play('level'); const b = j.kind === 'build' ? s.buildings.find(x => x.id === +j.target) : null; if (b && base) base.celebrate(b); save(); } }
 let last = performance.now(), slowT = 0, manual = false;
-function frame(dt: number) { if (screen === 'title') stage!.frame(dt); else if (screen === 'base') base!.frame(dt, Date.now()); else if (screen === 'leave') { leaving?.update(dt); leaving?.render(dt); } else if (raid) { if (!paused && screen === 'raid') { raid.update(dt); input.endFrame(); } raid.render(dt); } if ((slowT += dt) > 0.25) { slowT = 0; if (screen === 'base') { finishJobs(); draw(); } } }
+function frame(dt: number) { if (screen === 'title') stage!.frame(dt); else if (screen === 'base') { sound.space('open'); base!.frame(dt, Date.now()); } else if (screen === 'leave') { leaving?.update(dt); leaving?.render(dt); } else if (raid) { if (!paused && screen === 'raid') { raid.update(dt); input.endFrame(); } raid.render(dt); } if ((slowT += dt) > 0.25) { slowT = 0; if (screen === 'base') { finishJobs(); draw(); } } }
 function loop() { requestAnimationFrame(loop); const n = performance.now(), dt = Math.min(0.05, (n - last) / 1000); pipe.watch((n - last) / 1000); last = n; if (!manual) frame(dt); }
 applySettings(); title(); loop();
 if (import.meta.env.DEV) Object.assign(window, { hm: { get s() { return s; }, get raid() { return raid; }, get base() { return base; }, get leaving() { return leaving; }, attack, input, pipe, hud, ACT, draw, set manual(v: boolean) { manual = v; }, step(n: number, dt = 1 / 60, each?: (i: number) => void) { for (let i = 0; i < n && raid && screen === 'raid'; i++) { each?.(i); raid.update(dt); input.endFrame(); } raid?.render(dt); } } });

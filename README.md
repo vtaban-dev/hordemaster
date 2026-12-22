@@ -22,4 +22,4 @@ Desktop browser with mouse and keyboard. Progress is saved in the browser.
 - `src/rules` game rules without graphics (tested), numbers in `src/data`
 - `src/gfx` characters, weapons, rooms, shaders: all built in code, no image files
 - `src/raid` the raid and the ship rides in and out, `src/gfx/factions.ts` the look of each owner's base, `src/ui` menus and HUD, `src/main.ts` screens and saving
-- Music is not in this repository: the game looks for `public/audio/base.mp3` and `public/audio/raid.mp3`, and plays without music if they are missing
+- `src/sound` every sound and the music, synthesised when the page opens: no audio files. `src/audio.ts` mixes and places them

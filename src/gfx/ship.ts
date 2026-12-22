@@ -13,7 +13,7 @@ export const RAMP_FOOT = 7.1, RAMP_TOP = 4, BAY = 4;
 
 /** The ship that carries the hero out and back. It is parked, hatch open, until someone flies it. */
 export class Ship {
-  readonly group: THREE.Group; private readonly parts = hull(); private readonly fire = flames(); private power = 0;
+  readonly group: THREE.Group; private readonly parts = hull(); private readonly fire = flames(); power = 0;
   constructor(readonly at = new THREE.Vector3(), readonly yaw = 0) { this.group = this.parts.group; this.group.rotation.order = 'YXZ'; this.group.add(this.fire); this.group.position.copy(at); this.group.rotation.y = yaw; this.hatch(1); this.gear(1); this.throttle(0, 0); }
 
   /** 0 shut, 1 open with the ramp on the ground. */
