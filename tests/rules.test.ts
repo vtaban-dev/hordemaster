@@ -17,7 +17,7 @@ test('damage formula matches every row of the 2014 Attack Test sheet', () => {
     expect(Math.ceil(+r.mutant_health / (+r.weapon_damage * (1 - m)) - 1e-9)).toBe(+r.hits_to_kill_mutant);
     expect(Math.ceil(+r.player_health / (+r.mutant_damage * (1 - p)) - 1e-9)).toBe(+r.hits_to_kill_player);
   }
-  expect(clampDR(1.4)).toBe(0.9);
+  expect(clampDR(1.4)).toBe(0.8);
   expect(clampDR(-0.3)).toBe(0.05);
 });
 

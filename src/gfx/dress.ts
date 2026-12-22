@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { BuildingType } from '../rules/data';
 import type { Rng } from '../rules/rng';
-import { graffiti, label, poster, screen } from './decals';
+import { label, poster, screen } from './decals';
 import type { Kit } from './kit';
 
 /** What the detail passes need to know about a room. */
@@ -29,9 +29,9 @@ function spool(k: Kit, x: number, z: number, color: string) { k.push([x, 0.45, z
 /** Deck patchwork, the grated ring round the centre piece and glowing trenches out to the walls. */
 export function dressFloor(k: Kit, t: Look, open: number[], rand: Rng) {
   const tint = (q: number) => '#' + new THREE.Color(t.floor).lerp(new THREE.Color(q > 0 ? '#ffffff' : '#0c1024'), Math.abs(q)).getHexString();
-  for (let i = 0; i < 34; i++) { // plates bolted over the deck
-    const a = rand() * 6.283, R = 6.8 + rand() * 7.6, x = Math.cos(a) * R, z = Math.sin(a) * R, w = 1.1 + rand() * 2.3, d = 0.9 + rand() * 1.5, rot = Math.floor(rand() * 6) * Math.PI / 6; if (Math.hypot(x, z) + w * 0.6 > 15.6) continue;
-    k.push([x, 0, z], [0, rot, 0]); k.box(w, 0.03, d, { color: tint(rand() * 0.34 - 0.2), panel: 0.35, gloss: 0.7, at: [0, 0.008 + i * 0.0004, 0] }, 0.02); for (const sx of [-1, 1]) for (const sz of [-1, 1]) bolt(k, sx * (w / 2 - 0.12), sz * (d / 2 - 0.12)); if (i % 5 === 0) for (let j = 0; j < 6; j++) k.box(w * 0.6, 0.02, 0.05, { color: t.trim, at: [0, 0.03, -d * 0.3 + j * d * 0.12] }, 0.005); k.pop();
+  for (let i = 0; i < 6; i++) for (const [R, u, w, d, q] of [[7.6, 0, 4.4, 1.7, 0.1], [13.6, -3.6, 3.2, 1.6, -0.14], [13.6, 3.6, 3.2, 1.6, -0.14], [11, 0, 2.6, 2.2, i % 2 ? -0.1 : 0.06]]) { // plates bolted over the deck, square to the walls
+    const a = i * Math.PI / 3; k.push([Math.cos(a) * R - Math.sin(a) * u, 0, Math.sin(a) * R + Math.cos(a) * u], [0, -a + H, 0]);
+    k.box(w, 0.03, d, { color: tint(q), panel: 0.35, gloss: 0.7, at: [0, 0.008, 0] }, 0.02); for (const sx of [-1, 1]) for (const sz of [-1, 1]) bolt(k, sx * (w / 2 - 0.12), sz * (d / 2 - 0.12)); if (R === 11 && rand() < 0.5) for (let j = 0; j < 6; j++) k.box(w * 0.6, 0.02, 0.05, { color: t.trim, at: [0, 0.03, -d * 0.3 + j * d * 0.12] }, 0.005); k.pop();
   }
   const R0 = 4.75, R1 = 5.95;
   for (let i = 0; i < 6; i++) { // the ring
@@ -142,8 +142,7 @@ const bolt = (k: Kit, x: number, z: number) => k.cyl(0.032, 0.012, { color: '#39
 
 /* ---------- lived-in ---------- */
 /** Paint, posters and scratches on a closed wall. */
-export function scrawl(k: Kit, t: Look, rand: Rng, hang: Hang, board: boolean) {
-  if (board) hang(graffiti(2.7, pick(rand, ['#ffffff', '#c8ff3c', '#ff4fb0', '#5affe0']), Math.floor(rand() * 6)), 0.2, 3.3, 0.31);
+export function scrawl(k: Kit, t: Look, rand: Rng, hang: Hang) {
   for (const s of [-1, 1]) { const m = Math.floor(rand() * 4), x = s * 7.12, y = 2.3; k.box(0.5, 0.74, 0.02, { color: m % 2 ? '#f0e2bc' : '#ffcf5a', gloss: 0.05, at: [x, y, 0.6], rot: [0, 0, (rand() - 0.5) * 0.16] }, 0.005); hang(poster(0.46, m % 2 ? '#a8261e' : '#1d2136', m), x, y, 0.63); }
 }
 /** A walkway over a wall with rails, brackets, a ladder and forgotten cargo. */
@@ -155,14 +154,14 @@ export function gantry(k: Kit, t: Look, rand: Rng) {
 }
 /** Crane hooks with cargo, over the lanes but out of reach. */
 export function hoist(k: Kit, t: Look, rand: Rng, a: number) {
-  const x = Math.cos(a) * 9.8, z = Math.sin(a) * 9.8; k.push([x, 0, z], [0, -a + rand(), 0]); k.box(1.5, 0.5, 1, { color: t.paint, panel: 0.7, at: [0, 9.6, 0] }, 0.12); k.pipe([-0.3, 9.4, 0], [-0.3, 7, 0], 0.03, { color: RUBBER }); k.pipe([0.3, 9.4, 0], [0.3, 7, 0], 0.03, { color: RUBBER }); k.box(0.7, 0.45, 0.4, { color: t.paint, at: [0, 6.95, 0] }, 0.1);
+  const x = Math.cos(a) * 11.2, z = Math.sin(a) * 11.2; k.push([x, 1.1, z], [0, -a + H, 0]); k.box(1.5, 0.5, 1, { color: t.paint, panel: 0.7, at: [0, 8.2, 0] }, 0.12); k.pipe([-0.3, 8.1, 0], [-0.3, 7, 0], 0.03, { color: RUBBER }); k.pipe([0.3, 8.1, 0], [0.3, 7, 0], 0.03, { color: RUBBER }); k.box(0.7, 0.45, 0.4, { color: t.paint, at: [0, 6.95, 0] }, 0.1);
   for (let i = 0; i < 6; i++) k.geo(new THREE.TorusGeometry(0.1, 0.03, 5, 8), { color: GREY, gloss: 1, at: [0, 6.62 - i * 0.14, 0], rot: [0, i % 2 ? H : 0, 0] });
   if (rand() < 0.6) { for (const s of [-1, 1]) for (const q of [-1, 1]) k.pipe([0, 5.8, 0], [s * 0.6, 5.2, q * 0.4], 0.025, { color: RUBBER }); k.box(1.5, 1, 1.05, { color: pick(rand, [WHITE, '#56628a', RED]), panel: 1, at: [0, 4.7, 0] }, 0.08); for (const s of [-1, 1]) k.box(0.14, 1.06, 1.1, { color: t.trim, at: [s * 0.45, 4.7, 0] }, 0.03); } else { k.cyl(0.42, 0.24, { color: t.trim, at: [0, 5.7, 0] }, 10); for (let i = 0; i < 4; i++) { const b = i * H; k.pipe([Math.cos(b) * 0.35, 5.65, Math.sin(b) * 0.35], [Math.cos(b) * 0.85, 5.1, Math.sin(b) * 0.85], 0.09, { color: GREY, gloss: 1 }); k.pipe([Math.cos(b) * 0.85, 5.1, Math.sin(b) * 0.85], [Math.cos(b) * 0.5, 4.5, Math.sin(b) * 0.5], 0.11, { color: t.paint, gloss: 1 }, 0.03); } } k.pop();
 }
 /** Cables over the deck, shell cases, bolts, paper and scrap. All flat enough to walk over. */
 export function litter(k: Kit, t: Look, rand: Rng) {
-  for (let i = 0; i < 7; i++) { let a = rand() * 6.283, x = Math.cos(a) * 14.4, z = Math.sin(a) * 14.4, h = a + Math.PI + (rand() - 0.5); const c = i % 3 ? RUBBER : pick(rand, [t.paint, RED]); for (let j = 0; j < 12; j++) { h += (rand() - 0.5) * 0.9; const nx = x + Math.cos(h) * 0.75, nz = z + Math.sin(h) * 0.75; if (Math.hypot(nx, nz) > 15 || Math.hypot(nx, nz) < 6.6) break; k.pipe([x, 0.05, z], [nx, 0.05, nz], 0.055, { color: c, gloss: 0.5 }, 0.055, 6); x = nx; z = nz; } k.box(0.34, 0.16, 0.24, { color: t.trim, at: [x, 0.08, z], rot: [0, h, 0] }, 0.04); }
-  for (let i = 0; i < 90; i++) { const a = rand() * 6.283, R = 6.4 + rand() * 8.6, at: V3 = [Math.cos(a) * R, 0.035, Math.sin(a) * R], rot: V3 = [0, rand() * 6, 0], q = i % 6; if (q < 2) k.cyl(0.022, 0.11, { color: '#e8a83c', gloss: 1, at, rot: [H, 0, rand() * 6] }, 6); else if (q === 2) k.box(0.24, 0.006, 0.32, { color: '#efe4c4', gloss: 0.05, at, rot }, 0.002); else if (q === 3) k.box(0.2 + rand() * 0.35, 0.05, 0.1 + rand() * 0.2, { color: pick(rand, ['#7a86a4', '#8a5a3c', t.paint]), panel: 0.4, at, rot }, 0.015); else if (q === 4) k.geo(new THREE.TorusGeometry(0.07, 0.025, 5, 8), { color: GREY, gloss: 1, at, rot: [H, 0, 0] }); else k.cyl(0.055, 0.15, { color: pick(rand, [RED, '#2f8fd8', '#4fe08a']), gloss: 1, at: [at[0], 0.06, at[2]], rot: [H, 0, rand() * 6] }, 8); }
+  for (let i = 0; i < 2; i++) { let a = rand() * 6.283, x = Math.cos(a) * 14.4, z = Math.sin(a) * 14.4, h = a + Math.PI + (rand() - 0.5); const c = i % 3 ? RUBBER : pick(rand, [t.paint, RED]); for (let j = 0; j < 12; j++) { h += (rand() - 0.5) * 0.9; const nx = x + Math.cos(h) * 0.75, nz = z + Math.sin(h) * 0.75; if (Math.hypot(nx, nz) > 15 || Math.hypot(nx, nz) < 6.6) break; k.pipe([x, 0.05, z], [nx, 0.05, nz], 0.055, { color: c, gloss: 0.5 }, 0.055, 6); x = nx; z = nz; } k.box(0.34, 0.16, 0.24, { color: t.trim, at: [x, 0.08, z], rot: [0, h, 0] }, 0.04); }
+  for (let i = 0; i < 30; i++) { const a = rand() * 6.283, R = 12 + rand() * 3, at: V3 = [Math.cos(a) * R, 0.035, Math.sin(a) * R], rot: V3 = [0, rand() * 6, 0], q = i % 6; if (q < 2) k.cyl(0.022, 0.11, { color: '#e8a83c', gloss: 1, at, rot: [H, 0, rand() * 6] }, 6); else if (q === 2) k.box(0.24, 0.006, 0.32, { color: '#efe4c4', gloss: 0.05, at, rot }, 0.002); else if (q === 3) k.box(0.2 + rand() * 0.35, 0.05, 0.1 + rand() * 0.2, { color: pick(rand, ['#7a86a4', '#8a5a3c', t.paint]), panel: 0.4, at, rot }, 0.015); else if (q === 4) k.geo(new THREE.TorusGeometry(0.07, 0.025, 5, 8), { color: GREY, gloss: 1, at, rot: [H, 0, 0] }); else k.cyl(0.055, 0.15, { color: pick(rand, [RED, '#2f8fd8', '#4fe08a']), gloss: 1, at: [at[0], 0.06, at[2]], rot: [H, 0, rand() * 6] }, 8); }
 }
 /** Cover that belongs to the trade of the room. Footprint 2.8 x 1.5; returns its height. */
 export function feature(k: Kit, t: Look, rand: Rng): number {

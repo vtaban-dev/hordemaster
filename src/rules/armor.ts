@@ -9,25 +9,27 @@ export const PART_NAME: Record<PartSlot, string> = { helmet: 'Helmet', chest: 'C
 export interface ArmorPart { uid: number; slot: PartSlot; suit: string; level: number; rarity: number }
 export type Mark = 1 | 2 | 3;
 /** What the figure needs to know to dress up. */
-export type Look = Record<PartSlot, { suit: string; mark: Mark }>;
+export type Look = Record<PartSlot, { suit: string; level: number }>;
 
 export const MAX_PART_LEVEL = 9;
 const A = T.armor;
 export const markOf = (level: number): Mark => level >= 9 ? 3 : level >= 5 ? 2 : 1;
 export const partName = (p: ArmorPart) => `${armor(p.suit).name.replace(/ Armor$/, '')} ${PART_NAME[p.slot]}${p.level >= 5 ? ` Mk${markOf(p.level)}` : ''}`;
 
-export interface Gear { defense: number; healthBonus: number; healthRegen: number; staminaBonus: number; staminaRegen: number; weaponSlots: number }
+export interface Gear { defense: number; healthBonus: number; healthRegen: number; staminaBonus: number; staminaRegen: number; gunDamage: number; skillDamage: number; weaponSlots: number }
 export function partStats(p: ArmorPart): Gear {
-  const a = armor(p.suit), marks = ARMOR_MARKS[p.suit], share = A.share[p.slot], i = p.level < 5 ? 0 : 1, t = (p.level - 1 - i * 4) / 4;
+  const a = armor(p.suit), marks = ARMOR_MARKS[p.suit], share = A.share[p.slot], i = p.level < 5 ? 0 : 1, t = (p.level - 1 - i * 4) / 4, power = A.powerPerPoint * share * (1 + (p.level - 1) / (MAX_PART_LEVEL - 1));
   return {
     defense: (marks[i] + (marks[i + 1] - marks[i]) * t) * share * (1 + T.rarity[p.rarity].bonus),
-    healthBonus: a.healthBonus * share, healthRegen: a.healthRegen * share, staminaBonus: a.staminaBonus * share, staminaRegen: a.staminaRegen * share,
+    // every level is felt: thicker plates also mean more health
+    healthBonus: (a.healthBonus + A.healthPerLevel * (p.level - 1)) * share, healthRegen: a.healthRegen * share, staminaBonus: a.staminaBonus * share, staminaRegen: a.staminaRegen * share,
+    gunDamage: a.gunPower * power, skillDamage: a.skillPower * power,
     // the chestplate carries the holsters
     weaponSlots: p.slot === 'chest' ? Math.min(4, a.weaponSlots + (p.level >= 9 ? 2 : 1)) : 0,
   };
 }
 export function gearOf(parts: ArmorPart[]): Gear {
-  const g: Gear = { defense: 0, healthBonus: 0, healthRegen: 0, staminaBonus: 0, staminaRegen: 0, weaponSlots: 0 };
+  const g: Gear = { defense: 0, healthBonus: 0, healthRegen: 0, staminaBonus: 0, staminaRegen: 0, gunDamage: 0, skillDamage: 0, weaponSlots: 0 };
   for (const p of parts) { const x = partStats(p); for (const k of Object.keys(g) as (keyof Gear)[]) g[k] += x[k]; }
   return g;
 }

@@ -1,4 +1,4 @@
-import { PART_SLOTS, type Look, type Mark, type PartSlot } from '../rules/armor';
+import { markOf, MAX_PART_LEVEL, PART_SLOTS, type Look, type PartSlot } from '../rules/armor';
 import * as THREE from 'three';
 import type { Role } from '../rules/data';
 import { inkMaterial, type InkMaterial } from './ink';
@@ -52,9 +52,14 @@ const SUITS: Record<string, Style> = {
   KineticAttack_Mk1: { plate: '#b52f3a', steel: '#54303b', deep: '#301e28', trim: '#d8d0c4', spot: '#ffd23c', glow: '#ff5a4a', shape: 'fin' },
   ElementalAttack_Mk1: { plate: '#3a4158', steel: '#262c3e', deep: '#191d2b', trim: '#ff6a1e', spot: '#ffb02e', glow: '#ff8a2a', shape: 'fin' },
 };
+/** Paint gets richer with every level: brighter plates, and trim that turns from copper to gold. */
+function painted(s: Style, level: number): Style {
+  const t = (level - 1) / (MAX_PART_LEVEL - 1), mix = (a: string, b: string, k: number) => `#${new THREE.Color(a).lerp(new THREE.Color(b), k * t).getHexString()}`, rich = new THREE.Color(s.plate).offsetHSL(0, 0.18 * t, 0.05 * t);
+  return { ...s, plate: `#${rich.getHexString()}`, trim: mix(s.trim, '#ffc23a', 0.75) };
+}
 /** What a suit adds to the common frame: its own silhouette first, then more metal with every mark. */
-function dress(p: Parts, { plate, steel, deep, trim, glow, shape }: Style, mark: Mark) {
-  const { hips: h, chest: c, head: f, armL: l, legU: t, legL: g, pad } = p, on = { gloss: 0.85 }, lit = (k = 1.7) => ({ color: glow, glow: k });
+function dress(p: Parts, { plate, steel, deep, trim, glow, shape }: Style, level: number) {
+  const mark = markOf(level), { hips: h, chest: c, head: f, armL: l, legU: t, legL: g, pad } = p, on = { gloss: 0.85 }, lit = (k = 1.7) => ({ color: glow, glow: k });
   const spike = (k: Kit, from: [number, number, number], to: [number, number, number], r: number, color: string) => k.pipe(from, to, r, { color, ...on }, 0.002, 6);
   if (shape === 'heavy') {
     f.shell(sym([[0.05, 0.245], [0.15, 0.225], [0.165, 0.185], [0.05, 0.196]]), 0.03, { color: steel, rim: trim, R: 0.112, q: 1.2 }); f.shell(sym([[0.05, 0.04], [0.09, 0.03], [0.075, -0.025], [0.03, -0.035]]), 0.03, { color: plate, rim: trim, R: 0.108, q: 1.2 });
@@ -83,6 +88,35 @@ function dress(p: Parts, { plate, steel, deep, trim, glow, shape }: Style, mark:
     l.cyl(0.032, 0.17, { ...lit(1), at: [0.135, -0.09, -0.04], rot: [0, 0, 0.1] }, 8); for (const y of [-0.17, -0.01]) l.cyl(0.04, 0.03, { color: deep, ...on, at: [0.135 - y * 0.05, y, -0.04] }, 8);
     t.tube([[-0.29, 0.02, 0.02], [-0.27, 0.036, 0.036], [-0.12, 0.036, 0.036], [-0.1, 0.02, 0.02]], { ...lit(0.9), at: [0.19, 0, -0.02] }, 8); t.box(0.06, 0.04, 0.1, { color: trim, ...on, at: [0.18, -0.19, -0.02] }, 0.012); g.box(0.09, 0.035, 0.03, { ...lit(1.2), at: [0, 0.03, 0.165] }, 0.01);
   }
+  // the levels between the marks: each one bolts something new onto all four pieces
+  if (level > 1) { // metal bands
+    both(s => { f.shell([[-0.05, 0.1], [0.045, 0.112], [0.045, 0.082], [-0.04, 0.066]], 0.014, { color: trim, ...on, R: 0.128, q: 1.15, rot: [0, s * 1.75, 0], scale: [s, 1, 1] }); c.shell([[0.05, 0.5], [0.22, 0.49], [0.24, 0.462], [0.05, 0.47]], 0.016, { color: trim, ...on, R: 0.302, q: 0.84, prof: [[0.27, 0.036], [0.42, 0.04], [0.54, -0.035]], rot: [0, Math.PI, 0], scale: [s, 1, 1] }); c.shell([[0.12, 0.145], [0.25, 0.185], [0.25, 0.155], [0.12, 0.112]], 0.014, { color: trim, ...on, R: 0.24, q: 0.86, flare: -0.18, scale: [s, 1, 1] }); });
+    l.tube([[-0.225, 0.112, 0.114], [-0.185, 0.12, 0.122]], { color: trim, ...on }, 8, false); t.tube([[-0.125, 0.176, 0.176], [-0.085, 0.18, 0.18]], { color: trim, ...on }, 12, false);
+  }
+  if (level > 2) { // running lights
+    both(s => { f.box(0.014, 0.02, 0.08, { ...lit(1.6), at: [s * 0.118, 0.165, -0.03] }, 0.004); c.box(0.03, 0.09, 0.03, { ...lit(1.6), at: [s * 0.3, 0.2, 0.09], rot: [0, 0, s * -0.12] }, 0.008); c.cyl(0.03, 0.02, { ...lit(1.8), at: [s * 0.215, 0.4, -0.292], rot: [H, 0, 0] }, 8); });
+    pad.box(0.1, 0.03, 0.045, { ...lit(1.6), at: [0.17, 0.115, 0], rot: [0, 0, -0.6] }, 0.01); t.box(0.03, 0.13, 0.045, { ...lit(1.4), at: [0.168, -0.2, 0.05], rot: [0, -0.3, 0.05] }, 0.01);
+  }
+  if (level > 3) { // bolted armor
+    f.shell(sym([[0.042, 0.045], [0.085, 0.04], [0.075, -0.02], [0.03, -0.035]]), 0.018, { color: steel, rim: trim, R: 0.113, q: 1.2 }); c.shell(sym([[0.06, 0.15], [0.105, 0.11], [0.09, 0.0], [0.045, -0.03]]), 0.024, { color: steel, rim: trim, R: 0.24, q: 0.84, flare: -0.1 });
+    pad.box(0.05, 0.17, 0.27, { color: steel, ...on, at: [0.215, 0.0, 0], rot: [0, 0, 0.16] }, 0.018, [1, 0.82]); pad.box(0.054, 0.025, 0.275, { color: trim, ...on, at: [0.222, -0.05, 0], rot: [0, 0, 0.16] }, 0.008); t.shell([[-0.08, -0.13], [0.07, -0.11], [0.09, -0.21], [0.04, -0.29], [-0.05, -0.29], [-0.08, -0.2]], 0.022, { color: plate, rim: trim, R: 0.176, rot: [0, 0.35, 0] });
+    f.shell(sym([[0.11, 0.1], [0.12, 0.02], [0.08, -0.03]]), 0.024, { color: steel, rim: trim, R: 0.136, rot: [0, Math.PI, 0] }); both(s => { c.shell([[-0.09, 0.3], [0.09, 0.3], [0.08, 0.14], [-0.02, 0.08], [-0.08, 0.14]], 0.03, { color: plate, rim: trim, R: 0.285, q: 0.86, flare: -0.15, rot: [0, s * H, 0], scale: [s, 1, 1] }); h.box(0.06, 0.13, 0.12, { color: steel, ...on, at: [s * 0.275, 0.03, 0.02], rot: [0, 0, s * 0.2] }, 0.02, 0.85); });
+    l.shell(sym([[0.05, 0.09], [0.085, 0.03], [0.05, -0.05]]), 0.032, { color: plate, rim: trim, R: 0.115, rot: [0, Math.PI, 0] }); g.shell([[-0.06, -0.04], [0.06, -0.02], [0.07, -0.16], [0.02, -0.3], [-0.04, -0.29], [-0.07, -0.15]], 0.026, { color: plate, rim: trim, R: 0.142, flare: -0.13, rot: [0, 1.6, 0] });
+  }
+  if (level > 5) { // broad blades, swept back
+    const blade = (k: Kit, w: number, hi: number, d: number, at: [number, number, number], rot: [number, number, number]) => { k.box(w, hi, d, { color: steel, ...on, at, rot }, w * 0.35, [0.7, 0.4]); k.box(w * 1.25, hi * 0.16, d * 1.06, { color: trim, ...on, at: [at[0], at[1] - hi * 0.12, at[2]], rot }, w * 0.3, 0.94); };
+    both(s => { blade(f, 0.032, 0.15, 0.13, [s * 0.128, 0.235, -0.07], [-0.75, 0, s * -0.12]); blade(c, 0.05, 0.3, 0.15, [s * 0.235, 0.56, -0.34], [-0.55, 0, s * -0.4]); });
+    blade(pad, 0.06, 0.2, 0.24, [0.13, 0.2, -0.02], [-0.12, 0, -0.62]); blade(l, 0.032, 0.24, 0.13, [0.15, -0.03, -0.06], [-0.3, 0.45, -0.08]); g.box(0.1, 0.13, 0.05, { color: trim, ...on, at: [0, 0.12, 0.168], rot: [0.32, 0, 0] }, 0.015, [0.45, 0.6]);
+  }
+  if (level > 6) { // power lines
+    f.box(0.025, 0.13, 0.02, { ...lit(1.8), at: [0, 0.15, -0.168], rot: [-0.12, 0, 0] }, 0.006); both(s => { c.shell([[0.09, 0.44], [0.115, 0.44], [0.2, 0.27], [0.18, 0.25]], 0.01, { ...lit(1.7), R: 0.3, q: 0.84, prof: [[0.18, 0], [0.27, 0.036], [0.42, 0.04], [0.54, -0.035]], rot: [0, Math.PI, 0], scale: [s, 1, 1] }); c.shell([[0.055, 0.14], [0.07, 0.14], [0.05, 0.0], [0.038, 0.0]], 0.01, { ...lit(1.6), R: 0.245, q: 0.84, flare: -0.1, scale: [s, 1, 1] }); });
+    for (const y of [-0.02, -0.07, -0.12]) l.box(0.02, 0.018, 0.1, { ...lit(1.6), at: [0.122 + y * 0.1, y, 0.03] }, 0.005); g.shell(sym([[0.055, -0.13], [0.068, -0.13], [0.05, -0.33], [0.04, -0.33]]), 0.01, { ...lit(1.5), R: 0.143, flare: -0.125 }); t.shell([[-0.1, -0.11], [-0.075, -0.11], [-0.06, -0.3], [-0.08, -0.3]], 0.01, { ...lit(1.5), R: 0.172, rot: [0, 0.35, 0] });
+  }
+  if (level > 7) { // the heavy outer layer
+    f.box(0.03, 0.09, 0.26, { color: trim, ...on, at: [0, 0.3, -0.04], rot: [-0.25, 0, 0] }, 0.01, [0.6, 0.55]); c.shell(sym([[0.2, 0.7], [0.29, 0.64], [0.28, 0.54]]), 0.03, { color: plate, rim: trim, R: 0.2, rot: [0, Math.PI, 0] }); both(s => { c.shell([[0.03, 0.44], [0.2, 0.44], [0.24, 0.37], [0.13, 0.33], [0.05, 0.35]], 0.022, { color: plate, rim: trim, R: 0.325, q: 0.82, prof: [[0.3, 0.026], [0.42, 0.032], [0.515, -0.045]], scale: [s, 1, 1] }); h.shell([[-0.09, 0.02], [0.08, 0.02], [0.1, -0.12], [0.03, -0.27], [-0.05, -0.27], [-0.1, -0.12]], 0.024, { color: plate, rim: trim, R: 0.3, q: 0.9, flare: 0.3, rot: [0, s * H, 0], scale: [s, 1, 1] }); });
+    pad.box(0.3, 0.05, 0.3, { color: plate, ...on, at: [0.07, 0.185, 0], rot: [0, 0, -0.3] }, 0.022, 0.75); pad.box(0.31, 0.018, 0.31, { color: trim, ...on, at: [0.065, 0.158, 0], rot: [0, 0, -0.3] }, 0.008, 0.95); l.shell([[-0.1, 0.0], [0.08, 0.02], [0.11, -0.08], [0.05, -0.21], [-0.05, -0.21], [-0.1, -0.1]], 0.024, { color: plate, rim: trim, R: 0.155, flare: -0.12, rot: [0, H + 0.5, 0] });
+    t.shell([[-0.09, -0.12], [0.09, -0.12], [0.1, -0.24], [0.04, -0.33], [-0.05, -0.33], [-0.1, -0.22]], 0.026, { color: plate, rim: trim, R: 0.185, rot: [0, 1.45, 0] }); g.box(0.022, 0.2, 0.1, { color: trim, ...on, at: [0.165, -0.2, -0.05], rot: [0.25, 0.4, 0] }, 0.009, [0.7, 0.4]);
+  }
   if (mark > 1) {
     f.shell(sym([[0.022, 0.285], [0.034, 0.23], [0.026, 0.19]]), 0.022, { color: steel, rim: trim, R: 0.122, q: 1.2, prof: [[0.166, 0.006], [0.205, 0], [0.285, -0.03]] });
     both(s => { c.shell([[0.06, 0.5], [0.23, 0.49], [0.28, 0.42], [0.1, 0.42]], 0.022, { color: steel, rim: trim, R: 0.305, q: 0.82, prof: [[0.3, 0.026], [0.42, 0.028], [0.515, -0.045]], scale: [s, 1, 1] }); h.shell([[-0.07, 0.03], [0.06, 0.03], [0.07, -0.05], [0.0, -0.11], [-0.07, -0.05]], 0.02, { color: steel, rim: trim, R: 0.285, q: 0.9, flare: 0.32, rot: [0, s * H, 0], scale: [s, 1, 1] }); });
@@ -98,7 +132,7 @@ function dress(p: Parts, { plate, steel, deep, trim, glow, shape }: Style, mark:
   }
 }
 
-function hero(style = SUITS.BalancedProtection_Mk1, mark: Mark = 1): [Dims, Parts] {
+function hero(style = SUITS.BalancedProtection_Mk1, level = 1): [Dims, Parts] {
   const p = kits(), { plate, steel, deep, trim: copper, spot: yellow, glow: cyan } = style, suit = '#1d2f30', rib = '#2f4746', dark = '#14171f';
   const { hips: h, chest: c, head: f, armU: u, armL: l, legU: t, legL: g, pad } = p;
   // the plates are drawn heavy, then the whole suit is drawn in to an athletic build
@@ -168,7 +202,7 @@ function hero(style = SUITS.BalancedProtection_Mk1, mark: Mark = 1): [Dims, Part
   g.shell([[-0.09, 0.02], [0.02, 0.09], [0.07, 0.02], [0.07, -0.16], [0.025, -0.3], [-0.035, -0.31], [-0.085, -0.17]], 0.02, { color: steel, rim: dark, R: 0.114, flare: -0.13, prof: [[-0.31, -0.006], [-0.16, 0.006], [0.09, 0.034]], rot: [0, 1.75, 0] });
   g.shell(sym([[0.07, -0.05], [0.1, -0.13], [0.07, -0.27], [0.035, -0.35]]), 0.022, { color: steel, rim: dark, R: 0.114, flare: -0.13, prof: [[-0.35, -0.006], [-0.14, 0.02], [-0.05, 0.004]], rot: [0, Math.PI, 0] });
   const ankle = 0.44, b = p.foot = new Kit(); b.push([0, ankle + 0.538 * 0.06, 0], [0, 0, 0], [0.8, 1.06, 0.8]); greave(b, plate, steel, dark, copper);
-  dress(p, style, mark);
+  dress(p, style, level);
   return [{ hip: 1.02, hipW: 0.115, legU: 0.48, legL: 0.53, chest: 0.14, shoulderW: 0.282, shoulderY: 0.47, armU: 0.31, armL: 0.32, neck: 0.62, scale: 1, hunch: 0.12, hold: [-0.17, 0.27, 0.42], ankle }, p];
 }
 
@@ -306,10 +340,10 @@ const cache = new Map<string, { d: Dims; g: Geos }>();
 /** Which meshes belong to which piece of armor. */
 const PIECE: Record<PartSlot, string[]> = { helmet: ['head'], chest: ['chest', 'hips'], arms: ['pad', 'armU', 'armL'], legs: ['legU', 'legL', 'foot'] };
 function figure(f: Figure, look?: Look): { d: Dims; g: Geos } {
-  if (look) { const g: Geos = {}; let d!: Dims; for (const s of PART_SLOTS) { const x = suited(look[s].suit, look[s].mark); d = x.d; for (const k of PIECE[s]) g[k] = x.g[k]; } return { d, g }; }
+  if (look) { const g: Geos = {}; let d!: Dims; for (const s of PART_SLOTS) { const x = suited(look[s].suit, look[s].level); d = x.d; for (const k of PIECE[s]) g[k] = x.g[k]; } return { d, g }; }
   return built(f, BUILD[f]);
 }
-const suited = (suit: string, mark: Mark) => built(`${suit}${mark}`, () => hero(SUITS[suit], mark));
+const suited = (suit: string, level: number) => built(`${suit}${level}`, () => hero(painted(SUITS[suit], level), level));
 function built(f: string, make: () => [Dims, Parts]) {
   let c = cache.get(f);
   if (!c) {
@@ -321,8 +355,8 @@ function built(f: string, make: () => [Dims, Parts]) {
 }
 
 /** One piece of armor on its own, for the menus. */
-export function pieceModel(slot: PartSlot, suit: string, mark: Mark): THREE.Group {
-  const { d, g } = suited(suit, mark), out = new THREE.Group(), mat = inkMaterial(false, 0.75), put = (k: string, x: number, y: number, flip = false, turn = 0) => { const m = new THREE.Mesh(g[k], mat); m.position.set(x, y, 0); m.rotation.z = turn; if (flip) m.scale.x = -1; out.add(m); };
+export function pieceModel(slot: PartSlot, suit: string, level: number): THREE.Group {
+  const { d, g } = suited(suit, level), out = new THREE.Group(), mat = inkMaterial(false, 0.75), put = (k: string, x: number, y: number, flip = false, turn = 0) => { const m = new THREE.Mesh(g[k], mat); m.position.set(x, y, 0); m.rotation.z = turn; if (flip) m.scale.x = -1; out.add(m); };
   if (slot === 'helmet') put('head', 0, 0); else if (slot === 'chest') { put('chest', 0, d.chest); put('hips', 0, 0); }
   else for (const s of [-1, 1]) { const f = s < 0; if (slot === 'arms') { put('pad', s * 0.2, 0, f); put('armU', s * 0.2, 0, f); put('armL', s * 0.2, -d.armU, f); } else { put('legU', s * 0.13, 0, f); put('legL', s * 0.13, -d.legU, f); put('foot', s * 0.13, -d.legU - d.ankle!, f); } }
   return out;
@@ -331,7 +365,19 @@ export function pieceModel(slot: PartSlot, suit: string, mark: Mark): THREE.Grou
 export interface Pose {
   /** metres per second on the figure's own axes; x is to its left */
   vx: number; vz: number; crouch: number; pitch: number; aim: number; sprint: number; reload: number; roll: number; throwing: number; dt: number;
+  /** Sidestep under fire, 0 to 1 through the move, and where it goes on the figure's own axes. */
+  dash?: number; dashX?: number; dashZ?: number;
+  /** A blow with the weapon: 1 as it lands, fading to 0. */
+  strike?: number;
 }
+/** How each kind of body walks: bounce, hip sway, shoulder swing, foot lift, cadence, and how far it leans into the walk. */
+interface Gait { bounce: number; sway: number; swing: number; lift: number; pace: number; lean: number }
+const GAIT: Record<Figure, Gait> = {
+  hero: { bounce: 1, sway: 1, swing: 1, lift: 1, pace: 1, lean: 1 }, Grunt: { bounce: 1.6, sway: 1.7, swing: 1.9, lift: 1.25, pace: 1.08, lean: 2.2 },
+  Flusher: { bounce: 1.4, sway: 2.6, swing: 1.4, lift: 0.9, pace: 0.82, lean: 0.4 }, Support: { bounce: 0.7, sway: 0.8, swing: 0.7, lift: 0.85, pace: 1.14, lean: 1.2 },
+  Sniper: { bounce: 0.45, sway: 0.6, swing: 0.6, lift: 1.35, pace: 0.92, lean: 2.6 }, Boss: { bounce: 1.8, sway: 2.2, swing: 1.3, lift: 1, pace: 0.8, lean: 1 },
+};
+const smooth = (x: number) => { const t = THREE.MathUtils.clamp(x, 0, 1); return t * t * (3 - 2 * t); }, bump = (x: number, a: number, b: number, c: number, d: number) => smooth((x - a) / (b - a)) * (1 - smooth((x - c) / (d - c)));
 export const REST: Pose = { vx: 0, vz: 0, crouch: 0, pitch: 0, aim: 0, sprint: 0, reload: 0, roll: 0, throwing: 0, dt: 0 };
 
 export class Rig {
@@ -350,6 +396,7 @@ export class Rig {
   private phase = Math.random() * 6; private kick = 0; private flinch = 0; private jolt = 0; private draw = 0;
   /** The pose actually shown: it follows the wanted one, so nothing ever jumps between two frames. */
   private readonly now: Pose = { ...REST }; private breathe = Math.random() * 6;
+  private idle = Math.random() * -3; private act = Math.floor(Math.random() * 3); private yawWas: number | null = null; private spin = 0; private leanX = 0; private leanZ = 0; private side = 1; private shells = false; private hop = 0; private gestures = [0, 0, 0]; private stride = new THREE.Vector2(); private scan = 0; private wag = 0;
   private fall: { t: number; vel: THREE.Vector3; spin: number; side: number; loose: number[] } | null = null;
 
   constructor(readonly kind: Figure, look?: Look) {
@@ -383,7 +430,7 @@ export class Rig {
     if (this.weapon) { this.hold.remove(this.weapon); this.draw = 1; }
     this.weapon = null;
     if (!alias) return;
-    this.weapon = weaponMesh(alias, rarity);
+    this.weapon = weaponMesh(alias, rarity); this.shells = alias.includes('Shotgun');
     const k = this.kind === 'hero' ? 1.16 : 1;
     this.weapon.scale.setScalar(k);
     const m = weaponModel(alias, rarity);
@@ -392,7 +439,7 @@ export class Rig {
   }
   muzzleWorld(out: THREE.Vector3) { return this.weapon ? this.weapon.localToWorld(out.copy(this.muzzle)) : this.chest.getWorldPosition(out); }
   recoil(k: number) { this.kick = Math.min(1.6, this.kick + k); }
-  hit() { this.jolt = 1; }
+  hit() { if (this.jolt < 0.1) this.side = Math.random() < 0.5 ? -1 : 1; this.jolt = 1; this.idle = Math.min(this.idle, 0); }
 
   /** Bends a two-bone limb so its end reaches `target` (in the parent's space). */
   private reach(limb: { sh: THREE.Object3D; el: THREE.Object3D }, target: THREE.Vector3, pole: THREE.Vector3) {
@@ -409,7 +456,7 @@ export class Rig {
 
   /** Puts a sole on `foot` (hips space), knee forward. */
   private plant(leg: { hip: THREE.Object3D; knee: THREE.Object3D }, foot: THREE.Vector3) {
-    const a = this.d.legU, b = this.d.ankle ?? this.d.legL, to = v1.subVectors(foot, leg.hip.position), L = THREE.MathUtils.clamp(to.length(), Math.abs(a - b) + 0.05, (a + b) * 0.998); to.normalize();
+    const a = this.d.legU, b = this.d.ankle ?? this.d.legL, to = v1.subVectors(foot, leg.hip.position), full = (a + b) * 0.998, soft = full * 0.94, far = to.length(), L = Math.max(Math.abs(a - b) + 0.05, far > soft ? soft + (full - soft) * (1 - Math.exp((soft - far) / (full - soft))) : far); to.normalize(); // a long stride straightens the leg gently instead of hitting its limit
     const cosA = THREE.MathUtils.clamp((a * a + L * L - b * b) / (2 * a * L), -1, 1), cosK = THREE.MathUtils.clamp((a * a + b * b - L * L) / (2 * a * b), -1, 1);
     const side = v2.crossVectors(Z, to).normalize(), y = v3.copy(to).applyAxisAngle(side, -Math.acos(cosA)).negate(), z = v4.crossVectors(side, y);
     leg.hip.quaternion.setFromRotationMatrix(m1.makeBasis(side, y, z)); leg.knee.quaternion.setFromAxisAngle(X, Math.PI - Math.acos(cosK));
@@ -429,42 +476,56 @@ export class Rig {
     if (this.fall) { this.updateFall(dt); return; }
     const ease = (o: number, t: number, r: number) => o + (t - o) * (1 - Math.exp(-dt * r));
     p.vx = ease(p.vx, want.vx / d.scale, 11); p.vz = ease(p.vz, want.vz / d.scale, 11); p.crouch = ease(p.crouch, want.crouch, 16); p.sprint = ease(p.sprint, want.sprint, 12); p.aim = ease(p.aim, want.aim, 16);
-    p.pitch = ease(p.pitch, want.pitch, 40); p.reload = ease(p.reload, want.reload > 0 ? Math.sin(Math.min(1, want.reload * 1.1) * Math.PI) : 0, 14); p.throwing = this.kind === 'Boss' ? ease(p.throwing, want.throwing, 14) : ease(p.throwing, want.throwing > 0 ? 1 : 0, 16);
-    const roll = want.roll * want.roll * (3 - 2 * want.roll), tuck = Math.sin(want.roll * Math.PI);
-    const speed = Math.hypot(p.vx, p.vz), k = THREE.MathUtils.smoothstep(speed, 0.1, 3), still = (1 - k) * (1 - p.crouch);
+    p.pitch = ease(p.pitch, want.pitch, 40); p.reload = ease(p.reload, want.reload > 0 ? bump(1 - want.reload, 0, 0.18, 0.8, 1) : 0, 18); p.throwing = this.kind === 'Boss' ? ease(p.throwing, want.throwing, 14) : ease(p.throwing, want.throwing > 0 ? 1 : 0, 20); p.strike = ease(p.strike ?? 0, want.strike ?? 0, 26);
+    const roll = want.roll * want.roll * (3 - 2 * want.roll), tuck = Math.sin(roll * Math.PI);
+    const gait = GAIT[this.kind], dash = Math.sin(smooth(want.dash ?? 0) * Math.PI), dx = want.dashX ?? 0, dz = want.dashZ ?? 0;
+    // turning on the spot takes small steps, and the body leans into every start, stop and turn
+    const yaw = this.root.rotation.y, by = this.yawWas === null || dt <= 0 ? 0 : Math.atan2(Math.sin(yaw - this.yawWas), Math.cos(yaw - this.yawWas)) / dt; this.yawWas = yaw; this.spin = ease(this.spin, THREE.MathUtils.clamp(by, -7, 7), 10);
+    this.leanX = ease(this.leanX, THREE.MathUtils.clamp((want.vx / d.scale - p.vx) * 0.045, -0.2, 0.2), 9); this.leanZ = ease(this.leanZ, THREE.MathUtils.clamp((want.vz / d.scale - p.vz) * 0.04, -0.2, 0.2), 9);
+    // the stride follows the speed with its own ease, so the first step grows instead of popping out
+    const go = this.stride; go.x = ease(go.x, p.vx, 16); go.y = ease(go.y, p.vz, 16);
+    const speed = Math.hypot(go.x, go.y), k = THREE.MathUtils.smoothstep(speed, 0.1, 3), still = (1 - k) * (1 - p.crouch);
     // one full cycle is a step of each foot; faster means longer and slightly quicker steps
-    const rate = 1.05 + speed * 0.17, ground = THREE.MathUtils.clamp(0.58 - speed * 0.026, 0.36, 0.58);
-    this.phase += dt * rate * Math.PI * 2 * Math.min(1, speed / 0.6); this.breathe += dt * 2; this.draw *= Math.exp(-dt * 9);
+    const shuffle = (1 - k) * THREE.MathUtils.smoothstep(Math.abs(this.spin), 0.7, 3), rate = (1.05 + speed * 0.17) * gait.pace, ground = THREE.MathUtils.clamp(0.58 - speed * 0.026, 0.36, 0.58);
+    this.phase += dt * rate * Math.PI * 2 * Math.max(Math.min(1, speed / 0.6), shuffle * 1.2);
+    // left alone for a while, everybody finds something to do: look about, check the weapon, loosen the neck
+    const calm = speed < 0.2 && p.crouch < 0.1 && want.aim < 0.05 && !want.reload && !want.throwing && !want.strike && !want.roll && !want.dash; this.idle = calm ? this.idle + dt : Math.max(-2, Math.min(this.idle, 0) - dt); if (this.idle > 6.5) { this.idle = -1.5 - Math.random() * 3; this.act = (this.act + 1 + Math.floor(Math.random() * 2)) % 3; }
+    const doing = (n: number) => this.act === n && this.idle > 0 ? 1 : 0, glance = ease(this.gestures[0], doing(0) * bump(this.idle, 0, 0.8, 4.6, 5.8), 8), check = ease(this.gestures[1], doing(1) * bump(this.idle, 0, 1, 4, 5.4), 8), loosen = ease(this.gestures[2], doing(2) * bump(this.idle, 0, 0.7, 4, 5.4), 8); this.gestures = [glance, check, loosen]; const t = Math.max(0, this.idle), scan = this.scan = ease(this.scan, Math.sin(t * 1.45), 8), wag = this.wag = ease(this.wag, Math.sin(t * 2.6), 8); this.breathe += dt * 2; this.draw *= Math.exp(-dt * 9);
     this.kick *= Math.exp(-dt * 16); this.jolt *= Math.exp(-dt * 9); this.flinch = ease(this.flinch, this.jolt, 32);
     // the pelvis leans into the direction of travel, forwards or backwards, while the chest keeps aiming
     const turn = speed > 0.05 ? Math.atan2(p.vx * Math.sign(p.vz || 1), Math.abs(p.vz) + 0.6) * k : 0;
-    this.hips.rotation.y = ease(this.hips.rotation.y, turn * 0.55 - still * 0.4 + Math.sin(this.phase) * 0.1 * k, 10);
+    this.hips.rotation.y = ease(this.hips.rotation.y, turn * 0.55 - still * 0.4 + Math.sin(this.phase) * 0.1 * k * gait.swing - THREE.MathUtils.clamp(this.spin * 0.05, -0.25, 0.25) * (1 - k), 10);
     const sway = Math.cos(this.phase * 2), reach = d.hip - 0.04 - d.legU - d.legL;
-    this.hips.position.set(Math.sin(this.phase) * 0.022 * k, d.hip - p.crouch * d.legL * 0.8 - 0.06 * k - still * 0.035 + sway * 0.026 * k + Math.sin(this.breathe) * 0.005, 0);
-    this.hips.rotation.x = p.sprint * 0.25 + p.crouch * 0.2 + THREE.MathUtils.clamp(p.vz, -4, 6) * 0.012; this.hips.rotation.z = -p.vx * 0.012;
+    const rock = Math.sin(this.breathe * 0.31) * still;
+    this.hips.position.set(Math.sin(this.phase) * 0.022 * k * gait.sway + rock * 0.035, d.hip - dash * 0.2 - p.crouch * d.legL * 0.8 - 0.06 * k - still * 0.035 + sway * 0.026 * k * gait.bounce + Math.sin(this.breathe) * 0.005, 0);
+    this.hips.rotation.x = p.sprint * 0.25 + p.crouch * 0.2 + THREE.MathUtils.clamp(p.vz, -4, 6) * 0.012 * gait.lean + this.leanZ + dash * dz * 0.3; this.hips.rotation.z = -p.vx * 0.012 - this.leanX - dash * dx * 0.38 + Math.sin(this.phase) * 0.028 * k * (gait.sway - 0.4) - rock * 0.05 + THREE.MathUtils.clamp(this.spin * speed * 0.006, -0.16, 0.16);
     this.hips.updateMatrix(); m2.copy(this.hips.matrix).invert();
     this.legs.forEach((leg, i) => {
       const s = i ? 1 : -1, u = (((this.phase / (Math.PI * 2) + i * 0.5) % 1) + 1) % 1; let along: number, lift = 0, pitch = 0;
-      if (u < ground) along = 0.5 - u / ground; else { const w = (u - ground) / (1 - ground), e = w * w * (3 - 2 * w); along = e - 0.5; lift = Math.sin(w * Math.PI); pitch = Math.sin(w * Math.PI * 2) * 0.5 * k; }
+      if (u < ground) along = 0.5 - u / ground; else { // the foot leaves and meets the ground at the ground's own speed, so it never snaps
+        const w = (u - ground) / (1 - ground), m = -(1 - ground) / ground; along = w * w * (3 - 2 * w) - 0.5 + m * (w * (1 - w) * (1 - 2 * w)); lift = Math.sin(w * Math.PI) ** 2; pitch = Math.sin(w * Math.PI * 2) * lift * 0.65 * k; }
       const span = ground / rate, rest = Math.max(still, p.crouch * (1 - k));
-      foot.set(s * (d.hipW * (1 + 0.1 * k) + rest * 0.07) + along * p.vx * span, reach + d.legL - (d.ankle ?? d.legL) + lift * (0.1 + 0.035 * speed) * k + tuck * 0.42, along * p.vz * span + rest * (i ? 0.24 : -0.17) - lift * p.vz * 0.02 + tuck * 0.12);
+      foot.set(s * (d.hipW * (1 + 0.1 * k) + rest * 0.07) + along * go.x * span + dash * dx * (s * dx > 0 ? 0.3 : -0.16), reach + d.legL - (d.ankle ?? d.legL) + lift * ((0.1 + 0.035 * speed) * k * gait.lift + shuffle * 0.07) + tuck * 0.42 + dash * (s * dx > 0 ? 0.22 : 0.05), along * go.y * span + rest * (i ? 0.24 : -0.17) - lift * go.y * 0.02 + tuck * 0.12 + dash * dz * (i ? 0.26 : -0.12));
       this.plant(leg, foot.applyMatrix4(m2)); this.level(leg, pitch, this.hips.rotation.y * 0.8 + s * (0.1 + rest * 0.12));
     });
     // chest: undo the pelvis turn, add aim pitch
-    this.chest.rotation.set(d.hunch * (1 - p.aim * 0.4) + p.pitch * 0.55 - this.hips.rotation.x * 0.6 - this.flinch * 0.25 - this.kick * 0.03, -this.hips.rotation.y - Math.sin(this.phase) * 0.12 * p.sprint, -this.hips.rotation.z + Math.sin(this.phase) * 0.025 * k + this.flinch * 0.08);
-    this.head.rotation.set(-d.hunch * 0.8 + p.pitch * 0.35 + this.flinch * 0.3, 0, 0);
+    this.chest.rotation.set(d.hunch * (1 - p.aim * 0.4) + p.pitch * 0.55 - this.hips.rotation.x * 0.6 - this.flinch * 0.25 - this.kick * 0.03 + check * 0.1 - loosen * 0.12 + p.strike * 0.35, -this.hips.rotation.y - Math.sin(this.phase) * (0.12 * p.sprint + 0.035 * (gait.swing - 1) * k) + glance * scan * 0.22 + this.flinch * this.side * 0.22 + p.strike * 0.5, -this.hips.rotation.z * (1 - dash * 0.5) + Math.sin(this.phase) * 0.025 * k * gait.swing + this.flinch * this.side * 0.1 + loosen * wag * 0.07);
+    this.head.rotation.set(-d.hunch * 0.8 + p.pitch * 0.35 + this.flinch * 0.3 + check * 0.42 + loosen * 0.1 - sway * 0.02 * k * gait.bounce, glance * scan * 0.6 + THREE.MathUtils.clamp(this.spin * 0.07, -0.35, 0.35) * (1 - p.aim) - check * 0.2 - this.flinch * this.side * 0.3, loosen * wag * 0.32 - this.hips.rotation.z * 0.3);
     const [hx, hy, hz] = d.hold, up = 0.11 * p.aim;
-    this.hold.position.set(hx * (1 - p.aim * 0.35), hy + up - p.sprint * 0.1 - this.draw * 0.16 + Math.sin(this.breathe) * 0.004 + Math.sin(this.phase * 2) * 0.008 * k, hz - this.kick * 0.06);
-    this.hold.rotation.set(p.pitch * 0.45 - d.hunch * (1 - p.aim * 0.4) - this.kick * 0.09 + p.sprint * 0.35 + p.reload * 0.4 + this.draw * 0.8, p.sprint * 0.9, p.reload * -0.4);
+    this.hold.position.set(hx * (1 - p.aim * 0.35), hy + up - p.sprint * 0.1 - this.draw * 0.16 + this.hop * 0.035 + check * 0.1 + p.strike * 0.12 - glance * 0.05 + Math.sin(this.breathe) * 0.004 + Math.sin(this.phase * 2) * 0.008 * k * gait.bounce, hz - this.kick * 0.06 + p.strike * 0.2);
+    this.hold.rotation.set(p.pitch * 0.45 - d.hunch * (1 - p.aim * 0.4) - this.kick * 0.09 + p.sprint * 0.35 + p.reload * (this.shells ? 0.15 : -0.35) + this.draw * 0.8 - check * 0.5 + glance * 0.25 - p.strike * 0.5, p.sprint * 0.9 + check * 0.45 + p.strike * 0.9 - THREE.MathUtils.clamp(this.spin * 0.03, -0.14, 0.14) * (1 - p.aim * 0.7), p.reload * (this.shells ? -0.75 : 0.45) + check * -0.55);
     if (this.kind === 'Boss') {
       this.arms[0].sh.rotation.set(-0.5 + p.throwing * -2.1 + Math.sin(this.phase) * 0.2 * k, 0, -0.35); this.arms[0].el.rotation.set(-0.7 + p.throwing * 0.6, this.phase * 0, 0);
       this.arms[1].sh.rotation.set(-0.3 - Math.sin(this.phase) * 0.4 * k - p.throwing * 1.8, 0, 0.35); this.arms[1].el.rotation.set(-0.6, 0, 0);
     } else if (this.weapon) {
       this.hold.updateMatrix();
       const grip = new THREE.Vector3(0, -0.05, -0.02).applyMatrix4(this.hold.matrix), fore = this.fore.clone().setY(this.fore.y - 0.02);
-      fore.lerp(new THREE.Vector3(0.05, -0.22, 0.05), p.reload);
-      fore.applyMatrix4(this.hold.matrix);
-      fore.lerp(new THREE.Vector3(0.3, 0.75 - want.throwing * 0.5, 0.45), p.throwing);
+      const r = want.reload > 0 ? 1 - want.reload : 1, belt = new THREE.Vector3(0.24, -0.02, 0.16), port = this.fore.clone().multiplyScalar(0.35).setY(-0.16).applyMatrix4(this.hold.matrix); fore.applyMatrix4(this.hold.matrix);
+      if (want.reload > 0) { // shells go in one by one; a magazine comes out, a new one goes in, and the bolt is pulled
+        if (this.shells) { const n = Math.max(0, r - 0.12) / 0.7 * 3, q = r > 0.82 ? 0 : 0.5 - 0.5 * Math.cos((n % 1) * Math.PI * 2); fore.lerp(port, bump(r, 0, 0.12, 0.84, 0.95)).lerp(belt, q); this.hop = 0; }
+        else { fore.lerp(port, bump(r, 0, 0.16, 0.76, 0.88)).lerp(belt, bump(r, 0.2, 0.38, 0.44, 0.62)); fore.y += bump(r, 0.76, 0.84, 0.88, 0.97) * 0.12; this.hop = bump(r, 0.6, 0.64, 0.66, 0.76) + bump(r, 0.82, 0.86, 0.88, 0.96) * 0.7; }
+      } else this.hop = ease(this.hop, 0, 14);
+      if (p.throwing > 0.01) { const w = 1 - want.throwing, back = new THREE.Vector3(0.42, 0.72, -0.12), front = new THREE.Vector3(0.2, 0.5, 0.58); fore.lerp(back.lerp(front, smooth((w - 0.12) / 0.4)).setY(0.72 + Math.sin(smooth((w - 0.12) / 0.4) * Math.PI) * 0.12 - smooth((w - 0.5) / 0.5) * 0.4), smooth(p.throwing)); this.chest.rotation.y += (smooth((w - 0.12) / 0.4) - 0.6) * -0.45 * p.throwing; }
       this.reach(this.arms[0], grip, new THREE.Vector3(-0.55, -1, -0.35));
       this.reach(this.arms[1], fore, new THREE.Vector3(0.6, -1, -0.2));
     } else {
@@ -473,7 +534,7 @@ export class Rig {
     // shoulder plates only follow a third of the way, so they stay on top of the shoulder
     for (const a of this.arms) a.pad.quaternion.identity().slerp(a.sh.quaternion, 0.3);
     // dodge roll
-    this.body.rotation.x = roll * Math.PI * 2;
+    this.body.rotation.x = roll * Math.PI * 2; this.body.rotation.z = 0;
     this.body.position.y = tuck * 0.2 + (1 - Math.cos(roll * Math.PI * 2)) * 0.42;
   }
 
@@ -485,20 +546,22 @@ export class Rig {
   }
   private updateFall(dt: number) {
     const f = this.fall!; f.t += dt;
-    const k = Math.min(1, f.t / 0.55), e = k * k * (3 - 2 * k), L = f.loose;
+    // three ways down: thrown over, spun round by the shot, or knees first and then over
+    const L = f.loose, way = L[9] < -0.35 ? 'spin' : L[9] < 0.35 ? 'throw' : 'knees', late = way === 'knees' ? 0.38 : 0, k = THREE.MathUtils.clamp((f.t - late) / (way === 'knees' ? 0.6 : 0.55), 0, 1), e = k * k * (3 - 2 * k) + Math.sin(THREE.MathUtils.clamp((f.t - late - 0.55) / 0.3, 0, 1) * Math.PI) * -0.05, sink = way === 'knees' ? smooth(f.t / 0.35) * (1 - e) : 0; if (late) { f.vel.x *= Math.exp(-dt * 5); f.vel.z *= Math.exp(-dt * 5); }
     f.vel.y -= 14 * dt; f.vel.x *= Math.exp(-dt * 3); f.vel.z *= Math.exp(-dt * 3);
     this.root.position.x += f.vel.x * dt; this.root.position.z += f.vel.z * dt;
     this.root.position.y = Math.max(0, this.root.position.y + f.vel.y * dt);
-    this.body.rotation.set(f.spin * e * 1.5, 0, f.side * e * 0.7);
+    this.body.rotation.set(f.spin * e * 1.5, way === 'spin' ? e * Math.sign(f.side || 1) * 2.4 : 0, f.side * e * 0.7);
     this.body.position.y = e * 0.13 * this.d.scale;
     this.hips.position.y = THREE.MathUtils.lerp(this.hips.position.y, this.d.hip * 0.55, 1 - Math.exp(-dt * 6)); this.hips.rotation.set(0, L[0] * 0.3 * e, 0);
     this.chest.rotation.set(-f.spin * 0.15 * e + L[1] * 0.2 * e, L[2] * 0.4 * e, 0); this.head.rotation.set(L[3] * 0.6 * e, L[4] * 0.8 * e, 0);
     this.arms.forEach((a, i) => { a.sh.quaternion.slerp(q2.setFromEuler(new THREE.Euler(L[5 + i] * 1.2, 0, (i ? 1 : -1) * (0.7 + Math.abs(L[7 + i]) * 0.9))), 1 - Math.exp(-dt * 8)); a.el.quaternion.slerp(q2.setFromAxisAngle(X, -0.4 - Math.abs(L[i]) * 0.6), 1 - Math.exp(-dt * 8)); });
     this.legs.forEach((l, i) => { l.hip.rotation.x = THREE.MathUtils.lerp(l.hip.rotation.x, L[i] * 0.6 - 0.2, 1 - Math.exp(-dt * 7)); l.hip.rotation.z = (i ? 1 : -1) * 0.25 * e; l.knee.rotation.x = THREE.MathUtils.lerp(l.knee.rotation.x, 0.3 + Math.abs(L[8 + i]) * 0.8, 1 - Math.exp(-dt * 7)); });
+    if (sink > 0) for (const l of this.legs) { l.knee.rotation.x += (1.9 - l.knee.rotation.x) * sink * Math.min(1, dt * 14); l.hip.rotation.x += (-0.35 - l.hip.rotation.x) * sink * Math.min(1, dt * 14); }
     this.hold.visible = f.t < 0.25;
   }
   get fallTime() { return this.fall?.t ?? 0; }
-  stand() { this.fall = null; this.head.visible = true; this.hold.visible = true; this.body.rotation.set(0, 0, 0); this.body.position.y = 0; this.hips.rotation.set(0, 0, 0); this.root.position.y = 0; }
+  stand() { this.fall = null; this.head.visible = true; this.hold.visible = true; this.body.rotation.set(0, 0, 0); this.body.position.y = 0; this.hips.rotation.set(0, 0, 0); this.root.position.y = 0; this.yawWas = null; }
   dispose() { this.mat.dispose(); }
 }
 export const figureScale = (k: Figure) => figure(k).d.scale;

@@ -22,7 +22,7 @@ export class Enemy {
   constructor(private raid: Raid, readonly role: Role, readonly level: number, readonly room: Room, spawn: Spawn) {
     const boss = role === 'Boss', m = this.base = mutant(boss ? 'Grunt' : role, level), B = M.boss;
     this.rig = new Rig(role); this.rig.setWeapon(GUN[role], Math.min(4, level - 1)); this.scale = figureScale(role); this.height = figureHeight(role);
-    this.maxHp = this.hp = m.health * (boss ? B.healthScale : 1); this.speed = boss ? B.speed : m.speed * M.speedScale; this.damage = m.damage * M.damageScale * (boss ? B.damageScale : 1);
+    this.maxHp = this.hp = m.health * (boss ? B.healthScale : 1); this.speed = boss ? B.speed : m.speed * M.speedScale; this.damage = m.damage / m.level * (1 + M.damageGrowth * (m.level - 1)) * M.damageScale * (boss ? B.damageScale : 1);
     this.meta = m.meta; this.dr = mutantDR(m.meta, raid.level); this.accuracy = m.accuracy; this.gap = 1 / m.rate; this.name = boss ? 'The Foreman' : m.name;
     this.x = spawn.x + (spawn.ox - spawn.x) * 0.2; this.z = spawn.z + (spawn.oz - spawn.z) * 0.2; this.yaw = Math.atan2(spawn.ox - spawn.x, spawn.oz - spawn.z);
     this.path = [{ x: spawn.ox, z: spawn.oz }]; this.rig.root.position.set(this.x, 0, this.z); this.rig.root.rotation.y = this.yaw; raid.scene.add(this.rig.root);
@@ -121,7 +121,7 @@ export class Enemy {
     const real = Math.hypot(this.x - ox, this.z - oz) / Math.max(dt, 1e-4); if (next && real < speed * 0.2) { if ((this.stuck += dt) > 0.9) { this.stuck = 0; this.path = []; if (this.mode === 'enter' || this.mode === 'move') this.mode = 'think'; } } else this.stuck = 0;
     const facing = this.mode === 'enter' || (!this.seen && real > 0.5) ? Math.atan2(this.vx, this.vz) : Math.atan2(dx, dz); this.yaw += angle(this.yaw, facing) * (1 - Math.exp(-dt * (this.role === 'Boss' ? 5 : 11)));
     this.crouch += ((this.wantCrouch && this.mode === 'hide' ? 1 : 0) - this.crouch) * (1 - Math.exp(-dt * 10));
-    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), pose: Pose = { vx: this.vx * c - this.vz * s, vz: this.vx * s + this.vz * c, crouch: this.crouch, pitch: 0, aim, sprint: 0, reload: 0, roll: 0, throwing: this.role === 'Boss' ? (this.mode === 'wind' ? Math.min(1, this.windup * 1.5) : this.swing) : 0, dt };
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), pose: Pose = { vx: this.vx * c - this.vz * s, vz: this.vx * s + this.vz * c, crouch: this.crouch, pitch: 0, aim, sprint: 0, reload: 0, roll: 0, throwing: this.role === 'Boss' ? (this.mode === 'wind' ? Math.min(1, this.windup * 1.5) : this.swing) : 0, strike: this.role === 'Boss' ? 0 : this.swing, dt };
     rig.root.position.set(this.x, 0, this.z); rig.root.rotation.y = this.yaw; rig.update(pose);
   }
 

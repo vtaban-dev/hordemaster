@@ -23,7 +23,7 @@ export class Locker {
   }
   /** Dresses the hero; only builds a new figure when something changed. */
   dress(look: Look, gun: { alias: string; rarity: number } | undefined) {
-    const worn = PART_SLOTS.map(s => look[s].suit + look[s].mark).join(), held = gun ? gun.alias + gun.rarity : '';
+    const worn = PART_SLOTS.map(s => look[s].suit + look[s].level).join(), held = gun ? gun.alias + gun.rarity : '';
     if (worn !== this.worn) { if (this.rig) { this.scene.remove(this.rig.root); this.rig.dispose(); this.pop = 1; } this.rig = new Rig('hero', look); this.rig.root.position.y = 0.205; this.scene.add(this.rig.root); this.worn = worn; this.gun = ''; }
     if (held !== this.gun) { this.rig!.setWeapon(gun?.alias ?? null, gun?.rarity); this.gun = held; }
   }

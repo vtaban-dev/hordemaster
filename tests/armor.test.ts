@@ -19,6 +19,7 @@ test('a full set is worth its suit in the sheet, at every mark', () => {
 test('every level is better and dearer', () => {
   for (const a of ARMORS) for (const p of set(a.alias)) for (let level = 1; level < MAX_PART_LEVEL; level++) {
     expect(partStats({ ...p, level: level + 1 }).defense).toBeGreaterThan(partStats({ ...p, level }).defense);
+    expect(gearOf([{ ...p, level: level + 1 }]).healthBonus).toBeGreaterThan(gearOf([{ ...p, level }]).healthBonus);
     expect(partUpgrade({ ...p, level: level + 1 }).cost).toBeGreaterThan(partUpgrade({ ...p, level }).cost);
   }
 });
@@ -45,7 +46,7 @@ test('making, wearing, upgrading and scrapping a piece', () => {
   expect(made).toMatchObject({ slot: 'helmet', suit: 'Restoration_Mk1', level: 1 });
   expect(eco.wear(s, made.uid)).toBeNull();
   expect(eco.maxHealth(s)).toBeGreaterThan(health);
-  expect(eco.lookOf(s)).toMatchObject({ helmet: { suit: 'Restoration_Mk1' }, chest: { suit: 'BalancedProtection_Mk1' } });
+  expect(eco.lookOf(s)).toMatchObject({ helmet: { suit: 'Restoration_Mk1', level: 1 }, chest: { suit: 'BalancedProtection_Mk1' } });
   const bank = s.res.machinery;
   expect(eco.scrapPart(s, old)).toBeNull();
   expect(s.res.machinery).toBeGreaterThan(bank);

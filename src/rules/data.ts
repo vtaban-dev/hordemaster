@@ -110,12 +110,15 @@ export const BUILDING_INFO: Record<BuildingType, BuildingInfo> = {
 export interface Armor {
   alias: string; name: string; meta: number; defense: number; skillSlots: number; weaponSlots: number;
   healthRegen: number; healthBonus: number; staminaRegen: number; staminaBonus: number;
+  /** "Destruction" in the sheet: what the two attack suits give up defence for. */
+  gunPower: number; skillPower: number;
   tech: string; cost: number; time: number; playerLevel: number;
 }
 export const ARMORS: Armor[] = parseCsv(armorsCsv).filter(r => r.alias.endsWith('_Mk1')).map(r => ({
   alias: r.alias, name: r.name === 'Mana Bonus Armor' ? 'Techno Armor' : r.name, meta: n(r.meta_level), defense: n(r.defense_rating),
   skillSlots: n(r.skill_slots), weaponSlots: n(r.weapon_slots),
   healthRegen: n(r.health_regen), healthBonus: n(r.max_health_bonus), staminaRegen: n(r.mana_regen), staminaBonus: n(r.max_mana_bonus),
+  gunPower: n(r.kinetic_destruction), skillPower: n(r.elemental_destruction),
   tech: r.tech_alias, cost: n(r.production_cost_machinery_design), time: n(r.production_time_sec), playerLevel: n(r.player_level),
 }));
 export const armor = (alias: string) => ARMORS.find(a => a.alias === alias)!;

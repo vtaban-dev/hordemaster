@@ -2,7 +2,7 @@ import {
   armor, BUILDINGS, BUILDING_INFO, GUARD_ROLES, guardCapacity, healthAt, levelOf, MUTANTS, mutant, QUESTS, RES, SKILLS, SKILL_INFO,
   staminaAt, T, TECHS, weapon, type BuildingType, type Cost, type GuardRole, type Res, type SkillId,
 } from './data';
-import { gearOf, MAX_PART_LEVEL, markOf, PART_NAME, PART_SLOTS, partCost, partName, partScrap, partUpgrade, rollPart, type ArmorPart, type Look, type PartSlot } from './armor';
+import { gearOf, MAX_PART_LEVEL, PART_NAME, PART_SLOTS, partCost, partName, partScrap, partUpgrade, rollPart, type ArmorPart, type Look, type PartSlot } from './armor';
 import { fits, makeTerrain, type Placed } from './layout';
 import { makeWeapon, stats, type WeaponItem } from './loot';
 import { rng } from './rng';
@@ -66,7 +66,7 @@ export const storageCap = (s: GameState) =>
   s.buildings.reduce((a, b) => a + (b.type === 'silo' ? BUILDINGS.silo[b.level - 1].storage : 0), T.economy.baseStorage);
 export const wornPart = (s: GameState, slot: PartSlot) => s.parts.find(p => p.uid === s.worn[slot])!;
 export const gear = (s: GameState) => gearOf(PART_SLOTS.map(x => wornPart(s, x)));
-export const lookOf = (s: GameState) => Object.fromEntries(PART_SLOTS.map(x => { const p = wornPart(s, x); return [x, { suit: p.suit, mark: markOf(p.level) }]; })) as Look;
+export const lookOf = (s: GameState) => Object.fromEntries(PART_SLOTS.map(x => { const p = wornPart(s, x); return [x, { suit: p.suit, level: p.level }]; })) as Look;
 export const partBag = (s: GameState) => T.armor.bag + (levelOfType(s, 'armory') ? BUILDINGS.armory[levelOfType(s, 'armory') - 1].armorSlots : 0);
 export const maxHealth = (s: GameState) => Math.round(healthAt(playerLevel(s)) * (1 + gear(s).healthBonus));
 export const maxStamina = (s: GameState) => Math.round(staminaAt(playerLevel(s)) * (1 + gear(s).staminaBonus));

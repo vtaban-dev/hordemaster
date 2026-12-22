@@ -101,3 +101,5 @@ aside { display: grid; gap: 16px; align-content: start; } .riv { display: grid; 
 .bld { width: 100%; aspect-ratio: 26/17; object-fit: contain; background: radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--c) 45%, #202840), #202840 72%); }
 
 #ui:has(.locker) .note { top: 24px; left: 70%; }
+
+.next { display: flex; align-items: center; gap: 12px; } .next p { flex: 1; } .gun .act .next img { width: 104px; height: 118px; flex: none; margin: 0; padding: 0; background: none; object-fit: contain; grid-area: auto; filter: drop-shadow(0 3px 5px #000a); } .next p { margin: 0; } .next p b { display: block; } .up > img.bld { display: block; width: 100%; height: 122px; aspect-ratio: auto; margin: -4px 0 2px; }

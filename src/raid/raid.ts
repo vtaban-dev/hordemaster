@@ -57,7 +57,7 @@ export class Raid {
     for (const r of this.rooms) this.scene.add(r.room.group);
     const pad = this.rooms[0].room; this.outside = desert(this.rooms.map(r => ({ x: r.room.x - pad.x, z: r.room.z - pad.z })), 27, this.owner.land); this.outside.add(stronghold(this.owner)); this.outside.position.set(pad.x, 0, pad.z); this.scene.add(this.outside);
     const first = sideDir(spec.rooms[0].links[0]?.side ?? 0);
-    this.player = { x: pad.x + DROP - 6.5, z: pad.z, vx: 0, vz: 0, yaw: Math.atan2(first.x, first.z), pitch: -0.04, crouch: 0, aim: 0, sprint: 0, hp, maxHp: hp, sta, maxSta: sta, dodge: 0, dodgeCd: 0, ddx: 0, ddz: 0, alive: true, reload: 0, cool: 0, burst: 0, burstT: 0, throwing: 0, rage: 0, wantCrouch: false, swap: 0 };
+    this.player = { x: pad.x + DROP - 6.5, z: pad.z, vx: 0, vz: 0, yaw: Math.atan2(first.x, first.z), pitch: -0.04, crouch: 0, aim: 0, sprint: 0, hp, maxHp: hp, sta, maxSta: sta, dodge: 0, dodgeCd: 0, ddx: 0, ddz: 0, alive: true, reload: 0, cool: 0, burst: 0, burstT: 0, throwing: 0, rage: 0, wantCrouch: false, swap: 0, roll: true };
     this.slots = s.equipped.map(uid => { const item = s.weapons.find(w => w.uid === uid); return item ? this.load(item) : null; }); this.slot = Math.max(0, this.slots.findIndex(Boolean));
     this.skills = SKILL_IDS.filter(id => s.skills[id]).map(id => { const l = SKILLS[id][s.skills[id]! - 1]; return { id, level: s.skills[id]!, ready: 0, cost: l.stamina, cooldown: l.cooldown }; });
     this.rig.setWeapon(this.gun.item.alias, this.gun.item.rarity); this.scene.add(this.rig.root, this.fx.group);
@@ -83,6 +83,9 @@ export class Raid {
 
   private load(item: WeaponItem): Slot { const w = stats(item); return { item, w, ammo: w.magazine, reserve: w.magazine * P.reserveMagazines }; }
   get gun() { return this.slots[this.slot]!; }
+  get incoming(): readonly Shot[] { return this.shots.filter(s => s.kind === 'enemy'); }
+  get sensitivity() { return this.s.settings.sensitivity; }
+  get holsters() { return this.suit.weaponSlots; }
   get room() { return this.rooms[this.cur]; }
   get scoped() { return this.player.aim > 0.8 && this.gun.w.cls === 'Rifle' && this.player.reload <= 0; }
   shake(k: number) { this.shakeK = Math.min(1.4, this.shakeK + k); }
@@ -179,7 +182,7 @@ export class Raid {
     let mx = +k.has('KeyD') - +k.has('KeyA'), mz = +k.has('KeyW') - +k.has('KeyS'); const l = Math.hypot(mx, mz) || 1; mx /= l; mz /= l; const s = Math.sin(p.yaw), c = Math.cos(p.yaw), moving = !!(mx || mz), wx = s * mz - c * mx, wz = c * mz + s * mx;
     if (i.pressed.has('KeyC') || i.pressed.has('ControlLeft')) p.wantCrouch = !p.wantCrouch;
     const aiming = i.buttons.has(2) && p.reload <= 0, sprint = k.has('ShiftLeft') && mz > 0.3 && !aiming && !i.buttons.has(0) && p.reload <= 0; if (sprint) p.wantCrouch = false;
-    p.dodgeCd -= dt; if (i.pressed.has('Space') && p.dodgeCd <= 0) { p.dodge = 1; p.dodgeCd = P.dodgeCooldown; p.ddx = moving ? wx : -s; p.ddz = moving ? wz : -c; p.wantCrouch = false; p.reload = 0; sound.play('dodge'); }
+    p.dodgeCd -= dt; if (i.pressed.has('Space') && p.dodgeCd <= 0) { p.dodge = 1; p.dodgeCd = P.dodgeCooldown; p.ddx = moving ? wx : -s; p.ddz = moving ? wz : -c; p.roll = p.ddx * s + p.ddz * c > 0.3; p.wantCrouch = false; p.reload = 0; sound.play('dodge'); }
     p.crouch = damp(p.crouch, p.wantCrouch ? 1 : 0, 12, dt); p.aim = damp(p.aim, aiming ? 1 : 0, 15, dt); p.sprint = damp(p.sprint, sprint && moving ? 1 : 0, 10, dt);
     let sp = aiming ? P.aimSpeed : p.wantCrouch ? P.crouchSpeed : sprint ? P.sprint : P.walk; if (p.dodge > 0) { p.dodge -= dt / P.dodgeTime; sp = P.dodgeSpeed * (0.62 + 0.76 * Math.max(0, p.dodge)); p.vx = p.ddx * sp; p.vz = p.ddz * sp; } else { p.vx = damp(p.vx, wx * sp * +moving, 13, dt); p.vz = damp(p.vz, wz * sp * +moving, 13, dt); }
     p.x += p.vx * dt; p.z += p.vz * dt; this.push(p, 0.42);
@@ -211,7 +214,7 @@ export class Raid {
   private fire() {
     const p = this.player, g = this.gun, w = g.w, o = this.eye(), to = this.aimPoint().at.sub(o).normalize(), muzzle = this.rig.muzzleWorld(new THREE.Vector3()); g.ammo--;
     const move = Math.min(1, Math.hypot(p.vx, p.vz) / 6), spread = ((1 - w.accuracy) * P.spreadScale * (w.pellets > 1 ? 1.5 : 1) + this.bloom * 0.02) * (1 - p.aim * 0.55) * (1 + move * 0.4) * (1 - p.crouch * 0.2), rage = p.rage > 0, sum = new Map<Enemy, { d: number; head: boolean }>();
-    const mul = rage ? 2 + SKILLS.rage[(this.s.skills.rage ?? 1) - 1].value / 100 : 1;
+    const mul = (1 + this.suit.gunDamage) * (rage ? 2 + SKILLS.rage[(this.s.skills.rage ?? 1) - 1].value / 100 : 1);
     for (let n = 0; n < w.pellets; n++) {
       const a = Math.random() * 6.28, q = Math.sqrt(Math.random()) * spread, side = new THREE.Vector3(-Math.cos(p.yaw), 0, Math.sin(p.yaw)), up = new THREE.Vector3().crossVectors(side, to), d = to.clone().addScaledVector(side, Math.cos(a) * q).addScaledVector(up, Math.sin(a) * q).normalize();
       const wall = rayWorld(o, d, 90, this.solids), h = this.hitEnemy(o, d, wall), at = o.clone().addScaledVector(d, h.dist); this.fx.tracer(muzzle, at, rage ? '#ff5a1e' : '#ffd88a', w.cls === 'Rifle' ? 0.07 : 0.035);
@@ -229,7 +232,7 @@ export class Raid {
   private useSkill(id: SkillId) {
     const k = this.skills.find(x => x.id === id), p = this.player; if (!k) { sound.play('no'); return; }
     if (k.ready > this.time || p.sta < k.cost || (id === 'heal' && p.hp >= p.maxHp)) { sound.play('no'); this.hud.toast(k.ready > this.time ? 'Still cooling down' : p.sta < k.cost ? 'Not enough stamina' : 'Health is full', 'warn'); return; }
-    p.sta -= k.cost; k.ready = this.time + k.cooldown; const l = SKILLS[id][k.level - 1], grow = 1 + S.damagePerPlayerLevel * (this.level - 1), at = { x: p.x, y: 1, z: p.z };
+    p.sta -= k.cost; k.ready = this.time + k.cooldown; const l = SKILLS[id][k.level - 1], grow = (1 + S.damagePerPlayerLevel * (this.level - 1)) * (1 + this.suit.skillDamage), at = { x: p.x, y: 1, z: p.z };
     if (id === 'heal') { p.hp = Math.min(p.maxHp, p.hp + p.maxHp * l.value / 100); sound.play('heal'); this.fx.shell(at, 0.4, 2.4, 0.6, '#5fe07a', 1.8); for (let i = 0; i < 14; i++) this.fx.add({ at: { x: p.x + Math.random() * 1.4 - 0.7, y: 0.3 + Math.random(), z: p.z + Math.random() * 1.4 - 0.7 }, vel: { x: 0, y: 1.6, z: 0 }, size: 0.1, end: 0.02, life: 0.9, sprite: 'plus', color: '#5fe07a', glow: 1.8 }); }
     if (id === 'frost') { sound.play('frost'); this.shake(0.3); this.fx.shell(at, 0.5, S.frostRadius, 0.7, '#5fd4ff', 2.2); for (let i = 0; i < 26; i++) { const a = i / 26 * 6.28; this.fx.add({ at, vel: { x: Math.cos(a) * 13, y: 1, z: Math.sin(a) * 13 }, drag: 1.2, g: 3, size: 0.16, end: 0.03, life: 0.8, sprite: 'shard', color: '#bff0ff', glow: 1.5, spin: 5 }); } for (const e of this.enemies) if (!e.dead && Math.hypot(e.x - p.x, e.z - p.z) < S.frostRadius) { e.freeze = l.duration * (e.role === 'Boss' ? 0.4 : 1); this.report(e, e.hurt(4 * grow, { x: 0, z: 0 }, false), false); } }
     if (id === 'rage') { p.rage = l.duration; sound.play('rage'); this.shake(0.5); this.fx.shell(at, 0.4, 4, 0.5, '#ff5a1e', 2.4); this.hud.toast('Rage: double damage, explosive rounds', 'good'); }
@@ -319,10 +322,10 @@ export class Raid {
       this.updatePlayer(dt); this.clock -= dt; const c = Math.ceil(this.clock); if (c <= 10 && c !== this.lastTick && c >= 0) { this.lastTick = c; sound.play('tick'); } if (this.clock <= 0) { this.hud.toast('Out of time', 'warn'); this.end(false); }
     } else if (this.state === 'dead') { p.vx = p.vz = 0; if (this.stateTime > 3) { if (this.lives >= 0) this.revive(); else this.end(false); } }
     else if (this.state === 'lift') { const l = this.room.room.lift!; p.x = damp(p.x, l.x, 6, dt); p.z = damp(p.z, l.z, 6, dt); p.vx = p.vz = 0; this.rig.root.position.y += dt * 2; if (this.stateTime > 1.7) this.end(true); }
-    p.throwing = Math.max(0, p.throwing - dt * 3);
+    p.throwing = Math.max(0, p.throwing - dt * 2.4);
     this.updateRooms(dt); for (const e of this.enemies) e.update(dt); this.enemies = this.enemies.filter(e => { if (e.dead && e.rig.fallTime > 8) { this.scene.remove(e.rig.root); e.rig.dispose(); return false; } return true; });
-    const s = Math.sin(p.yaw), c = Math.cos(p.yaw); if (p.alive) { const y = this.state === 'lift' ? this.rig.root.position.y : 0; this.rig.root.position.set(p.x, y, p.z); const to = p.dodge > 0 ? Math.atan2(p.ddx, p.ddz) - p.yaw : 0; this.twist = damp(this.twist, Math.atan2(Math.sin(to), Math.cos(to)), p.dodge > 0 ? 26 : 13, dt); this.rig.root.rotation.y = p.yaw + this.twist; }
-    this.rig.update({ vx: p.dodge > 0 ? 0 : p.vx * c - p.vz * s, vz: p.dodge > 0 ? 0 : p.vx * s + p.vz * c, crouch: p.crouch, pitch: -p.pitch, aim: Math.max(p.aim, this.input.buttons.has(0) ? 0.6 : 0), sprint: p.sprint, reload: p.reload > 0 ? p.reload : 0, roll: p.dodge > 0 ? 1 - p.dodge : 0, throwing: p.throwing, dt });
+    const s = Math.sin(p.yaw), c = Math.cos(p.yaw); if (p.alive) { const y = this.state === 'lift' ? this.rig.root.position.y : 0; this.rig.root.position.set(p.x, y, p.z); const to = p.dodge > 0 && p.roll ? Math.atan2(p.ddx, p.ddz) - p.yaw : 0; this.twist = damp(this.twist, Math.atan2(Math.sin(to), Math.cos(to)), p.dodge > 0 ? 26 : 13, dt); this.rig.root.rotation.y = p.yaw + this.twist; }
+    this.rig.update({ vx: p.dodge > 0 ? 0 : p.vx * c - p.vz * s, vz: p.dodge > 0 ? 0 : p.vx * s + p.vz * c, crouch: p.crouch, pitch: -p.pitch, aim: Math.max(p.aim, this.input.buttons.has(0) ? 0.6 : 0), sprint: p.sprint, reload: p.reload > 0 ? p.reload : 0, roll: p.dodge > 0 && p.roll ? 1 - p.dodge : 0, dash: p.dodge > 0 && !p.roll ? 1 - p.dodge : 0, dashX: p.ddx * c - p.ddz * s, dashZ: p.ddx * s + p.ddz * c, throwing: p.throwing, dt });
     this.updateGadgets(dt); this.updateShots(dt); this.updateLoot(dt); this.fx.update(dt); this.updateCamera(dt); this.updateLight(dt, this.time < 0.1); this.hud.update(dt);
   }
   render(dt: number) { this.pipe.render(this.scene, this.camera, dt); }
