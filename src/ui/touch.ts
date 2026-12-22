@@ -10,13 +10,15 @@ export function touchControls(hud: HTMLElement, input: Input, pause: () => void)
   hud.prepend(move, look);
   const fire = key('fire', 'ammo', 'Fire'), aim = key('aim', 'aim', 'Aim'), stop = key('stop', 'pause', 'Pause'), dodge = key('dodge', 'dodge', 'Dodge, hold to crouch'); key('jump', 'jump', 'Jump', 'Space');
   hud.querySelector<HTMLElement>('.arms')!.dataset.tap = 'NextGun'; hud.querySelector<HTMLElement>('.arms .ammo')!.dataset.tap = 'KeyR'; hud.querySelector<HTMLElement>('.near')!.dataset.tap = 'KeyE';
-  /** Follows one finger from landing to lifting; a second finger on the same control is ignored. */
-  const follow = (on: HTMLElement, down: (e: PointerEvent) => void, drag: (e: PointerEvent, dx: number, dy: number) => void, up: () => void) => {
-    let id = -1, x = 0, y = 0; const end = (e: PointerEvent) => { if (e.pointerId === id) { id = -1; up(); } };
-    on.addEventListener('pointerdown', e => { if (id >= 0) return; id = e.pointerId; x = e.clientX; y = e.clientY; on.setPointerCapture(id); down(e); });
+  /** Follows one finger from landing to lifting. A newer finger takes the control over: phones now and then never report that a finger has lifted, and waiting for it would leave the control dead. */
+  const lift: (() => void)[] = [], follow = (on: HTMLElement, down: (e: PointerEvent) => void, drag: (e: PointerEvent, dx: number, dy: number) => void, up: () => void) => {
+    let id = -1, x = 0, y = 0; const drop = () => { if (id >= 0) { id = -1; up(); } }, end = (e: PointerEvent) => { if (e.pointerId === id) drop(); }; lift.push(drop);
+    on.addEventListener('pointerdown', e => { drop(); id = e.pointerId; x = e.clientX; y = e.clientY; try { on.setPointerCapture(id); } catch { /* already lifted again */ } down(e); });
     on.addEventListener('pointermove', e => { if (e.pointerId !== id) return; drag(e, e.clientX - x, e.clientY - y); x = e.clientX; y = e.clientY; });
-    on.addEventListener('pointerup', end); on.addEventListener('pointercancel', end); on.addEventListener('lostpointercapture', end);
+    on.addEventListener('lostpointercapture', end); for (const t of ['pointerup', 'pointercancel'] as const) addEventListener(t, end);
   };
+  // no finger left on the glass: nothing is held, whatever was missed on the way
+  for (const t of ['touchend', 'touchcancel'] as const) addEventListener(t, e => { if (!e.touches.length) lift.forEach(f => f()); });
   let ox = 0, oy = 0; const turn = (_: PointerEvent, dx: number, dy: number) => { input.dx += dx * SWIPE; input.dy += dy * SWIPE; };
   const rest = () => { input.stick.x = input.stick.y = 0; input.down.delete('ShiftLeft'); stick.className = 'stick'; stick.style.left = stick.style.top = ''; knob.style.transform = ''; };
   follow(move, e => { ox = e.clientX; oy = e.clientY; const r = move.getBoundingClientRect(); stick.style.left = `${ox - r.left}px`; stick.style.top = `${oy - r.top}px`; stick.classList.add('on'); }, e => {
