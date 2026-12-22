@@ -119,7 +119,7 @@ export function dressCeiling(k: Kit, t: Look, rand: Rng) {
 }
 
 /** Landing pad gear. Returns the footprints that need a collider: x, z, rotation, half width, half depth, height. */
-export function dressPad(k: Kit, t: Look, open: number[], rand: Rng): [number, number, number, number, number, number][] {
+export function dressPad(k: Kit, t: Look, open: number[], rand: Rng, fenceOnly = false): [number, number, number, number, number, number][] {
   const out: [number, number, number, number, number, number][] = [], place = (x: number, z: number, rot: number, w: number, d: number, h: number, f: () => void) => { k.push([x, 0, z], [0, rot, 0]); f(); k.pop(); out.push([x, z, rot, w, d, h]); };
   for (let i = 0; i < 6; i++) { // wall: buttresses, panels, rail, lamps
     const a = i * Math.PI / 3; if (open.includes(i)) continue; k.push([Math.cos(a) * 17, 0, Math.sin(a) * 17], [0, -a - H, 0]);
@@ -128,6 +128,7 @@ export function dressPad(k: Kit, t: Look, open: number[], rand: Rng): [number, n
   for (let i = 0; i < 6; i++) { // light masts in the corners
     const a = i * Math.PI / 3 + H / 3, x = Math.cos(a) * 17.6, z = Math.sin(a) * 17.6; place(x, z, -a - H, 0.7, 0.7, 7, () => { k.box(1.5, 0.7, 1.5, { color: t.trim, panel: 0.6, at: [0, 0.35, 0] }, 0.2, 0.8); k.pipe([0, 0.6, 0], [0, 7.6, 0], 0.2, { color: GREY, gloss: 1 }, 0.13, 10); k.pipe([0, 5.2, 0], [0, 7.4, 1.3], 0.08, { color: t.trim }); k.box(2.4, 0.9, 0.4, { color: t.trim, at: [0, 7.6, 1.4], rot: [0.55, 0, 0] }, 0.1); for (const s of [-1, 0, 1]) k.box(0.62, 0.62, 0.1, { color: '#fff2d8', glow: 1.7, at: [s * 0.74, 7.55, 1.62], rot: [0.55, 0, 0] }, 0.06); k.ball(0.13, { color: RED, glow: 2.4, at: [0, 7.8, 0] }, 8, 6); });
   }
+  if (fenceOnly) return out;
   place(-3.5, 12.4, 0.35, 2.7, 1.1, 2.4, () => { // fuel bowser
     k.box(5.2, 0.5, 2, { color: t.trim, panel: 0.6, at: [0, 0.72, 0] }, 0.12); k.push([0.5, 1.75, 0], [0, 0, H]); k.tube([[-2, 0.6, 0.6], [-1.8, 0.88, 0.88], [1.8, 0.88, 0.88], [2, 0.6, 0.6]], { color: WHITE, panel: 0.7, gloss: 1 }, 14); for (const y of [-1.2, 0, 1.2]) k.tube([[y - 0.12, 0.92, 0.92], [y + 0.12, 0.92, 0.92]], { color: t.paint, gloss: 1 }, 14); k.pop(); k.box(1.1, 1.5, 1.9, { color: t.paint, panel: 0.6, at: [-2.1, 1.6, 0] }, 0.25, [0.8, 0.9]); k.box(0.1, 0.6, 1.4, { color: '#4fc3ff', glow: 0.8, at: [-2.58, 1.9, 0], rot: [0, 0, -0.14] }, 0.05); for (const x of [-1.9, 0.6, 1.8]) for (const s of [-1, 1]) { k.cyl(0.46, 0.4, { color: RUBBER, at: [x, 0.46, s * 0.95], rot: [H, 0, 0] }, 14); k.cyl(0.2, 0.44, { color: GREY, at: [x, 0.46, s * 0.95], rot: [H, 0, 0] }, 8); } valve(k, 2.72, 1.3, 0.4, 0.2, RED);
   }); cable(k, [-3, 0.5, 11.2], [-6.3, 2.2, 2.6], 1.1, 0.09, RUBBER);

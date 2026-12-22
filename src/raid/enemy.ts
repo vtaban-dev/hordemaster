@@ -6,6 +6,7 @@ import { isKin, mutant, T, type Role } from '../rules/data';
 import { damageTaken, mutantDR } from '../rules/combat';
 import type { BossBody } from '../rules/data';
 import type { Raid } from './raid';
+import { noise, witness, Watch, type Beat } from './patrol';
 import { sees } from './world';
 
 const M = T.mutants, GUN: Record<Role, string | null> = { Grunt: 'BalancedSMG_Mk1', Flusher: 'BalancedMG_Mk1', Support: 'BalancedPistol_Mk1', Sniper: 'LightRifle_Mk1', Shield: 'BalancedPistol_Mk1', Bomber: null, Splitter: 'BalancedSMG_Mk1', Imp: null, Boss: null };
@@ -23,7 +24,7 @@ export class Enemy {
   private timer = 0; private shots = 0; private cool = 0; private path: { x: number; z: number }[] = []; private repath = 0; private stuck = 0; private seen = false; private look = Math.random() * 0.25; private summon = 6; private lob = 3; private swing = 0; private wantCrouch = false; private bursts = 0;
   private readonly speed: number; private readonly damage: number; private readonly meta: number; readonly dr: number; private readonly accuracy: number; private readonly gap: number; private readonly base: ReturnType<typeof mutant>;
 
-  constructor(private raid: Raid, readonly role: Role, readonly level: number, readonly room: Room, spawn: Spawn, /** Fights on the player's side. */ readonly guard = false) {
+  constructor(private raid: Raid, readonly role: Role, readonly level: number, readonly room: Room, spawn: Pick<Spawn, 'x' | 'z' | 'ox' | 'oz'>, /** Fights on the player's side. */ readonly guard = false) {
     this.foe = raid.player;
     const boss = role === 'Boss', kin = isKin(role) ? M.kin[role] : null, m = this.base = mutant(boss || isKin(role) ? 'Grunt' : role, level), B = M.boss, body = boss ? raid.boss.body : role;
     this.rig = new Rig(body); this.rig.setWeapon(GUN[role], Math.min(4, level - 1)); this.scale = figureScale(body); this.height = figureHeight(body); this.body = body;
@@ -36,6 +37,14 @@ export class Enemy {
   /** Stands a mutant in the open, without a door to come through. */
   place(x: number, z: number, yaw: number) { this.x = x; this.z = z; this.yaw = yaw; this.path = []; this.mode = 'think'; this.rig.root.position.set(x, 0, z); return this; }
   get alive() { return !this.dead; }
+  /** While it has one, this mutant does not know about the player. */ watch: Watch | null = null; beat: Beat | null = null; /** When it found out. */ alertAt = -9;
+  /** Back to the beat, as if nothing had happened. */
+  settle() { if (!this.beat) return; this.watch = new Watch(this.beat); this.path = []; this.mode = 'think'; this.goal = null; this.wantCrouch = false; this.windup = 0; }
+  /** It knows. With `shout`, so does everybody in earshot. */
+  alert(shout: boolean) { if (!this.watch) return; this.watch = null; this.alertAt = this.raid.time; this.path = []; this.mode = 'think'; this.cool = Math.max(this.cool, 0.5); if (shout) noise(this.raid, this.x, this.z, T.patrol.shout); this.raid.spotted(this); }
+  get walking() { return this.path.length > 0; } stroll(x: number, z: number) { this.go(x, z); } halt() { this.path = []; }
+  /** From behind, without a sound. */
+  takeDown(dir: { x: number; z: number }) { this.hp = 0; this.die(dir, false); }
   private get mates() { return this.guard ? this.raid.allies : this.raid.enemies; }
   get eye() { return { x: this.x, y: (1.5 - this.crouch * 0.55) * this.scale, z: this.z }; }
   headAt(out: THREE.Vector3) { return this.rig.head.localToWorld(out.set(0, 0.14, 0.02)); }
@@ -44,16 +53,16 @@ export class Enemy {
 
   /** Applies damage after the level formula; returns what was really taken. A blast goes round a Doorman's door and throws it aside; bullets from the front stop there. */
   hurt(raw: number, dir: { x: number; z: number }, head: boolean, blast = false, byGuard = false): number {
-    if (this.dead) return 0;
+    if (this.dead) return 0; const asleep = !!this.watch; if (asleep) raw *= T.patrol.ambush;
     if (this.role === 'Shield' && this.freeze <= 0) {
       if (blast) this.open = M.guardOpen;
-      else if (this.open <= 0 && (dir.x * Math.sin(this.yaw) + dir.z * Math.cos(this.yaw)) / (Math.hypot(dir.x, dir.z) || 1) < -0.3) { this.rig.hit(); this.soak += raw; if (this.soak > this.maxHp * M.guardSoak) { this.soak = 0; this.open = M.guardOpen; this.raid.hear('slam', this.x, this.z); } return 0; }
+      else if (this.open <= 0 && (dir.x * Math.sin(this.yaw) + dir.z * Math.cos(this.yaw)) / (Math.hypot(dir.x, dir.z) || 1) < -0.3) { this.alert(true); this.rig.hit(); this.soak += raw; if (this.soak > this.maxHp * M.guardSoak) { this.soak = 0; this.open = M.guardOpen; this.raid.hear('slam', this.x, this.z); } return 0; }
     }
     const d = damageTaken(raw, this.dr) * (head ? T.player.headshot : 1) * (this.freeze > 0 ? 1.25 : 1); this.hp -= d; this.hurtAt = this.raid.time; this.rig.hit(); this.rig.mat.fx.uFlashAmount.value = 0.75; this.seen = true;
-    if (this.hp <= 0) this.die(dir, head, byGuard); return d;
+    if (this.hp <= 0) this.die(dir, head, byGuard); else if (asleep) this.alert(true); return d;
   }
   private die(dir: { x: number; z: number }, head: boolean, byGuard = false) {
-    const iced = this.freeze > 0 && this.role !== 'Boss'; this.dead = true; this.freeze = 0; if (iced) this.rig.root.visible = false; if (!iced && this.role === 'Splitter') this.raid.split(this); this.rig.die(new THREE.Vector3(dir.x * rnd(2, 4), rnd(1.5, 3), dir.z * rnd(2, 4)), head && this.role !== 'Boss'); if (this.guard) this.raid.onGuardDown(this, dir); else this.raid.onKill(this, head, iced, dir, byGuard); if (!iced && this.role === 'Bomber') this.raid.bang(this);
+    const iced = this.freeze > 0 && this.role !== 'Boss'; this.dead = true; witness(this.raid, this); this.freeze = 0; if (iced) this.rig.root.visible = false; if (!iced && this.role === 'Splitter') this.raid.split(this); this.rig.die(new THREE.Vector3(dir.x * rnd(2, 4), rnd(1.5, 3), dir.z * rnd(2, 4)), head && this.role !== 'Boss'); if (this.guard) this.raid.onGuardDown(this, dir); else this.raid.onKill(this, head, iced, dir, byGuard); if (!iced && this.role === 'Bomber') this.raid.bang(this);
   }
 
   private go(x: number, z: number) { this.path = this.room.nav.path(this.x, this.z, x, z); this.repath = rnd(0.5, 0.9); return this.path.length > 0; }
@@ -96,7 +105,8 @@ export class Enemy {
     if (looks) { this.look = 0.2; this.seen = alive && sees(this.eye, { x: p.x, y: p.feet + 1.35 - p.crouch * 0.5, z: p.z }, raid.solids); }
     if (this.role === 'Shield') { this.open = Math.max(0, this.open - dt); rig.guard = this.open > 0 ? 0 : 1; }
     this.healing = null; let speed = this.speed, aim = 0;
-    if (this.mode === 'enter') { if (!this.path.length) this.mode = 'think'; }
+    if (this.watch) speed = this.watch.update(this, raid, dt, this.seen);
+    else if (this.mode === 'enter') { if (!this.path.length) this.mode = 'think'; }
     else if (!alive) { this.path = []; this.mode = 'think'; }
     else if (this.role === 'Boss') { speed = this.body === 'Chairman' ? this.chairman(dt, dist) : this.body === 'Ohm' ? this.ohm(dt, dist) : this.foreman(dt, dist); aim = this.aiming; }
     else if (this.role === 'Bomber') speed *= this.bomb(dt, dist);
@@ -138,7 +148,7 @@ export class Enemy {
     const k = 1 - Math.exp(-dt * 9), ox = this.x, oz = this.z; this.vx += (wx * speed - this.vx) * k; this.vz += (wz * speed - this.vz) * k; const pos = { x: this.x + this.vx * dt, z: this.z + this.vz * dt };
     if (this.mode !== 'enter') raid.push(pos, this.radius); this.x = pos.x; this.z = pos.z;
     const real = Math.hypot(this.x - ox, this.z - oz) / Math.max(dt, 1e-4); if (next && real < speed * 0.2) { if ((this.stuck += dt) > 0.9) { this.stuck = 0; this.path = []; if (this.mode === 'enter' || this.mode === 'move') this.mode = 'think'; } } else this.stuck = 0;
-    const facing = this.mode === 'enter' || (!this.seen && real > 0.5) ? Math.atan2(this.vx, this.vz) : Math.atan2(dx, dz); this.yaw += angle(this.yaw, facing) * (1 - Math.exp(-dt * (this.role === 'Boss' ? this.salvo ? 1.9 : 5 : this.role === 'Shield' ? 1.7 : 11)));
+    const facing = this.watch ? this.watch.gaze : this.mode === 'enter' || (!this.seen && real > 0.5) ? Math.atan2(this.vx, this.vz) : Math.atan2(dx, dz); this.yaw += angle(this.yaw, facing) * (1 - Math.exp(-dt * (this.role === 'Boss' ? this.salvo ? 1.9 : 5 : this.role === 'Shield' ? 1.7 : this.watch ? 4 : 11)));
     this.crouch += ((this.wantCrouch && this.mode === 'hide' ? 1 : 0) - this.crouch) * (1 - Math.exp(-dt * 10));
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw), pose: Pose = { vx: this.vx * c - this.vz * s, vz: this.vx * s + this.vz * c, crouch: this.crouch, pitch: 0, aim, sprint: 0, reload: 0, roll: 0, throwing: this.role === 'Boss' ? (this.mode === 'wind' ? Math.min(1, this.windup * 1.5) : Math.min(1, this.swing)) : 0, strike: this.role === 'Boss' ? 0 : this.swing, dt };
     rig.root.position.set(this.x, this.body === 'Ohm' ? 0.42 + Math.sin(raid.time * 1.7) * 0.12 : 0, this.z); rig.root.rotation.y = this.yaw; rig.update(pose);

@@ -39,7 +39,7 @@ export interface Door { solid: Solid; group: THREE.Group; leaves: THREE.Mesh[]; 
 export interface PropSpot { kind: 'barrel' | 'cooler'; solid: Solid }
 export interface Room {
   /** Night Shift: what takes scrap, the chest among them. */ machines: Machine[];
-  spec: RoomSpec; index: number; x: number; z: number; group: THREE.Group; solids: Solid[]; nav: NavGrid; spawns: Spawn[]; covers: Cover[];
+  spec: RoomSpec; index: number; /** No roof: the pad and the yards. */ open: boolean; x: number; z: number; group: THREE.Group; solids: Solid[]; nav: NavGrid; spawns: Spawn[]; covers: Cover[];
   chest: { x: number; z: number; lid: THREE.Object3D } | null; /** What the raid is after, stacked for the ship. */ haul: { x: number; z: number; load: Haul } | null; theme: Theme;
   /** the pad only: the ship, and what it blocks while it is parked */
   ship: Ship | null; berth: Solid[]; props: PropSpot[]; /** The machine in the middle, by itself where it can blow up. */ core: THREE.Mesh | null;
@@ -87,6 +87,26 @@ class Builder {
     kit.pop(); this.block(x, z, rot, 2.95, 1.55, tall ? 2.3 : 1.2);
   }
   feature(x: number, z: number, rot: number) { this.kit.push([x, 0, z], [0, rot, 0]); const h = feature(this.kit, { ...this.t, type: this.type }, this.rand); this.kit.pop(); this.block(x, z, rot, 2.8, 1.5, h); }
+  /** A long steel box, dropped where the crane felt like it. */
+  container(x: number, z: number, rot: number, color: string) {
+    const { kit, t } = this; kit.push([x, 0, z], [0, rot, 0]); kit.box(6.2, 2.5, 2.4, { color, panel: 0.7, at: [0, 1.4, 0] }, 0.08); kit.box(6.3, 0.2, 2.5, { color: t.trim, at: [0, 0.12, 0] }, 0.05);
+    for (const f of [-1, 1]) { for (let i = -5; i <= 5; i++) kit.box(0.26, 2.05, 0.12, { color, at: [i * 0.5, 1.4, f * 1.23] }, 0.05); kit.box(1.7, 0.9, 0.08, { color: '#dfe5f2', panel: 0.5, at: [-1.5, 1.6, f * 1.31] }, 0.03); for (const s of [-1, 1]) { kit.box(0.26, 2.7, 0.26, { color: t.trim, at: [s * 3, 1.35, f * 1.12] }, 0.05); kit.box(0.36, 0.26, 0.36, { color: '#aab4ce', at: [s * 3, 2.66, f * 1.12] }, 0.05); } }
+    for (const s of [-0.55, 0.55]) { kit.box(0.1, 2.2, 1, { color, at: [3.13, 1.4, s] }, 0.03); kit.pipe([3.24, 0.4, s * 0.6], [3.24, 2.5, s * 0.6], 0.04, { color: '#dfe5f2', gloss: 1 }); } kit.box(0.14, 0.2, 0.5, { color: t.accent, glow: 1.5, at: [3.2, 2.55, 0] }, 0.03);
+    kit.pop(); this.block(x, z, rot, 6.4, 2.6, 2.7);
+  }
+  /** What the crew digs for, under the derrick that digs it. */
+  derrick() {
+    const { kit, t, rand } = this, top = 13; for (const a of [0, 1, 2, 3].map(i => i * Math.PI / 2 + Math.PI / 4)) { const c = Math.cos(a), s = Math.sin(a), c2 = Math.cos(a + Math.PI / 2), s2 = Math.sin(a + Math.PI / 2); kit.pipe([c * 2.3, 0, s * 2.3], [c * 0.6, top, s * 0.6], 0.17, { color: t.paint, gloss: 0.8 }, 0.12); for (let i = 0; i < 5; i++) { const y = 1.6 + i * 2.3, r = 2.3 - 1.7 * y / top, q = 2.3 - 1.7 * (y + 2.3) / top; kit.pipe([c * r, y, s * r], [c2 * r, y, s2 * r], 0.08, { color: t.trim }); kit.pipe([c * r, y, s * r], [c2 * q, y + 2.3, s2 * q], 0.05, { color: '#aab4ce' }); } kit.box(0.7, 0.4, 0.7, { color: t.trim, at: [c * 2.3, 0.2, s * 2.3] }, 0.1); }
+    kit.box(1.7, 0.7, 1.7, { color: t.trim, panel: 0.6, at: [0, top, 0] }, 0.15); kit.ball(0.2, { color: '#ff2a1e', glow: 2.4, at: [0, top + 0.6, 0] }, 8, 6); kit.cyl(0.34, top - 1, { color: '#dfe5f2', gloss: 1, at: [0, top / 2, 0] }, 10); kit.tube([[1.2, 0.35, 0.35], [2.6, 0.9, 0.9], [3.2, 0.9, 0.9]], { color: '#8792b0', panel: 0.5, gloss: 1 }, 10, false);
+    for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 0.4 + (i / 26) * 1.7, s = 0.3 + rand() * 0.42; kit.geo(new THREE.IcosahedronGeometry(s, 0), { color: ['#6a4a52', '#8a5a4a', '#4a4258'][i % 3], ...(i % 5 ? {} : { color: t.accent, glow: 1.2 }), at: [Math.cos(a) * r, Math.max(0.1, 0.95 - r * 0.42), Math.sin(a) * r], rot: [rand() * 3, rand() * 3, 0] }, true); }
+    this.column(0, 0, 2.2, 2.2);
+  }
+  /** Where the crew takes its break: a table, stools, mugs and a warm lamp. */
+  nook(x: number, z: number) {
+    const { kit, t } = this; kit.push([x, 0, z], [0, 0.4, 0]); kit.cyl(1.05, 0.1, { color: '#b9763e', gloss: 0.6, at: [0, 0.86, 0] }, 16); kit.cyl(0.14, 0.8, { color: t.trim, at: [0, 0.42, 0] }, 10); kit.cyl(0.5, 0.08, { color: t.trim, at: [0, 0.04, 0] }, 12);
+    for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.5, c = Math.cos(a), s = Math.sin(a); kit.cyl(0.32, 0.12, { color: t.paint, at: [c * 1.7, 0.5, s * 1.7] }, 12); kit.cyl(0.08, 0.46, { color: '#aab4ce', at: [c * 1.7, 0.23, s * 1.7] }, 8); if (i < 3) { kit.cyl(0.09, 0.2, { color: ['#e8202a', '#dfe5f2', '#ffd23c'][i], gloss: 1, at: [c * 0.62, 1.01, s * 0.62] }, 10); } }
+    kit.box(0.5, 0.03, 0.34, { color: '#f2ead8', at: [0.1, 0.93, 0.1], rot: [0, 0.6, 0] }, 0.01); kit.cyl(0.16, 0.3, { color: '#ffc87a', glow: 2.2, at: [-0.15, 1.07, -0.2] }, 10); kit.pop(); this.column(x, z, 1.05, 0.95); this.reserve(x, z, 2.1);
+  }
   pipes(x: number, z: number) {
     const { kit, t } = this, r = 0.75;
     kit.cyl(r, 5.2, { color: t.trim, panel: 0.5, at: [x, 2.6, z] }, 12); for (const y of [0.5, 2.2, 3.9]) kit.cyl(r + 0.13, 0.35, { color: t.wall, at: [x, y, z] }, 12);
@@ -221,10 +241,10 @@ const MOOD: Record<Exclude<FactionId, 'home'>, { floor: string; light: string; f
   rival: { floor: '#443a42', light: '#ffb48c', fill: '#7a48d0', fog: '#3c1024' },
 };
 export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Faction = FACTIONS.home, stage?: number): Room {
-  const goal = spec.goal, enemy = owner.id !== 'home', t = themed(spec.type, owner), rand = rng(seed * 31 + index * 977), b = new Builder(spec.type, t, rand, owner.id), { shell, kit } = b, open = spec.type === 'pad';
+  const goal = spec.goal, enemy = owner.id !== 'home', pad = spec.type === 'pad', yard = spec.mood === 'yard', open = pad || yard, t = themed(open ? 'pad' : spec.type, owner), rand = rng(seed * 31 + index * 977), b = new Builder(spec.type, t, rand, owner.id), { shell, kit } = b;
   const { x, z } = roomCenter(spec.q, spec.r), walls: Solid[] = [], group = new THREE.Group(); group.position.set(x, 0, z);
   // flat side k faces 60k degrees; a 6-sided cylinder has its first corner on +Z, so turn it by zero to get corners at 30 + 60k
-  shell.geo(FLOOR, { color: t.floor, panel: enemy && !open ? 0.3 : 1, gloss: 0.8, at: [0, -0.2, 0] });
+  shell.geo(FLOOR, { color: yard ? owner.land.ground : t.floor, panel: yard ? 0.15 : enemy && !open ? 0.3 : 1, gloss: yard ? 0.15 : 0.8, at: [0, -0.2, 0] });
   for (const R of [6.2, 12.5]) for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3, L = R * 1.1547 * 0.92; shell.box(L, 0.012, R > 10 ? 0.35 : 0.2, { color: R > 10 ? t.paint : t.trim, at: [Math.cos(a) * R, 0.001, Math.sin(a) * R], rot: [0, -a + Math.PI / 2, 0] }, 0.005); }
   let nth = 0; if (!open) dressFloor(shell, { ...t, type: spec.type }, spec.links.map(l => l.side), rand, enemy ? 0.35 : 1);
   for (let k = 0; k < 6; k++) {
@@ -261,12 +281,16 @@ export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Fa
   if (stage !== undefined) b.reserve(sideDir(stage).x * 8, sideDir(stage).z * 8, 4.6); // somebody stands at this wall to be looked at: nothing in the way
   const spawns: Spawn[] = [], pick = <T>(a: T[]) => a[Math.floor(rand() * a.length)];
   let core: THREE.Mesh | null = null, dock: ReturnType<typeof dropship> | null = null;
-  if (open) {
+  if (yard) { // boxes on both sides of the lane from gate to gate, the derrick in the middle of it
+    for (const [px, pz, rot, hx, hz, h] of dressPad(kit, { ...t, type: spec.type }, spec.links.map(l => l.side), rand, true)) b.solids.push(boxSolid(px, pz, rot, hx, hz, h));
+    b.derrick(); const a = (spec.links[0]?.side ?? 0) * Math.PI / 3, c = Math.cos(a), s = Math.sin(a), turn = rand() < 0.5 ? 1 : -1; for (const [u, v, r, color] of [[5.6, 3.4, 0.25, t.paint], [-5.4, -3.8, -0.2, '#4c6a9a'], [-1.4, 7.4, 1.4, '#8a94b0']] as const) b.container(c * u - s * v * turn, s * u + c * v * turn, -a + Math.PI / 2 + r, color);
+  } else if (open) {
     dock = dropship(b, group); for (const [px, pz, rot, hx, hz, h] of dressPad(kit, { ...t, type: spec.type }, spec.links.map(l => l.side), rand)) b.solids.push(boxSolid(px, pz, rot, hx, hz, h));
     kit.geo(new THREE.TorusGeometry(5.2, 0.12, 4, 6), { color: t.accent, glow: 1.3, at: [-6, 0.02, 0], rot: [Math.PI / 2, 0, 0] });
   } else {
+    if (spec.mood === 'quiet') { const a = ((spec.links[0]?.side ?? 0) + 1.5) * Math.PI / 3; b.nook(Math.cos(a) * 7.6, Math.sin(a) * 7.6); }
     // clone tubes in the corners: where mutants come from, in the story and on the floor
-    for (let i = 0; i < 6; i++) {
+    if (spec.mood !== 'quiet') for (let i = 0; i < 6; i++) {
       const a = Math.PI / 6 + i * Math.PI / 3, R = CORNER - 2.6, sx = Math.cos(a) * R, sz = Math.sin(a) * R; if (!b.clear(sx, sz, 1.4)) continue;
       kit.push([sx, 0, sz], [0, -a - Math.PI / 2, 0]);
       kit.tube([[0, 1.5, 1.5], [0.25, 1.4, 1.4]], { color: t.trim }, 10, false); kit.box(2.3, 3.8, 0.7, { color: t.wall, panel: 0.7, at: [0, 1.9, -1] }, 0.2); kit.tube([[3.3, 1.4, 1.4], [3.9, 1.5, 1.5], [4.5, 0.8, 0.8]], { color: t.trim, panel: 0.5 }, 10, false); for (const s of [-1, 1]) { kit.pipe([s * 1.15, 0.2, 0.3], [s * 1.15, 3.4, 0.3], 0.14, { color: t.wall }); kit.pipe([s * 0.6, 4.3, 0], [s * 1.5, 6.6, -1.2], 0.18, { color: t.trim }); }
@@ -284,14 +308,14 @@ export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Fa
   const find = (R0: number, R1: number, r: number) => { for (let i = 0; i < 80; i++) { const a = rand() * 6.283, R = R0 + rand() * (R1 - R0), px = Math.cos(a) * R, pz = Math.sin(a) * R; if (Math.max(...[0, 1, 2, 3, 4, 5].map(k => px * sideDir(k).x + pz * sideDir(k).z)) < APOTHEM - r - 0.5 && b.clear(px, pz, r + 0.9)) return { x: px, z: pz, a }; } return null; };
   // closed walls opposite the way in come first: that is where the prize belongs
   const inward = spec.links[0]?.side ?? 0, spot = (R: number, r: number) => { for (const d of [3, 2, 4, 1, 5]) { const k = (inward + d) % 6, n = sideDir(k); if (!spec.links.some(l => l.side === k) && b.clear(n.x * R, n.z * R, r)) { b.reserve(n.x * 9.6, n.z * 9.6, 1.2); return { x: n.x * R, z: n.z * R, a: k * Math.PI / 3 }; } } return null; };
-  if (!open) {
+  if (!pad) {
     if (spec.type === 'hq') {
       const p = spot(10.2, 1.8) ?? find(8, 12, 1.8) ?? { x: 0, z: 9, a: 0 }; b.column(p.x, p.z, 1.1, 1.6); b.reserve(p.x, p.z, 2.6);
       const pk = new Kit(); pk.cyl(1.8, 0.16, { color: '#2b3350', panel: 0.6 }, 6); pk.cyl(1.4, 0.18, { color: '#ffb02e', glow: 1.4 }, 6); pk.cyl(1.25, 0.2, { color: '#2b3350' }, 6);
       const platform = new THREE.Mesh(pk.build(), inkWorld()); platform.position.set(p.x, 0.05, p.z); const kinds = RES.filter(r => spec.loot[r]), load = new Haul(kinds.length ? kinds : ['metal'], 9); load.group.position.set(p.x, 0.15, p.z); group.add(platform, load.group);
       haul = { x: x + p.x, z: z + p.z, load };
     }
-    const c = spot(12.6, 0.9) ?? find(7, 13.5, 0.9);
+    const c = open ? null : spot(12.6, 0.9) ?? find(7, 13.5, 0.9);
     if (c) {
       const face = -Math.atan2(c.z, c.x) - Math.PI / 2; kit.push([c.x, 0, c.z], [0, face, 0]); kit.box(1.6, 0.62, 0.95, { color: '#ff7a1a', panel: 0.6, at: [0, 0.31, 0] }, 0.1); kit.box(0.3, 0.3, 0.1, { color: t.accent, glow: 1.5, at: [0, 0.5, 0.47] }, 0.04); for (const s of [-1, 1]) kit.box(0.16, 0.68, 1, { color: t.trim, at: [s * 0.62, 0.33, 0] }, 0.04); kit.pop();
       const lk = new Kit(); lk.box(1.62, 0.32, 0.97, { color: '#ff9a2a', panel: 0.6, at: [0, 0.16, 0.48] }, 0.12, [0.95, 0.8]); for (const s of [-1, 1]) lk.box(0.16, 0.34, 1, { color: t.trim, at: [s * 0.62, 0.17, 0.48] }, 0.04);
@@ -312,7 +336,7 @@ export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Fa
       else if (ok(n.x * 9.6, n.z * 9.6, 1.7)) { if ((k + shift) % 3 === 2 && spec.type !== 'hq') b.crates(n.x * 9.6, n.z * 9.6, along(k)); else b.feature(n.x * 9.6, n.z * 9.6, along(k)); }
     }
     for (let k = 0; k < 6; k++) {
-      const c = k + 0.5, n = sideDir(c); if ((k + shift) % 3 === 0) { if (ok(n.x * 11.4, n.z * 11.4, 0.9)) b.pipes(n.x * 11.4, n.z * 11.4); } else if (ok(n.x * 9.4, n.z * 9.4, 1.5)) b.barrier(n.x * 9.4, n.z * 9.4, along(c), (k + shift) % 3 === 1 ? 3.2 : 2.4);
+      const c = k + 0.5, n = sideDir(c); if ((k + shift) % 3 === 0) { if (!open && ok(n.x * 11.4, n.z * 11.4, 0.9)) b.pipes(n.x * 11.4, n.z * 11.4); } else if (ok(n.x * 9.4, n.z * 9.4, 1.5)) b.barrier(n.x * 9.4, n.z * 9.4, along(c), (k + shift) % 3 === 1 ? 3.2 : 2.4);
     }
     // loose gear stands against the walls, out of the lanes
     for (let i = 0; i < 6; i++) for (const s of [-1, 1]) {
@@ -333,8 +357,8 @@ export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Fa
   const move = (s: Solid) => ({ ...s, x: s.x + x, z: s.z + z }), solids = [...b.solids.map(move), ...walls, ...props.map(p => p.solid)], nav = new NavGrid(x, z, solids, APOTHEM);
   const mesh = (k: Kit, cast: boolean) => { const m = new THREE.Mesh(k.build(), inkWorld()); m.castShadow = cast; m.receiveShadow = true; group.add(m); };
   mesh(shell, false); mesh(kit, true);
-  if (open) { group.add(lay(emblem(owner.id, 5, t.accent, 0.8), 6, 0, -Math.PI / 2), lay(label(owner.sign, owner.id === 'home' ? 1.6 : 1.1, '#eef2fb', 0.8), 2.2, 11, 0)); }
-  return { machines, spec, index, x, z, group, solids, nav, spawns, theme: t, chest, haul, props, core, ship: dock?.ship ?? null, berth: dock?.berth.map(move) ?? [], covers: b.covers.map(c => ({ ...c, x: c.x + x, z: c.z + z })).filter(c => nav.free(c.x, c.z)) };
+  if (pad) { group.add(lay(emblem(owner.id, 5, t.accent, 0.8), 6, 0, -Math.PI / 2), lay(label(owner.sign, owner.id === 'home' ? 1.6 : 1.1, '#eef2fb', 0.8), 2.2, 11, 0)); }
+  return { machines, spec, index, open, x, z, group, solids, nav, spawns, theme: t, chest, haul, props, core, ship: dock?.ship ?? null, berth: dock?.berth.map(move) ?? [], covers: b.covers.map(c => ({ ...c, x: c.x + x, z: c.z + z })).filter(c => nav.free(c.x, c.z)) };
 }
 
 /** Corridor between two rooms with a sliding door in the middle. */

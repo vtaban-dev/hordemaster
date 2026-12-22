@@ -1,9 +1,9 @@
-import { GUARD_ROLES, NPC_BASES, T, type BuildingType, type Cost, type KinRole, type NpcBase, type Role, type WaveUnit } from './data';
+import { GUARD_ROLES, NPC_BASES, T, type BuildingType, type Cost, type KinRole, type Mood, type NpcBase, type Role, type WaveUnit } from './data';
 import type { GameState } from './economy';
 import { DIRS, key, links } from './layout';
 import { hash, pick, rng } from './rng';
 
-export interface RoomSpec { type: BuildingType; q: number; r: number; links: { side: number; to: number }[]; waves: WaveUnit[][]; loot: Cost; /** What has to be done here besides fighting. `overload`: break the parts that keep the big machine in the middle calm, and it takes the room with it. */ goal?: 'overload'; /** What stands along the walls and takes scrap. */ machines?: MachineKind[] }
+export interface RoomSpec { type: BuildingType; q: number; r: number; links: { side: number; to: number }[]; waves: WaveUnit[][]; loot: Cost; /** What has to be done here besides fighting. `overload`: break the parts that keep the big machine in the middle calm, and it takes the room with it. */ goal?: 'overload'; /** What stands along the walls and takes scrap. */ machines?: MachineKind[]; mood?: Mood; note?: string }
 import type { MachineKind, Night } from './night';
 export interface RaidSpec { name: string; faction: string; level: number; rooms: RoomSpec[]; seed: number; drill: boolean; rival: boolean; /** Somebody attacks the player's base; the hero stays and holds it. */ defend?: boolean; /** The daily Night Shift. */ night?: Night }
 export const atHome = (s: RaidSpec) => s.drill || !!s.defend || !!s.night;
@@ -47,7 +47,7 @@ export function baseSpec(b: NpcBase, rival = false): RaidSpec {
   // A winding chain of hexes that starts at the pad and never crosses itself.
   const types: BuildingType[] = ['pad', ...b.rooms.map(x => x.type)];
   const used = new Set<string>(), rooms: RoomSpec[] = [];
-  let q = 0, s = 0, dir = 0;
+  let q = 0, s = 0, dir = 0; const arena = b.rooms.findIndex(x => !x.mood) + 1;
   types.forEach((type, i) => {
     if (i) {
       const free = [0, 1, 5, 2, 4].map(d => (dir + d) % 6).filter(d => !used.has(key(q + DIRS[d][0], s + DIRS[d][1])));
@@ -56,7 +56,8 @@ export function baseSpec(b: NpcBase, rival = false): RaidSpec {
       rooms[i - 1].links.push({ side: dir, to: i });
     }
     used.add(key(q, s));
-    rooms.push({ type, q, r: s, links: i ? [{ side: (dir + 3) % 6, to: i - 1 }] : [], waves: i ? mix(crowd(b.rooms[i - 1].waves), known, i === 1, dice) : [], loot: roomLoot(type, b.level), ...(i % 2 && type !== 'hq' ? { goal: 'overload' as const } : {}) });
+    const own = b.rooms[i - 1], mood = own?.mood, loot = roomLoot(type, b.level); if (mood) for (const k of Object.keys(loot) as (keyof Cost)[]) loot[k] = mood === 'yard' ? 0 : loot[k]! / 2; // a yard has no chest
+    rooms.push({ type, q, r: s, links: i ? [{ side: (dir + 3) % 6, to: i - 1 }] : [], waves: !i ? [] : mood ? own.waves : mix(crowd(own.waves), known, i === arena, dice), loot, ...(!mood && type !== 'hq' && (i - arena) % 2 === 0 && i ? { goal: 'overload' as const } : {}), ...(mood ? { mood } : {}), ...(own?.note ? { note: own.note } : {}) });
   });
   return { name: b.name, faction: b.faction, level: b.level, rooms, seed, drill: false, rival };
 }
