@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Look, PartSlot } from '../rules/armor';
 import { pieceModel, Rig, REST, figureHeight } from '../gfx/characters';
-import { buildingMesh } from '../gfx/basescene';
+import { buildingMesh } from '../gfx/buildings';
 import type { Pipeline } from '../gfx/pipeline';
 import { weaponMesh } from '../gfx/weapons';
 import type { BuildingType, Role } from '../rules/data';
@@ -26,5 +26,5 @@ export const piecePicture = (slot: PartSlot, suit: string, level: number) => sho
   const cam = new THREE.PerspectiveCamera(16, a, 0.1, 50); cam.position.set(c.x, c.y + d * 0.1, c.z + d); cam.lookAt(c); cam.updateMatrixWorld(); return cam;
 }, 3);
 export const buildingPicture = (type: BuildingType, level = 1) => shot(`b${type}${level}`, 260, 170, s => {
-  const m = buildingMesh(type, level); m.rotation.y = 0.35; s.add(m); const cam = new THREE.PerspectiveCamera(16, 260 / 170, 0.1, 100); const tall = level > 5 ? 1 : 0; cam.position.set(0, 19 + tall * 2.6, 27 + tall * 3); cam.lookAt(0, 2.4 + tall * 0.75, 0); cam.updateMatrixWorld(); return cam;
+  const m = buildingMesh(type, level); m.rotation.y = 0.35; s.add(m); const cam = new THREE.PerspectiveCamera(16, 260 / 170, 0.1, 100); const tall = (type === 'hq' ? 1.3 : 0.3) + level * 0.09; cam.position.set(0, 19 + tall * 2.6, 27 + tall * 3.6); cam.lookAt(0, 2.4 + tall * 0.75, 0); cam.updateMatrixWorld(); return cam;
 });

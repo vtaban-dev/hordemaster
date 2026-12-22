@@ -17,7 +17,7 @@ import { el, patch } from './ui/dom';
 import { Hud } from './ui/hud';
 import { icon } from './ui/icons';
 import { touchControls } from './ui/touch';
-import { buildingPanel, dock, panel, questCard, report, rivals, settingsBody, topbar } from './ui/panels';
+import { buildingPanel, dock, panel, questCard, report, rivals, settingsBody, signs, topbar } from './ui/panels';
 import { usePictures } from './ui/pictures';
 
 const SAVE = 'hordemaster-save', canvas = document.getElementById('view') as HTMLCanvasElement, ui = document.getElementById('ui')!;
@@ -30,7 +30,7 @@ const applySettings = () => { sound.volumes(s.settings.music, s.settings.sfx); p
 
 /* ---------- layers ---------- */
 const layer = (cls: string) => { const e = el('div', cls); ui.append(e); return e; };
-const hud = new Hud(ui), top = layer('topbar'), quest = layer('quest'), nav = layer('dock'), side = layer('side'), modal = layer('modal'), note = layer('note'), hintbar = layer('hintbar'), cine = layer('cine'); cine.hidden = true;
+const plates = layer('signs'), hud = new Hud(ui), top = layer('topbar'), quest = layer('quest'), nav = layer('dock'), side = layer('side'), modal = layer('modal'), note = layer('note'), hintbar = layer('hintbar'), cine = layer('cine'); cine.hidden = true;
 layer('rotate').innerHTML = `<img src="${import.meta.env.BASE_URL}emblem.svg" alt=""><h2>Turn your phone sideways</h2><p>If nothing happens, switch off rotation lock.</p>`;
 const put = (e: HTMLElement, html: string) => { if (e.dataset.html === html) return; e.dataset.html = html; patch(e, html); e.hidden = !html; };
 let screen: 'title' | 'base' | 'leave' | 'raid' | 'report' = 'title', stage: Stage | null = null, base: BaseScene | null = null, leaving: Departure | null = null, raid: Raid | null = null, open = '', chosen: number | null = null, paused = false, overlay = ''; const view = { slot: 0, pick: '', part: 'chest' as PartSlot | '' }; let locker: Locker | null = null;
@@ -38,6 +38,7 @@ let noteT = 0; const say = (text: string, bad = false) => { note.textContent = t
 
 function draw() {
   const now = Date.now(), home = screen === 'base', bar = home && open !== 'loadout'; for (const e of [top, quest, nav]) e.hidden = !bar; if (bar) { put(top, topbar(s)); put(quest, questCard(s)); put(nav, dock(s)); if (touch && base!.placing) nav.hidden = true; }
+  put(plates, home && !open ? signs(s) : '');
   const b = home && chosen !== null ? s.buildings.find(x => x.id === chosen) : null; put(side, b && !open && !base!.placing ? buildingPanel(s, b, now) : ''); hud.el.hidden = screen !== 'raid' || !!raid?.ride;
   put(modal, overlay || (home && open ? panel(open, s, now, view) : '')); put(hintbar, home && base!.placing ? touch ? '<button class="btn gold" data-act="drop">Place here</button><button class="btn" data-act="rotate">Rotate</button><button class="btn ghost" data-act="unplace">Cancel</button>' : '<span><kbd>Click</kbd>Place</span><span><kbd>R</kbd>Rotate</span><span><kbd>Esc</kbd>Cancel</span>' : ''); if (base) base.focusX = side.hidden ? 0 : 0.18; live();
 }
@@ -117,12 +118,14 @@ addEventListener('keydown', e => { if (screen === 'raid' && e.code === 'Escape' 
 addEventListener('resize', () => base?.resize()); addEventListener('beforeunload', save);
 
 /* ---------- loop ---------- */
+/** The name plates follow the ground they stand on. */
+function placeSigns() { for (const e of plates.children as unknown as HTMLElement[]) { const b = s.buildings.find(x => x.id === +e.dataset.sign!); if (!b) continue; const q = base!.signSpot(b); e.style.transform = `translate(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px) scale(${q.k.toFixed(3)}) translate(-50%, -50%)`; e.classList.toggle('on', chosen === b.id); } }
 function finishJobs() { for (const j of tick(s, Date.now())) { say(`${j.label} is ready`); sound.play('level'); const b = j.kind === 'build' ? s.buildings.find(x => x.id === +j.target) : null; if (b && base) base.celebrate(b); save(); } }
 let last = performance.now(), slowT = 0, manual = false;
 function wardrobe(dt: number) {
   const free = modal.querySelector('.turn')?.getBoundingClientRect(); locker ??= new Locker(pipe); locker.dress(lookOf(s), view.part ? undefined : s.weapons.find(w => w.uid === s.equipped[view.slot])); locker.look(view.part || 'gun'); locker.frame(dt, free?.left ?? 0, free?.right ?? innerWidth);
 }
-function frame(dt: number) { pipe.close(screen === 'title' || (screen === 'base' && open === 'loadout')); if (screen === 'title') stage!.frame(dt); else if (screen === 'base') { sound.space('open'); if (open === 'loadout') wardrobe(dt); else base!.frame(dt, Date.now()); } else if (screen === 'leave') { leaving?.update(dt); leaving?.render(dt); } else if (raid) { if (!paused && screen === 'raid') { raid.update(dt); input.endFrame(); } raid.render(dt); } if ((slowT += dt) > 0.25) { slowT = 0; if (screen === 'base') { finishJobs(); draw(); } } }
+function frame(dt: number) { pipe.close(screen === 'title' || (screen === 'base' && open === 'loadout')); if (screen === 'title') stage!.frame(dt); else if (screen === 'base') { sound.space('open'); if (open === 'loadout') wardrobe(dt); else { base!.frame(dt, Date.now()); placeSigns(); } } else if (screen === 'leave') { leaving?.update(dt); leaving?.render(dt); } else if (raid) { if (!paused && screen === 'raid') { raid.update(dt); input.endFrame(); } raid.render(dt); } if ((slowT += dt) > 0.25) { slowT = 0; if (screen === 'base') { finishJobs(); draw(); } } }
 /** Another window in front, or a still screen, needs no new pictures: a few seconds later the game stops drawing and goes quiet, and carries on where it was. */
 let stirred = performance.now(); for (const t of ['resize', 'pointerdown', 'keydown']) addEventListener(t, () => { stirred = performance.now(); });
 if (!touch) addEventListener('blur', () => { if (raid && !paused) pause(true); });

@@ -1,3 +1,4 @@
+import { HUE } from '../gfx/buildings';
 import { canFull, touch, viaHomeScreen } from '../mobile';
 import { ARMORS, BUILDINGS, BUILDING_INFO, clock, GUARD_ROLES, guardCapacity, levelOf, MUTANTS, mutant, NPC_BASES, QUESTS, RES, SKILL_IDS, SKILL_INFO, SKILLS, short, TECHS, WEAPONS, type BuildingType, type Cost } from '../rules/data';
 import { MAX_PART_LEVEL, markOf, PART_NAME, PART_SLOTS, partCost, partName, partScrap, partStats, partUpgrade, type ArmorPart, type Look, type PartSlot } from '../rules/armor';
@@ -24,6 +25,9 @@ export function topbar(s: GameState) {
   <div class="bank">${RES.map(r => `<div class="res r-${r}" title="${r}">${icon(r)}<div><b>${short(s.res[r])}</b><i><u style="transform:scaleX(${Math.min(1, s.res[r] / cap)})"></u></i></div></div>`).join('')}<div class="res r-gold" title="gold">${icon('gold')}<div><b>${short(s.res.gold)}</b></div></div></div>
   <button class="round" data-act="open" data-arg="settings" aria-label="Settings">${icon('gear')}</button>`;
 }
+const SIGN: Record<BuildingType, Icon> = { pad: 'ship', hq: 'crane', forge: 'metal', junk: 'machinery', chem: 'chemical', mineral: 'mineral', silo: 'tanks', lab: 'lab', workshop: 'gun', armory: 'shield', mutantlab: 'skull' };
+/** The name plates on the base: what it is, and how far along. */
+export const signs = (s: GameState) => s.buildings.map(b => `<div class="sign" data-key="${b.id}" data-sign="${b.id}" style="--c:${HUE[b.type]}"><i>${icon(SIGN[b.type])}</i><span>${esc(BUILDING_INFO[b.type].name)}</span>${b.type === 'pad' ? '' : `<b>${b.level}</b>`}</div>`).join('');
 export function questCard(s: GameState) {
   const q = QUESTS[s.quest]; if (!q) return `<h3>${icon('star')}All quests done</h3><p>The desert is yours. Rivals keep coming, though.</p>`;
   const done = questDone(s), n = Math.min(q.goal, questProgress(s));
