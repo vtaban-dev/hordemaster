@@ -43,7 +43,7 @@ function live() {
 }
 
 /* ---------- screens ---------- */
-function title() { screen = 'title'; stage ??= new Stage(pipe); overlay = `<section class="title"><div class="logo"><small>Raid. Build. Raise a horde.</small><h1>Horde<br>master</h1></div><div class="col"><button class="btn big gold" data-act="${started ? 'continue' : 'new'}">${started ? 'Continue' : 'Start raid'}</button>${started ? '<button class="btn ghost" data-act="new">New game</button>' : ''}</div></section>`; sound.playMusic('base'); draw(); }
+function title() { screen = 'title'; stage ??= new Stage(pipe); overlay = `<section class="title"><div class="logo"><h1><img src="${import.meta.env.BASE_URL}logo.svg" alt="Hordemaster"></h1><small>Raid. Build. Raise a horde.</small></div><div class="col"><button class="btn big gold" data-act="${started ? 'continue' : 'new'}">${started ? 'Continue' : 'Start raid'}</button>${started ? '<button class="btn ghost" data-act="new">New game</button>' : ''}</div></section>`; sound.playMusic('base'); draw(); }
 function home() { raid?.dispose(); raid = null; input.active = false; input.unlock(); overlay = ''; screen = 'base'; stage = null; base ??= new BaseScene(s, pipe); open = ''; paused = false; sound.playMusic('base'); save(); draw(); }
 /** Out of the gate and into the ship. A drill stays at home, so it starts at once. */
 function attack(spec: RaidSpec) {
