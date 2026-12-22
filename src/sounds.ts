@@ -14,5 +14,5 @@ export const SFX = {
 export type Sfx = keyof typeof SFX;
 
 /** Sounds that keep going, with the seconds after which they repeat. Each file has 0.1 s more at both ends, so no encoder gap falls inside the loop. The first two are the ship, the last two the music. */
-export const LOOPS = { rumble: 7, roar: 7, wind: 13, room: 13, 'music-base': 79.99077, 'music-raid': 79.99787 };
+export const LOOPS = { rumble: 7, roar: 7, wind: 13, room: 13, 'music-base': 60.46041, 'music-raid': 96 };
 export type Loop = keyof typeof LOOPS;

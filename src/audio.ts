@@ -40,7 +40,7 @@ class Sound {
   space(p: Place) { if (p === this.place) return; this.place = p; this.mood(); }
   private mood() {
     const c = this.ctx; if (!c) return; const t = c.currentTime;
-    const raid = this.song === 'raid', open = !raid || this.hot, want: [Loop, number, number][] = [['music-base', this.song === 'base' ? 1 : 0, 0.4], ['music-raid', raid ? (this.hot ? 1 : 0.6) : 0, this.hot ? 0.05 : 0.45], ['wind', this.place === 'open' ? 0.3 : 0, 0.17], ['room', this.place === 'room' ? 0.32 : 0, 0.17]];
+    const raid = this.song === 'raid', open = !raid || this.hot, want: [Loop, number, number][] = [['music-base', this.song === 'base' ? 1.6 : 0, 0.4], ['music-raid', raid ? (this.hot ? 1 : 0.6) : 0, this.hot ? 0.05 : 0.45], ['wind', this.place === 'open' ? 0.3 : 0, 0.17], ['room', this.place === 'room' ? 0.32 : 0, 0.17]];
     for (const [name, v, tau] of want) {
       const music = name.startsWith('music'); if (!this.running.has(name) && v > 0) this.start(name, music ? this.tone : this.bus); const r = this.running.get(name); if (!r) continue;
       r.gain.gain.setTargetAtTime(v, t, tau); if (music && !v) { this.running.delete(name); r.src.stop(t + 3); }
