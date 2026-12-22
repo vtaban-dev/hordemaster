@@ -50,7 +50,7 @@ class Depthful {
   target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
   private scene = new THREE.Scene(); private cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private mat = new THREE.ShaderMaterial({
-    depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms: { tColor: { value: null }, tInfo: { value: null }, uTan: { value: new THREE.Vector2() } }, defines: touch ? { RAYS: 8, STRIDE: 18, GROW: 1.3 } : { RAYS: 12, STRIDE: 30, GROW: 1.17 }, vertexShader: QUAD_VS,
+    depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms: { tColor: { value: null }, tInfo: { value: null }, uTan: { value: new THREE.Vector2() } }, defines: touch ? { RAYS: 6, STRIDE: 18, GROW: 1.3 } : { RAYS: 12, STRIDE: 30, GROW: 1.17 }, vertexShader: QUAD_VS,
     fragmentShader: `uniform sampler2D tColor, tInfo; uniform vec2 uTan; varying vec2 vUv;
       vec3 at(vec2 uv, float d) { return vec3((uv * 2.0 - 1.0) * uTan, -1.0) * d; }
       void main() {
@@ -104,7 +104,10 @@ const ENLARGE = `uniform sampler2D tDiffuse; uniform vec2 uSize; varying vec2 vU
   }
   void main() {
     vec2 p = vUv * uSize - 0.5, q = floor(p); p -= q; ivec2 i = ivec2(q);
-    vec3 b = at(i + ivec2(0, -1)), c = at(i + ivec2(1, -1)), e = at(i + ivec2(-1, 0)), f = at(i), g = at(i + ivec2(1, 0)), h = at(i + ivec2(2, 0)), j = at(i + ivec2(-1, 1)), k = at(i + ivec2(0, 1)), l = at(i + ivec2(1, 1)), m = at(i + ivec2(2, 1)), n = at(i + ivec2(0, 2)), o = at(i + ivec2(1, 2));
+    // the result never leaves the range of the four nearest, so where they agree there is nothing to work out
+    vec3 f = at(i), g = at(i + ivec2(1, 0)), k = at(i + ivec2(0, 1)), l = at(i + ivec2(1, 1)), span = max(max(f, g), max(k, l)) - min(min(f, g), min(k, l));
+    if (max(span.r, max(span.g, span.b)) < 0.02) { gl_FragColor = vec4(mix(mix(f, g, p.x), mix(k, l, p.x), p.y), 1.0); return; }
+    vec3 b = at(i + ivec2(0, -1)), c = at(i + ivec2(1, -1)), e = at(i + ivec2(-1, 0)), h = at(i + ivec2(2, 0)), j = at(i + ivec2(-1, 1)), m = at(i + ivec2(2, 1)), n = at(i + ivec2(0, 2)), o = at(i + ivec2(1, 2));
     float B = luma(b), C = luma(c), E = luma(e), F = luma(f), G = luma(g), H = luma(h), J = luma(j), K = luma(k), L = luma(l), M = luma(m), N = luma(n), O = luma(o), len = 0.0; vec2 dir = vec2(0.0);
     side(dir, len, (1.0 - p.x) * (1.0 - p.y), B, E, F, G, K); side(dir, len, p.x * (1.0 - p.y), C, F, G, H, L); side(dir, len, (1.0 - p.x) * p.y, F, J, K, L, N); side(dir, len, p.x * p.y, G, K, L, M, O);
     float r = dot(dir, dir); dir = r < 3e-5 ? vec2(1.0, 0.0) : dir / sqrt(r); len = len * 0.5; len *= len;
@@ -116,6 +119,8 @@ const ENLARGE = `uniform sampler2D tDiffuse; uniform vec2 uSize; varying vec2 vU
 
 /** About 2400 x 1350. */
 const MOST_PIXELS = 3.2e6;
+/** A phone could draw every pixel of its screen, and would get hot doing it. It draws this many and enlarges them; a lone figure close up gets more, and a slow phone never goes below the last. */
+const COOL = { play: 1.5e6, close: 2.2e6, least: 0.7e6 };
 
 /** Scene -> colour + normal/distance -> bloom -> ink lines, fog and grade -> smooth edges -> screen. */
 export class Pipeline {
@@ -130,7 +135,7 @@ export class Pipeline {
   private small = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false }); private enlarge = new THREE.ShaderMaterial({ uniforms: { tDiffuse: { value: this.small.texture }, uSize: { value: new THREE.Vector2() } }, vertexShader: QUAD_VS, fragmentShader: ENLARGE, depthTest: false, depthWrite: false, blending: THREE.NoBlending }); private enlargeScene = new THREE.Scene(); private enlarged = false;
   private readonly pace = new Pace(); private fine = false;
   private get scale() { return STEPS[this.pace.step].scale; } /** Contact shadows and floor reflections: the first thing a slow machine gives up. */ private get rich() { return STEPS[this.pace.step].rich; }
-  private quality: 'high' | 'low' = 'high';
+  private quality: 'high' | 'low' = 'high'; /** Phones draw the shadows anew 30 times a second, and at once in a new scene. */ private shade = { scene: null as THREE.Scene | null, age: 0 };
   readonly look: THREE.ShaderMaterial;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -138,10 +143,11 @@ export class Pipeline {
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = !touch;
     this.renderer.info.autoReset = false;
     this.target = this.makeTarget(4, 4);
     this.look = new THREE.ShaderMaterial({
-      depthTest: false, depthWrite: false, defines: { TAPS: touch ? 2 : 4 }, // between texels each tap is a mean of four: a quarter of the reading for nearly the same blur
+      depthTest: false, depthWrite: false, defines: { TAPS: 4 },
       uniforms: {
         tColor: { value: null }, tBloom: { value: null }, tInfo: { value: null }, uPx: { value: new THREE.Vector2() }, uTime: { value: 0 },
         uFog: { value: new THREE.Color('#223') }, uFogNear: { value: 20 }, uFogFar: { value: 90 }, uFogMax: { value: 0.8 },
@@ -192,7 +198,7 @@ export class Pipeline {
           if (uDepthful > 0.5 && g.w > 0.01) {
             // depth-aware blur hides the half-size pass
             vec4 sum = vec4(0.0); float tot = 0.0;
-            for (int j = 0; j < TAPS; j++) for (int i = 0; i < TAPS; i++) { vec2 u = vUv + (vec2(float(i), float(j)) - float(TAPS - 1) * 0.5) * uPx * (TAPS > 2 ? 2.0 : 4.0); float wd = texture2D(tInfo, u).w, k = exp(-abs(wd - g.w) / (g.w * 0.03 + 0.02)); sum += texture2D(tDepthful, u) * k; tot += k; }
+            for (int j = 0; j < TAPS; j++) for (int i = 0; i < TAPS; i++) { vec2 u = vUv + (vec2(float(i), float(j)) - float(TAPS - 1) * 0.5) * uPx * 2.0; float wd = texture2D(tInfo, u).w, k = exp(-abs(wd - g.w) / (g.w * 0.03 + 0.02)); sum += texture2D(tDepthful, u) * k; tot += k; }
             sum /= max(tot, 1e-3); float lamp = smoothstep(1.0, 1.6, max(col.r, max(col.g, col.b)));
             col *= mix(mix(vec3(0.20, 0.15, 0.36), vec3(1.0), sum.a), vec3(1.0), lamp); col += sum.rgb;
           }
@@ -202,10 +208,12 @@ export class Pipeline {
           // grade
           col = 1.0 - exp(-col * 1.7);
           float l = dot(col, vec3(0.3, 0.59, 0.11));
-          col = mix(vec3(l), col, 1.16 - uGrey * 1.03);
+          col = mix(vec3(l), col, 1.06 - uGrey * 0.93);
           col = pow(max(col, 0.0), vec3(1.0 / 2.2));
           col = mix(col, col * col * (3.0 - 2.0 * col), 0.35);
           float lg = dot(col, vec3(0.3, 0.59, 0.11)); col += vec3(-0.012, -0.004, 0.035) * smoothstep(0.45, 0.0, lg) + vec3(0.028, 0.012, -0.022) * smoothstep(0.5, 1.0, lg);
+          // the purest colours give a little back, so a red barrel keeps its form instead of glowing flat
+          float top = max(col.r, max(col.g, col.b)), pure = (top - min(col.r, min(col.g, col.b))) / max(top, 0.01); col = mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11))), 0.2 * smoothstep(0.55, 1.0, pure) * smoothstep(0.3, 0.8, top));
           vec2 v = vUv - 0.5; float vig = dot(v, v);
           col *= 1.0 - vig * 0.5;
           float rough = noise(screen * 0.03) * 0.25;
@@ -234,7 +242,7 @@ export class Pipeline {
   }
 
   private makeTarget(w: number, h: number) {
-    const t = new THREE.WebGLRenderTarget(w, h, { count: 2, type: THREE.HalfFloatType, samples: this.quality !== 'high' ? 0 : touch ? 2 : this.scale > 0.7 ? 4 : 0, /* nearly free on a phone's chip, and ink needs it most when there are few pixels */ minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    const t = new THREE.WebGLRenderTarget(w, h, { count: 2, type: THREE.HalfFloatType, samples: this.quality !== 'high' ? 0 : touch ? this.pace.step ? 2 : 4 : this.scale > 0.7 ? 4 : 0, /* cheap on a phone's chip, and ink needs it most when there are few pixels */ minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     t.textures[1].minFilter = t.textures[1].magFilter = THREE.NearestFilter;
     return t;
   }
@@ -246,10 +254,11 @@ export class Pipeline {
 
   resize() {
     // the screen always gets its own pixels; the scene is drawn with as many as the chip can shade, and enlarged
-    const high = this.quality === 'high', own = density(), most = Math.sqrt(MOST_PIXELS / (innerWidth * innerHeight)), cap = touch ? high ? 2.5 : 1.2 : high ? 2 : 1, sharp = Math.min(this.fine ? Math.max(2, Math.min(own, cap)) : Math.min(own, cap), most) * this.scale;
+    const high = this.quality === 'high', own = density(), most = Math.sqrt(MOST_PIXELS / (innerWidth * innerHeight)), cap = touch ? high ? 2.5 : 1.2 : high ? 2 : 1, area = innerWidth * innerHeight,
+      sharp = touch ? Math.min(own, cap, Math.max(Math.sqrt(COOL.least / area), Math.sqrt((this.fine ? COOL.close : COOL.play) / area) * this.scale)) : Math.min(this.fine ? Math.max(2, Math.min(own, cap)) : Math.min(own, cap), most) * this.scale;
     this.renderer.setPixelRatio(touch ? Math.max(sharp, Math.min(own, most)) : sharp / this.scale);
     this.renderer.setSize(innerWidth, innerHeight, false);
-    this.look.uniforms.uLine.value = Math.max(0.7, Math.min(1.1, sharp * 0.58)); // fewer pixels must not mean fatter ink
+    this.look.uniforms.uLine.value = Math.max(0.7, Math.min(1.1, sharp * (touch ? 0.49 : 0.58))); // fewer pixels must not mean fatter ink
     const full = this.renderer.getDrawingBufferSize(new THREE.Vector2()), s = full.clone().multiplyScalar(sharp / this.renderer.getPixelRatio()).round();
     this.enlarged = s.x < full.x - 2; this.small.setSize(this.enlarged ? s.x : 4, this.enlarged ? s.y : 4); this.enlarge.uniforms.uSize.value.copy(s);
     this.target.dispose();
@@ -260,11 +269,11 @@ export class Pipeline {
   /** What the machine manages at the moment, for the test page. */
   get report() { return `${this.target.width} x ${this.target.height} on ${this.renderer.domElement.width} x ${this.renderer.domElement.height}, step ${this.pace.step}, ${Math.round(1 / this.pace.mean)} frames`; }
   /** Keeps the frame rate by giving up looks, and takes them back when it can (gfx/pace.ts). */
-  watch(dt: number) { if (document.visibilityState === 'visible' && this.pace.frame(dt)) this.resize(); }
+  watch(dt: number, goal = 60) { if (document.visibilityState === 'visible' && this.pace.frame(dt, goal)) this.resize(); }
 
   render(scene: THREE.Scene, camera: THREE.Camera, dt: number, output: THREE.WebGLRenderTarget | null = null) {
     const r = this.renderer;
-    r.info.reset();
+    r.info.reset(); const h = this.shade; h.age += dt; if (touch && (h.age > 0.025 || h.scene !== scene)) { r.shadowMap.needsUpdate = true; h.age = 0; h.scene = scene; }
     r.setRenderTarget(this.target);
     r.setClearColor(0x000000, 0);
     r.clear();
