@@ -53,7 +53,7 @@ export function deserialize(text: string | null): GameState | null {
     // bases saved before the shield and the mines existed get them too
     if (s?.skills) { s.skills.shield ??= 1; if ((s.quest ?? 0) >= 4) s.skills.mine ??= 1; }
     // suits used to be one piece
-    if (s && !s.parts) { const suits = s.armors ?? ['BalancedProtection_Mk1'], uid = s.nextId ?? 20; Object.assign(s, suitUp(suits, s.armor ?? suits[0], uid)); s.nextId = uid + suits.length * 4; delete s.armors; delete s.armor; }
+    if (s && !s.parts) { const suits = s.armors ?? ['BalancedProtection_Mk1'], uid = s.nextId ?? 20, making = s.jobs?.workshop?.target; if (making && armor(making)) { suits.push(making); delete s.jobs!.workshop; } Object.assign(s, suitUp(suits, s.armor ?? suits[0], uid)); s.nextId = uid + suits.length * 4; delete s.armors; delete s.armor; }
     return s?.v === 1 && Array.isArray(s.buildings) && s.res && Array.isArray(s.weapons) ? s as GameState : null;
   } catch { return null; }
 }
@@ -75,6 +75,7 @@ export const bagSize = (s: GameState) => 8 + (levelOfType(s, 'armory') ? BUILDIN
 export const seconds = (dataSeconds: number) => Math.max(1, dataSeconds * T.economy.timeScale);
 export const terrainOf = (s: GameState) => makeTerrain(s.seed, newGame(0, s.seed).buildings);
 
+const perMs = (b: Building) => BUILDINGS[b.type as 'forge'][b.level - 1].perHour * T.economy.productionScale / 3600 / 1000;
 export function stored(b: Building, now: number): number {
   const l = BUILDINGS[b.type as 'forge']?.[b.level - 1];
   if (!l?.perHour) return 0;
@@ -100,7 +101,7 @@ function startJob(s: GameState, kind: JobKind, target: string, label: string, da
 }
 
 function finish(s: GameState, j: Job): void {
-  if (j.kind === 'build') { const b = s.buildings.find(x => x.id === +j.target); if (b) b.level++; }
+  if (j.kind === 'build') { const b = s.buildings.find(x => x.id === +j.target); if (b) { const have = stored(b, j.end); b.level++; if (have) b.since = j.end - have / perMs(b); } }
   if (j.kind === 'research') {
     if (j.target.startsWith('skill:')) { const id = j.target.slice(6) as SkillId; s.skills[id] = (s.skills[id] ?? 0) + 1; }
     else s.techs.push(j.target);
@@ -144,8 +145,7 @@ export function collect(s: GameState, b: Building, now: number): number {
   const take = Math.floor(Math.min(have, room));
   if (take <= 0) return 0;
   s.res[kind] += take;
-  const l = BUILDINGS[b.type as 'forge'][b.level - 1];
-  b.since = now - ((have - take) / (l.perHour * T.economy.productionScale / 3600)) * 1000;
+  b.since = now - (have - take) / perMs(b);
   notify(s, 'collect', b.type);
   return take;
 }

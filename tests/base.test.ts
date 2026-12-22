@@ -1,0 +1,81 @@
+import { expect, test } from 'vitest';
+import { BUILDINGS, MUTANTS, NPC_BASES, QUESTS, SKILLS, TECHS, WEAPONS, ARMORS, type BuildingType, type GuardRole, type SkillId } from '../src/rules/data';
+import * as eco from '../src/rules/economy';
+import { PART_SLOTS } from '../src/rules/armor';
+
+const rich = (s: eco.GameState) => { s.res = { metal: 1e12, machinery: 1e12, chemical: 1e12, mineral: 1e12, gold: 1e9 }; };
+let now = 0;
+const finish = (s: eco.GameState) => { now += 1e10; return eco.tick(s, now); };
+/** Puts a building on the first free spot, the way a player would hunt for one. */
+function build(s: eco.GameState, t: BuildingType) {
+  if (eco.ofType(s, t)) return;
+  expect(eco.canBuild(s, t), t).toBeNull();
+  for (let q = -8; q <= 8; q++) for (let r = -8; r <= 8; r++) for (let rot = 0; rot < 6; rot++) if (eco.construct(s, t, q, r, rot, now) === null) return;
+  throw new Error(`no room for ${t}`);
+}
+function upgradeTo(s: eco.GameState, t: BuildingType, level: number) {
+  while (eco.levelOfType(s, t) < level) {
+    const b = eco.ofType(s, t)!, before = b.level;
+    if (t !== 'hq') { const need = eco.upgradeBlock(s, b); if (need) upgradeTo(s, 'hq', Number(need.match(/\d+/)![0])); }
+    expect(eco.startUpgrade(s, b, now), `${t} ${before + 1}`).toBeNull();
+    expect(eco.startUpgrade(s, b, now)).toMatch(/Busy/);
+    finish(s);
+    expect(b.level).toBe(before + 1);
+  }
+}
+
+test('every building can be placed and upgraded to the top', () => {
+  const s = eco.newGame(0); rich(s);
+  upgradeTo(s, 'hq', BUILDINGS.hq.length);
+  for (const t of Object.keys(BUILDINGS) as BuildingType[]) { build(s, t); upgradeTo(s, t, BUILDINGS[t].length); expect(eco.upgradeBlock(s, eco.ofType(s, t)!)).toBe('Fully upgraded'); }
+});
+
+test('every tech, skill, mutant, weapon and armor piece can be had', () => {
+  const s = eco.newGame(0); rich(s); s.xp = 1e12;
+  for (const t of ['hq', 'lab', 'workshop', 'armory', 'mutantlab'] as BuildingType[]) { if (t === 'hq') upgradeTo(s, 'hq', BUILDINGS.hq.length); else { build(s, t); upgradeTo(s, t, BUILDINGS[t].length); } }
+  for (let left = TECHS.length; TECHS.some(t => !s.techs.includes(t.alias)); left--) { expect(left).toBeGreaterThan(0); const t = TECHS.find(x => !eco.techBlock(s, x.alias))!; expect(t).toBeDefined(); expect(eco.research(s, t.alias, now)).toBeNull(); finish(s); }
+  for (const id of Object.keys(SKILLS) as SkillId[]) while (eco.skillBlock(s, id) !== 'Mastered') { expect(eco.researchSkill(s, id, now), id).toBeNull(); finish(s); }
+  for (const role of new Set(MUTANTS.map(m => m.role))) while (eco.mutantBlock(s, role) !== 'Fully grown') { expect(eco.researchMutant(s, role, now), role).toBeNull(); finish(s); }
+  for (const w of WEAPONS) { expect(eco.produce(s, w.alias, now), w.alias).toBeNull(); finish(s); const made = s.weapons.at(-1)!; expect(made.alias).toBe(w.alias); expect(eco.scrap(s, made.uid)).toBeNull(); }
+  for (const a of ARMORS) for (const slot of PART_SLOTS) { if (eco.produceBlock(s, `${a.alias}:${slot}`) === 'Owned') continue; expect(eco.produce(s, `${a.alias}:${slot}`, now), a.alias).toBeNull(); finish(s); const made = s.parts.at(-1)!; expect(eco.wear(s, made.uid)).toBeNull(); while (eco.partBlock(s, made) !== 'Fully upgraded') { expect(eco.upgradePart(s, made.uid, now)).toBeNull(); finish(s); } eco.wear(s, s.parts.find(p => p.slot === slot && p !== made)!.uid); expect(eco.scrapPart(s, made.uid)).toBeNull(); }
+});
+
+test('the quest line can be played from first to last', () => {
+  const s = eco.newGame(0);
+  for (const q of QUESTS) {
+    expect(QUESTS[s.quest].name).toBe(q.name);
+    rich(s);
+    if (!eco.questDone(s)) switch (q.type) {
+      case 'raid': if (q.target !== 'Drill') expect(NPC_BASES.some(b => b.name === q.target), q.target).toBe(true); s.cleared[q.target] = 1; break;
+      case 'collect': now += 6e4; expect(eco.collect({ ...s, res: { ...s.res, metal: 0 } } as eco.GameState, eco.ofType(s, q.target as BuildingType)!, now)).toBeGreaterThan(0); s.progress++; break;
+      case 'build': build(s, q.target as BuildingType); break;
+      case 'upgrade': upgradeTo(s, q.target as BuildingType, q.goal); break;
+      case 'research': while (!s.techs.includes(q.target)) { const goal = TECHS.find(t => t.alias === q.target)!, first = goal.needs && !s.techs.includes(goal.needs) ? goal.needs : q.target; expect(eco.research(s, first, now), first).toBeNull(); finish(s); } break;
+      case 'mutant': expect(eco.researchMutant(s, q.target as GuardRole, now)).toBeNull(); finish(s); break;
+      case 'produce': expect(eco.produce(s, q.target, now)).toBeNull(); finish(s); break;
+      case 'equip': expect(eco.equip(s, 0, s.weapons.at(-1)!.uid)).toBeNull(); break;
+      case 'guard': for (const b of s.buildings) for (let i = 1; i <= q.goal && eco.setGuards(s, b, 'Grunt', i) === null; i++); break;
+    }
+    expect(eco.questDone(s), q.name).toBe(true);
+    expect(eco.claimQuest(s)).toBe(q);
+  }
+});
+
+test('an upgrade keeps what the building already made', () => {
+  const s = eco.newGame(0), forge = eco.ofType(s, 'forge')!; rich(s); forge.since = 0;
+  expect(eco.startUpgrade(s, forge, 5000)).toBeNull();
+  const end = s.jobs.build!.end, before = eco.stored(forge, end);
+  eco.tick(s, end);
+  expect(eco.stored(forge, end)).toBeCloseTo(before);
+});
+
+test('an old save with armor on the workbench gets that armor', () => {
+  const { parts: _p, worn: _w, ...rest } = eco.newGame(0);
+  const s = eco.deserialize(JSON.stringify({ ...rest, armors: ['BalancedProtection_Mk1'], armor: 'BalancedProtection_Mk1', jobs: { workshop: { kind: 'workshop', target: 'Restoration_Mk1', label: 'x', start: 0, end: 5 } } }))!;
+  expect(s.jobs.workshop).toBeUndefined();
+  expect(s.parts.filter(p => p.suit === 'Restoration_Mk1')).toHaveLength(4);
+});
+
+test('every desert has room for the whole base', () => {
+  for (let seed = 1; seed < 60; seed++) { const s = eco.newGame(0, seed * 7919); rich(s); upgradeTo(s, 'hq', 5); for (const t of Object.keys(BUILDINGS) as BuildingType[]) build(s, t); }
+});

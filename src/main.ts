@@ -72,7 +72,7 @@ function take(b: Building) { const n = collect(s, b, Date.now()); if (n) { sound
 function begin(error: string | null, label: string) { done(error, error ? '' : `${label} started`); }
 const ACT: Record<string, (arg: string) => void> = {
   new: () => { if (started && !confirm('Start over? Your current base will be lost.')) return; s = newGame(Date.now()); base = null; applySettings(); attack(baseSpec(NPC_BASES[0])); }, continue: home, home,
-  open: a => { open = a; view.pick = ''; }, close: () => { open = ''; }, deselect: () => { chosen = null; },
+  open: a => { base?.stopPlacing(); open = a; view.pick = ''; }, close: () => { open = ''; }, deselect: () => { chosen = null; },
   collect: a => take(at(a)), upgrade: a => begin(startUpgrade(s, at(a), Date.now()), 'Upgrade'), move: a => { const b = at(a); chosen = null; base!.place(b.type, b.level, b.id, b.rot); }, place: a => { open = ''; chosen = null; base!.place(a as BuildingType, 1); },
   'guard+': a => { const [i, r] = a.split(':'), b = at(i); done(setGuards(s, b, r as GuardRole, (b.guards[r as GuardRole] ?? 0) + 1)); }, 'guard-': a => { const [i, r] = a.split(':'), b = at(i); done(setGuards(s, b, r as GuardRole, (b.guards[r as GuardRole] ?? 0) - 1)); },
   speed: a => { done(speedUp(s, a as JobKind, Date.now())); finishJobs(); }, produce: a => begin(produce(s, a, Date.now()), 'Production'), research: a => begin(research(s, a, Date.now()), 'Research'), skill: a => begin(researchSkill(s, a as SkillId, Date.now()), 'Research'), grow: a => begin(researchMutant(s, a as GuardRole, Date.now()), 'Growth'),
