@@ -3,7 +3,7 @@ import { el } from './dom';
 import { icon, type Icon } from './icons';
 
 /** How far the thumb moves the stick from rest to full speed, and how much a swipe turns compared with a mouse. */
-const REACH = 62, SWIPE = 2.3;
+const REACH = 50, SWIPE = 2.3;
 /** Thumb controls for a raid: a stick wherever the left thumb lands, look by swiping on the right, buttons around the right thumb. They write to the same `Input` as keys and mouse. */
 export function touchControls(hud: HTMLElement, input: Input, pause: () => void) {
   const move = el('div', 'pad move', '<div class="stick"><i></i><b></b></div>'), look = el('div', 'pad look'), stick = move.querySelector<HTMLElement>('.stick')!, knob = stick.querySelector('b')!, key = (cls: string, name: Icon, label: string, tap = '') => { const b = el('button', `tb ${cls}`, icon(name)); b.setAttribute('aria-label', label); if (tap) b.dataset.tap = tap; hud.append(b); return b; };
