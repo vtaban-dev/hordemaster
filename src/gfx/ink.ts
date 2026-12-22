@@ -11,7 +11,7 @@ const shared = { uInk: { value: null as THREE.Texture | null }, uRelief: { value
 
 export interface InkUniforms {
   uFlash: { value: THREE.Color }; uFlashAmount: { value: number };
-  uFreeze: { value: number }; uBurn: { value: number }; uScale: { value: number };
+  uFreeze: { value: number }; uBurn: { value: number }; uScale: { value: number }; /** Painted danger red, for when the rest of the world loses its colour. */ uThreat: { value: number };
 }
 export interface InkMaterial extends THREE.MeshToonMaterial { fx: InkUniforms }
 
@@ -20,7 +20,7 @@ export function inkMaterial(world: boolean, scale = world ? 0.11 : 0.9): InkMate
   tex ??= inkTexture(); ramp ??= toonRamp();
   shared.uInk.value = tex; shared.uRelief.value ??= reliefTexture();
   const m = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: ramp }) as InkMaterial;
-  m.fx = { uFlash: { value: new THREE.Color('#fff') }, uFlashAmount: { value: 0 }, uFreeze: { value: 0 }, uBurn: { value: 0 }, uScale: { value: scale } };
+  m.fx = { uFlash: { value: new THREE.Color('#fff') }, uFlashAmount: { value: 0 }, uFreeze: { value: 0 }, uBurn: { value: 0 }, uScale: { value: scale }, uThreat: { value: 0 } };
   m.defines = { ...m.defines, RELIEF: world ? '1.0' : '1.25', ...(world ? { INK_WORLD: 1 } : {}) };
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, shared, m.fx);
@@ -40,7 +40,7 @@ export function inkMaterial(world: boolean, scale = world ? 0.11 : 0.9): InkMate
         #ifndef INK_WORLD
           uniform mat3 normalMatrix;
         #endif
-        vec3 tw; float cavity, plateGloss, relief, mirror = 0.0; uniform float uFlashAmount, uFreeze, uBurn, uScale;
+        vec3 tw; float cavity, plateGloss, relief, mirror = 0.0; uniform float uFlashAmount, uFreeze, uBurn, uScale, uThreat;
         varying vec3 vFx; varying vec3 vTP; varying vec3 vTN; varying float vDist;
         vec3 tri(vec3 p, vec3 w) { return texture2D(uInk, p.zy).rgb * w.x + texture2D(uInk, p.xz).rgb * w.y + texture2D(uInk, p.xy).rgb * w.z; }
         float inkHatch;
@@ -71,7 +71,8 @@ export function inkMaterial(world: boolean, scale = world ? 0.11 : 0.9): InkMate
           cavity = rx.b * tw.x + ry.b * tw.y + rz.b * tw.z; plateGloss = rx.a * tw.x + ry.a * tw.y + rz.a * tw.z;
           diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.20, 0.17, 0.26), vec3(0.86 + 0.18 * plateGloss), cavity), relief);
         }
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.35, 0.75, 1.0) * (0.55 + 0.6 * surf.r), uFreeze * 0.85);`)
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.35, 0.75, 1.0) * (0.55 + 0.6 * surf.r), uFreeze * 0.85);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.03, 0.04) * (0.35 + 0.9 * dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), uThreat * (1.0 - uFreeze));`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {
           vec3 q = vTP * uScale * RELIEF;
@@ -125,7 +126,7 @@ export function inkMaterial(world: boolean, scale = world ? 0.11 : 0.9): InkMate
           outgoingLight += vec3(1.6, 0.45, 0.05) * uBurn * (0.3 + rim) * surf.r;
           outgoingLight = mix(outgoingLight, uFlash * 1.6, uFlashAmount);
         }
-        gInfo = vec4(normalize(vNormal) * (1.0 + mirror), vDist);
+        gInfo = vec4(normalize(vNormal) * (uThreat > 0.0 ? 0.5 : 1.0 + mirror), vDist); // longer than 1 mirrors the room, shorter keeps its red near death
         #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => (world ? 'ink-world' : 'ink-object');

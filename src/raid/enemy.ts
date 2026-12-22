@@ -72,7 +72,7 @@ export class Enemy {
 
   update(dt: number) {
     const { raid, rig } = this, p = raid.player, fx = rig.mat.fx; this.swing = Math.max(0, this.swing - dt * 2.6);
-    fx.uFlashAmount.value *= Math.exp(-dt * 18); fx.uFreeze.value += ((this.freeze > 0 ? 1 : 0) - fx.uFreeze.value) * Math.min(1, dt * 10); fx.uBurn.value = this.burn > 0 ? 0.7 + Math.sin(raid.time * 20) * 0.2 : 0;
+    fx.uFlashAmount.value *= Math.exp(-dt * 18); fx.uFreeze.value += ((this.freeze > 0 ? 1 : 0) - fx.uFreeze.value) * Math.min(1, dt * 10); fx.uThreat.value = raid.dying * 0.92; fx.uBurn.value = this.burn > 0 ? 0.7 + Math.sin(raid.time * 20) * 0.2 : 0;
     if (this.dead) { rig.update({ vx: 0, vz: 0, crouch: 0, pitch: 0, aim: 0, sprint: 0, reload: 0, roll: 0, throwing: 0, dt }); if (rig.fallTime > 6) rig.root.position.y = -(rig.fallTime - 6) * 0.5; return; }
     if (this.burn > 0) { this.burn -= dt; if (Math.random() < dt * 14) raid.fx.add({ at: { x: this.x + rnd(-0.3, 0.3), y: rnd(0.4, this.height), z: this.z + rnd(-0.3, 0.3) }, vel: { x: 0, y: 1.8, z: 0 }, size: 0.16, end: 0.03, life: 0.4, sprite: 'puff', color: '#ff8a1f', glow: 1.7 }); this.hp -= this.burnDps * dt; if (this.hp <= 0) { this.die({ x: 0, z: 0 }, false); return; } }
     if (this.freeze > 0) { this.freeze -= dt; return; }

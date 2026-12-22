@@ -47,6 +47,9 @@ class Sound {
   heat(on: boolean, rush = 0) { if (on === this.hot && rush === this.rush) return; this.hot = on; this.rush = rush; this.mood(); }
   /** Where the listener is: under the sky or inside. */
   space(p: Place) { if (p === this.place) return; this.place = p; this.mood(); }
+  /** Near death the music sinks under water, 0 to 1. */
+  private low = 0;
+  dull(k: number) { k = Math.round(k * 12) / 12; if (k === this.low) return; this.low = k; this.mood(); }
   private mood() {
     const c = this.ctx; if (!c) return; const t = c.currentTime;
     const raid = this.song === 'raid', open = !raid || this.hot, want: [Loop, number, number][] = [['music-base', this.song === 'base' ? 1.6 : 0, 0.4], ['music-raid', raid ? (this.hot ? 1 + this.rush * 0.45 : 0.6) : 0, this.hot ? 0.05 : 0.45], ['wind', this.place === 'open' ? 0.3 : 0, 0.17], ['room', this.place === 'room' ? 0.32 : 0, 0.17]];
@@ -54,7 +57,7 @@ class Sound {
       const music = name.startsWith('music'); if (!this.running.has(name) && v > 0) this.start(name, music ? this.tone : this.bus); const r = this.running.get(name); if (!r) continue;
       r.gain.gain.setTargetAtTime(v, t, tau); if (music && !v) { this.running.delete(name); r.src.stop(t + 3); }
     }
-    this.tone.frequency.setTargetAtTime(open ? 20000 : 1100, t, open ? 0.05 : 0.45);
+    this.tone.frequency.setTargetAtTime(open ? 20000 * Math.pow(0.028, this.low) : 1100, t, open && !this.low ? 0.05 : 0.45);
   }
   private start(name: Loop, to: AudioNode) { const c = this.ctx!, b = this.loops.get(name); if (!b) return; const src = c.createBufferSource(), gain = c.createGain(); src.buffer = b; src.loop = true; src.loopStart = 0.08; src.loopEnd = 0.08 + LOOPS[name]; gain.gain.value = 0; src.connect(gain).connect(to); src.start(0, 0.08); this.running.set(name, { src, gain }); }
 
@@ -69,13 +72,13 @@ class Sound {
   }
 
   /** `dist` in metres, `pan` from -1 (left) to 1 (right), `rate` is pitch and speed, `delay` in seconds. */
-  play(name: Sfx, dist = 0, pan = 0, rate = 1, delay = 0) {
+  play(name: Sfx, dist = 0, pan = 0, rate = 1, delay = 0, loud = 1) {
     const c = this.ctx, b = this.bank.get(name); if (!c || !b?.takes.length || this.sfx <= 0) return;
     const [, gain, wet] = SFX[name], now = c.currentTime; if (now - (this.last.get(name) ?? -1) < 0.028) return; this.last.set(name, now);
     b.next = (b.next + 1 + Math.floor(Math.random() * Math.max(1, b.takes.length - 1))) % b.takes.length;
     const src = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(), send = c.createGain(), near = 1 / (1 + dist * 0.075); src.buffer = b.takes[b.next]; src.playbackRate.value = rate * this.drag * (0.97 + Math.random() * 0.06);
     let head: AudioNode = src; if (dist > 3) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.5; f.frequency.value = Math.max(700, 17000 * Math.exp(-dist * 0.055)); head = src.connect(f); } // air swallows the highs
-    g.gain.value = gain * near; send.gain.value = wet * Math.min(1.8, 0.8 + dist * 0.05); p.pan.value = Math.max(-0.85, Math.min(0.85, pan)); head.connect(g).connect(p).connect(this.bus); p.connect(send).connect(this.echo[this.place]); src.start(now + delay);
+    g.gain.value = gain * near * loud; send.gain.value = wet * Math.min(1.8, 0.8 + dist * 0.05); p.pan.value = Math.max(-0.85, Math.min(0.85, pan)); head.connect(g).connect(p).connect(this.bus); p.connect(send).connect(this.echo[this.place]); src.start(now + delay);
     if (name === 'boom' || name === 'slam' || name === 'roar' || name === 'touchdown') { const d = this.duck.gain, k = 1 - 0.6 * near; d.cancelScheduledValues(now); d.setTargetAtTime(k, now, 0.02); d.setTargetAtTime(1, now + 0.25, 0.35); }
   }
 }

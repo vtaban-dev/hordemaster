@@ -68,7 +68,7 @@ function land(spec: RaidSpec) {
   raid.onRide();
   raid.onEnd = r => { cine.hidden = true; const out = applyRaid(s, r); save(); input.active = false; input.unlock(); screen = 'report'; overlay = report(r, out, s); sound.play(out.levelAfter > out.levelBefore ? 'level' : r.win ? 'clear' : 'fail'); draw(); };
 }
-function pause(on: boolean) { if (screen !== 'raid' || raid?.ride) return; paused = on; if (on) input.unlock(); overlay = on ? `<section class="pause"><h1>Paused</h1><button class="btn big gold" data-act="resume">Resume</button>${settingsBody(s)}<button class="btn ghost" data-act="retreat">Retreat, keep half the loot</button></section>` : ''; draw(); }
+function pause(on: boolean) { if (screen !== 'raid' || raid?.ride) return; paused = on; if (on) input.unlock(); overlay = on ? `<section class="pause"><h1>Paused</h1>${settingsBody(s)}<div class="ways"><button class="btn ghost" data-act="retreat">Retreat, keep half the loot</button><button class="btn big gold" data-act="resume">Resume</button></div></section>` : ''; draw(); }
 if (touch) { touchControls(hud.el, input, () => pause(true)); const away = () => { if ((document.hidden || upright()) && raid && !paused) pause(true); }; document.addEventListener('visibilitychange', away); addEventListener('resize', away); }
 input.onUnlock = () => { if (raid && screen === 'raid' && !raid.ride) pause(true); };
 

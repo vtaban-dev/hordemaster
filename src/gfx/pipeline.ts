@@ -119,12 +119,12 @@ export class Pipeline {
         tColor: { value: null }, tBloom: { value: null }, tInfo: { value: null }, uPx: { value: new THREE.Vector2() }, uTime: { value: 0 },
         uFog: { value: new THREE.Color('#223') }, uFogNear: { value: 20 }, uFogFar: { value: 90 }, uFogMax: { value: 0.8 },
         uSkyTop: { value: new THREE.Color('#1b2a55') }, uSkyLow: { value: new THREE.Color('#7fa0c8') },
-        uHurt: { value: 0 }, uFrost: { value: 0 }, uRage: { value: 0 }, uGrey: { value: 0 }, uLine: { value: 1.1 }, uClear: { value: 0 },
+        uHurt: { value: 0 }, uFrost: { value: 0 }, uRage: { value: 0 }, uGrey: { value: 0 }, /** Near death, 0 to 1, and the heartbeat on top of it. */ uDying: { value: 0 }, uBeat: { value: 0 }, uLine: { value: 1.1 }, uClear: { value: 0 },
         tDepthful: { value: null }, uDepthful: { value: 1 }, uTan: { value: new THREE.Vector2(1, 1) }, uCam: { value: new THREE.Matrix3() }, uSun: { value: new THREE.Vector3(0.62, 0.34, 0.7).normalize() },
       },
       vertexShader: QUAD_VS,
       fragmentShader: `
-        uniform sampler2D tColor, tInfo, tBloom, tDepthful; uniform float uDepthful; uniform vec2 uTan; uniform mat3 uCam; uniform vec3 uSun; uniform vec2 uPx; uniform float uTime, uFogNear, uFogFar, uFogMax, uHurt, uFrost, uRage, uGrey, uLine, uClear;
+        uniform sampler2D tColor, tInfo, tBloom, tDepthful; uniform float uDepthful; uniform vec2 uTan; uniform mat3 uCam; uniform vec3 uSun; uniform vec2 uPx; uniform float uTime, uFogNear, uFogFar, uFogMax, uHurt, uFrost, uRage, uGrey, uDying, uBeat, uLine, uClear;
         uniform vec3 uFog, uSkyTop, uSkyLow; varying vec2 vUv;
         float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -182,6 +182,13 @@ export class Pipeline {
           vec2 v = vUv - 0.5; float vig = dot(v, v);
           col *= 1.0 - vig * 0.5;
           float rough = noise(screen * 0.03) * 0.25;
+          // near death the colour runs out from the edges in, and only what is truly red keeps it
+          if (uDying > 0.0) {
+            float hi = max(col.r, 0.001), len = length(g.xyz), red = max(smoothstep(0.24, 0.12, max(col.g, col.b) / hi) * smoothstep(0.12, 0.3, hi), g.w > 0.01 ? smoothstep(0.8, 0.6, len) * smoothstep(0.75, 0.5, max(col.g, col.b) / hi) : 0.0), gone = smoothstep(0.0, 0.3, vig * 0.9 + rough * 0.3 + uDying * 0.62 - 0.32);
+            float ash = dot(col, vec3(0.34, 0.5, 0.16)); ash = mix(ash, ash * ash * (3.0 - 2.0 * ash), 0.75);
+            col = mix(col, mix(vec3(ash * 0.92), vec3(col.r * 1.15, col.g * 0.5, col.b * 0.5), red), gone);
+            col *= 1.0 - smoothstep(0.06, 0.52, vig + rough * 0.25 + uBeat * 0.07) * uDying * (0.62 + uBeat * 0.3);
+          }
           col = mix(col, vec3(0.75, 0.02, 0.03), smoothstep(0.2, 0.62, vig + rough * 0.4) * uHurt);
           col = mix(col, vec3(0.55, 0.88, 1.0), smoothstep(0.18, 0.5, vig + rough * 0.6) * uFrost);
           col = mix(col, vec3(1.0, 0.42, 0.05), smoothstep(0.2, 0.55, vig + rough * 0.5) * uRage * 0.7);
