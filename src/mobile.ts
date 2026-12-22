@@ -21,6 +21,8 @@ export async function fullScreen(on = !full()) {
 export const playFull = () => { if (touch && !apple) void fullScreen(true); };
 export const upright = () => touch && innerHeight > innerWidth;
 
+/** Real screen pixels for every pixel of the page. A phone's page is laid out larger than its screen, so there it is less than the device says. */
+export const density = () => devicePixelRatio * Math.min(1, (innerWidth > innerHeight ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height)) / innerWidth);
 /** A phone held sideways is about 390 pixels high, too few for the interface. The page is laid out 520 high and the browser scales it down as a whole. */
 function fit() {
   const phone = Math.min(screen.width, screen.height) < 600, width = phone && !upright() ? Math.round(Math.min(1300, Math.max(900, 520 * innerWidth / innerHeight))) : 0;

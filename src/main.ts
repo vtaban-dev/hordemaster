@@ -9,15 +9,16 @@ import { Locker } from './gfx/locker';
 import { Input } from './input';
 import { Raid } from './raid/raid';
 import { BUILDING_INFO, clock, NPC_BASES, short, type BuildingType, type GuardRole, type SkillId } from './rules/data';
-import { applyRaid, claimQuest, collect, construct, deserialize, equip, move, newGame, plunder, lookOf, produce, research, researchMutant, researchSkill, scrap, scrapPart, serialize, setGuards, speedUp, startUpgrade, stored, tick, upgradePart, wear, type Building, type JobKind, type View } from './rules/economy';
+import { applyRaid, claimQuest, clockIn, nightLeft, collect, construct, deserialize, equip, move, newGame, plunder, lookOf, produce, research, researchMutant, researchSkill, scrap, scrapPart, serialize, setGuards, speedUp, startUpgrade, stored, tick, upgradePart, wear, type Building, type JobKind, type View } from './rules/economy';
 import type { PartSlot } from './rules/armor';
+import { dayName, nightSpec, ruleOf, tonight } from './rules/night';
 import { baseSpec, atHome, playerSpec, revengeSpec, type RaidSpec } from './rules/raidspec';
 import { BUILDINGS } from './rules/data';
 import { el, patch } from './ui/dom';
 import { Hud } from './ui/hud';
 import { icon } from './ui/icons';
 import { touchControls } from './ui/touch';
-import { buildingPanel, dock, panel, questCard, report, rivals, settingsBody, signs, topbar } from './ui/panels';
+import { buildingPanel, dock, nightCard, panel, questCard, report, rivals, settingsBody, signs, topbar } from './ui/panels';
 import { usePictures } from './ui/pictures';
 
 /** The test site shares its origin with the real one, so it keeps its own save. */
@@ -31,7 +32,7 @@ const applySettings = () => { sound.volumes(s.settings.music, s.settings.sfx); p
 
 /* ---------- layers ---------- */
 const layer = (cls: string) => { const e = el('div', cls); ui.append(e); return e; };
-const plates = layer('signs'), hud = new Hud(ui), top = layer('topbar'), quest = layer('quest'), nav = layer('dock'), side = layer('side'), modal = layer('modal'), note = layer('note'), hintbar = layer('hintbar'), cine = layer('cine'); cine.hidden = true;
+const plates = layer('signs'), hud = new Hud(ui), top = layer('topbar'), quest = layer('quest'), nav = layer('dock'), side = layer('side'), modal = layer('modal'), shift = layer('shiftbox'), note = layer('note'), hintbar = layer('hintbar'), cine = layer('cine'); cine.hidden = true;
 layer('rotate').innerHTML = `<img src="${import.meta.env.BASE_URL}emblem.svg" alt=""><h2>Turn your phone sideways</h2><p>If nothing happens, switch off rotation lock.</p>`;
 const put = (e: HTMLElement, html: string) => { if (e.dataset.html === html) return; e.dataset.html = html; patch(e, html); e.hidden = !html; };
 let screen: 'title' | 'base' | 'leave' | 'raid' | 'report' = 'title', stage: Stage | null = null, base: BaseScene | null = null, leaving: Departure | null = null, raid: Raid | null = null, open = '', chosen: number | null = null, paused = false, overlay = ''; const view = { slot: 0, pick: '', part: 'chest' as PartSlot | '' }; let locker: Locker | null = null;
@@ -39,6 +40,7 @@ let noteT = 0; const say = (text: string, bad = false) => { note.textContent = t
 
 function draw() {
   const now = Date.now(), home = screen === 'base', bar = home && open !== 'loadout'; for (const e of [top, quest, nav]) e.hidden = !bar; if (bar) { put(top, topbar(s)); put(quest, questCard(s)); put(nav, dock(s)); if (touch && base!.placing) nav.hidden = true; }
+  put(shift, home && !open && !base!.placing && chosen === null ? nightCard(s, now) : '');
   put(plates, home && !open ? signs(s) : '');
   const b = home && chosen !== null ? s.buildings.find(x => x.id === chosen) : null; put(side, b && !open && !base!.placing ? buildingPanel(s, b, now) : ''); hud.el.hidden = screen !== 'raid' || !!raid?.ride;
   put(modal, overlay || (home && open ? panel(open, s, now, view) : '')); put(hintbar, home && base!.placing ? touch ? '<button class="btn gold" data-act="drop">Place here</button><button class="btn" data-act="rotate">Rotate</button><button class="btn ghost" data-act="unplace">Cancel</button>' : '<span><kbd>Click</kbd>Place</span><span><kbd>R</kbd>Rotate</span><span><kbd>Esc</kbd>Cancel</span>' : ''); if (base) base.focusX = side.hidden ? 0 : 0.18; live();
@@ -65,10 +67,11 @@ function bars(name: string, sub: string) { cine.className = 'cine'; cine.innerHT
 function land(spec: RaidSpec) {
   screen = 'raid'; overlay = ''; open = ''; paused = false; stage?.dispose(); stage = null; started = true; save(); raid = new Raid(spec, s, pipe, input, hud);
   raid.onRide = () => { const r = raid!.ride; overlay = ''; paused = false; input.release(); input.active = !r; if (!r) cine.hidden = true; else if (r.kind === 'arrive') bars(spec.name, spec.faction); else bars('Heading home', spec.name); draw(); if (!r && !input.captured) void input.lock(); };
+  if (raid.night) { const n = raid.night; n.onWave = () => { clockIn(s, n.night.day); save(); }; }
   raid.onRide();
   raid.onEnd = r => { cine.hidden = true; const out = applyRaid(s, r); save(); input.active = false; input.unlock(); screen = 'report'; overlay = report(r, out, s); sound.play(out.levelAfter > out.levelBefore ? 'level' : r.win ? 'clear' : 'fail'); draw(); };
 }
-function pause(on: boolean) { if (screen !== 'raid' || raid?.ride) return; paused = on; if (on) input.unlock(); overlay = on ? `<section class="pause"><h1>Paused</h1>${settingsBody(s)}<div class="ways"><button class="btn ghost" data-act="retreat">${raid!.stock ? 'Give up the base' : 'Retreat, keep half the loot'}</button><button class="btn big gold" data-act="resume">Resume</button></div></section>` : ''; draw(); }
+function pause(on: boolean) { if (screen !== 'raid' || raid?.ride) return; paused = on; if (on) input.unlock(); overlay = on ? `<section class="pause"><h1>Paused</h1>${settingsBody(s)}<div class="ways"><button class="btn ghost" data-act="retreat">${raid!.stock ? 'Give up the base' : raid!.night ? 'End the shift here' : 'Retreat, keep half the loot'}</button><button class="btn big gold" data-act="resume">Resume</button></div></section>` : ''; draw(); }
 if (touch) { touchControls(hud.el, input, () => pause(true)); const away = () => { if ((document.hidden || upright()) && raid && !paused) pause(true); }; document.addEventListener('visibilitychange', away); addEventListener('resize', away); }
 input.onUnlock = () => { if (raid && screen === 'raid' && !raid.ride) pause(true); };
 
@@ -82,6 +85,11 @@ function begin(error: string | null, label: string) { done(error, error ? '' : `
 /** Without a mouse to hover with, a building starts in the middle of the view. */
 const centre = () => { if (touch) base!.pointer(innerWidth / 2, innerHeight / 2); };
 function drop() { const g = base!.ghostSpot; if (!g) return; const error = g.id >= 0 ? move(s, g.id, g.q, g.r, g.rot) : construct(s, g.type, g.q, g.r, g.rot, Date.now()); done(error, g.id >= 0 ? 'Moved' : `${BUILDING_INFO[g.type].name} built`, 'build'); if (!error) { base!.stopPlacing(); const n = s.buildings.find(x => x.q === g.q && x.r === g.r); if (n) { chosen = n.id; base!.celebrate(n); } } }
+/** The night as one line to send to friends, through the phone's own sheet where there is one. */
+async function share() {
+  const n = s.night; if (!n) return; const text = `Hordemaster Night Shift, ${dayName(n.day)}. ${ruleOf(n.day).name}: I got to wave ${n.wave} with ${n.kills} kills. Beat that.`, url = location.origin + location.pathname;
+  try { if (touch && navigator.share) await navigator.share({ text, url }); else { await navigator.clipboard.writeText(`${text} ${url}`); say('Copied. Paste it anywhere'); } } catch (e) { if ((e as Error).name !== 'AbortError') say('Could not share from here', true); }
+}
 const ACT: Record<string, (arg: string) => void> = {
   new: () => { if (started && !confirm('Start over? Your current base will be lost.')) return; s = newGame(Date.now()); base = null; applySettings(); attack(baseSpec(NPC_BASES[0])); }, continue: home, home,
   open: a => { base?.stopPlacing(); open = a; view.pick = ''; }, close: () => { open = ''; }, deselect: () => { chosen = null; },
@@ -89,11 +97,11 @@ const ACT: Record<string, (arg: string) => void> = {
   'guard+': a => { const [i, r] = a.split(':'), b = at(i); done(setGuards(s, b, r as GuardRole, (b.guards[r as GuardRole] ?? 0) + 1)); }, 'guard-': a => { const [i, r] = a.split(':'), b = at(i); done(setGuards(s, b, r as GuardRole, (b.guards[r as GuardRole] ?? 0) - 1)); },
   speed: a => { const had = s.res.gold, no = speedUp(s, a as JobKind, Date.now()); done(no, no ? '' : `${had - s.res.gold} gold spent`); finishJobs(); }, produce: a => begin(produce(s, a, Date.now()), 'Production'), research: a => begin(research(s, a, Date.now()), 'Research'), skill: a => begin(researchSkill(s, a as SkillId, Date.now()), 'Research'), grow: a => begin(researchMutant(s, a as GuardRole, Date.now()), 'Growth'),
   slot: a => { view.slot = +a; view.part = ''; }, part: a => { view.part = a as PartSlot; }, equip: a => done(equip(s, view.slot, +a), 'Equipped'), wear: a => done(wear(s, +a), 'Armor on'), uppart: a => begin(upgradePart(s, +a, Date.now()), 'Upgrade'), scrappart: a => done(scrapPart(s, +a), 'Scrapped'), scrap: a => done(scrap(s, +a), 'Scrapped'),
-  pick: a => { view.pick = a; }, attack: a => attack(baseSpec(a[0] === 'r' ? rivals(s)[+a.slice(1)] : NPC_BASES[+a.slice(1)], a[0] === 'r')), drill: () => attack(playerSpec(s)), defend: () => attack(revengeSpec(s.revenge!, s.seed)), payoff: () => { plunder(s); say('They took their share and left'); sound.play('fail'); save(); },
+  pick: a => { view.pick = a; }, attack: a => attack(baseSpec(a[0] === 'r' ? rivals(s)[+a.slice(1)] : NPC_BASES[+a.slice(1)], a[0] === 'r')), drill: () => attack(playerSpec(s)), night: () => { const n = tonight(Date.now()); if (nightLeft(s, n.day)) attack(nightSpec(n)); }, share: () => void share(), defend: () => attack(revengeSpec(s.revenge!, s.seed)), payoff: () => { plunder(s); say('They took their share and left'); sound.play('fail'); save(); },
   claim: () => { const q = claimQuest(s); if (q) { sound.play('level'); say(`${q.name} complete`); save(); } }, view: a => { s.settings.view = a as View; save(); if (paused) pause(true); }, aimAssist: a => { s.settings.aimAssist = a === 'on'; save(); if (paused) pause(true); }, autoFire: a => { s.settings.autoFire = a === 'on'; save(); if (paused) pause(true); }, quality: a => { s.settings.quality = a as 'high'; applySettings(); save(); if (paused) pause(true); },
   full: () => { if (viaHomeScreen) steps.showModal(); else void fullScreen(); }, reset: () => ACT.new(''), lessons: () => { s.taught = []; save(); say('Your next raid starts with the lessons'); }, resume: () => { pause(false); void input.lock(); }, retreat: () => { paused = false; raid!.end(false); },
 };
-ui.addEventListener('click', e => { sound.unlock(); const t = (e.target as HTMLElement).closest<HTMLElement>('[data-act]'); if (!t) { if (e.target === modal && open) { open = ''; draw(); } return; } if (t.dataset.why) { say(t.dataset.why, true); sound.play('no'); return; } sound.play('click'); if (['new', 'continue', 'attack', 'defend', 'resume'].includes(t.dataset.act!)) playFull(); ACT[t.dataset.act!](t.dataset.arg ?? ''); if (screen !== 'raid') draw(); });
+ui.addEventListener('click', e => { sound.unlock(); const t = (e.target as HTMLElement).closest<HTMLElement>('[data-act]'); if (!t) { if (e.target === modal && open) { open = ''; draw(); } return; } if (t.dataset.why) { say(t.dataset.why, true); sound.play('no'); return; } sound.play('click'); if (['new', 'continue', 'attack', 'defend', 'night', 'resume'].includes(t.dataset.act!)) playFull(); ACT[t.dataset.act!](t.dataset.arg ?? ''); if (screen !== 'raid') draw(); });
 ui.addEventListener('input', e => { const t = e.target as HTMLInputElement, k = t.dataset.set as 'music'; if (!k) return; s.settings[k] = +t.value; applySettings(); save(); });
 
 /* ---------- loadout: drag turns the hero ---------- */
@@ -133,5 +141,7 @@ if (!touch) addEventListener('blur', () => { if (raid && !paused) pause(true); }
 function asleep(n: number) { const away = !document.hasFocus(); if (!away && !paused && screen !== 'report') stirred = n; const still = n - stirred > 3000; sound.rest(still && away); return still; }
 function loop() { requestAnimationFrame(loop); const n = performance.now(); if (asleep(n)) { last = n; return; } if (n - last < 10.5) return; /* a 120 Hz screen would cost twice the work */ const dt = Math.min(0.05, (n - last) / 1000); pipe.watch((n - last) / 1000); last = n; if (!manual) frame(dt); }
 if (STAGING) document.title = 'Hordemaster staging';
+/** On the test page the settings say how the picture is doing on this very device. */
+if (STAGING || import.meta.env.DEV) setInterval(() => { const at = document.querySelector('.settings'); if (at) { let p = document.querySelector<HTMLElement>('.gauge'); if (!p) { p = document.createElement('div'); p.className = 'gauge'; document.body.append(p); } p.textContent = pipe.report; } else document.querySelector('.gauge')?.remove(); }, 500);
 applySettings(); title(); loop();
 if (import.meta.env.DEV) Object.assign(window, { hm: { get s() { return s; }, get raid() { return raid; }, get base() { return base; }, get leaving() { return leaving; }, attack, input, pipe, hud, ACT, draw, set manual(v: boolean) { manual = v; }, step(n: number, dt = 1 / 60, each?: (i: number) => void) { for (let i = 0; i < n && raid && screen === 'raid'; i++) { each?.(i); raid.update(dt); input.endFrame(); } raid?.render(dt); } } });

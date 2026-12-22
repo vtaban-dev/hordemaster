@@ -9,13 +9,13 @@ const WINDOW = 1.5, SLOW = 1 / 42, PATIENCE = 8, LONGEST = 120;
  * A browser that holds every page at 30 frames (a laptop saving power) looks slow at any step, so there it stays sharp.
  */
 export class Pace {
-  step = 0; private time = 0; private frames = 0; private good = 0; private wait = PATIENCE; private rose = false; private from = -1; private hold = 0; private skip = 1;
+  step = 0; /** Seconds a frame took lately. */ mean = 1 / 60; private time = 0; private frames = 0; private good = 0; private wait = PATIENCE; private rose = false; private from = -1; private hold = 0; private skip = 1;
   reset(step = 0) { this.step = step; this.time = this.frames = this.good = this.hold = 0; this.wait = PATIENCE; this.rose = false; this.from = -1; this.skip = 1; }
   /** One frame took `dt` seconds. True when the step changed. */
   frame(dt: number): boolean {
     dt = Math.min(dt, 0.15); if (this.skip > 0) { this.skip -= dt; return false; } // the change itself costs a moment
     this.time += dt; this.frames++; if (this.time < WINDOW) return false;
-    const mean = this.time / this.frames, was = this.step; this.time = this.frames = 0; this.hold -= WINDOW;
+    const mean = this.mean = this.time / this.frames, was = this.step; this.time = this.frames = 0; this.hold -= WINDOW;
     if (mean > SLOW) {
       this.good = 0; const capped = mean > 0.031 && mean < 0.036;
       if (this.hold > 0 && capped) return false;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { touch } from '../mobile';
 import { inkTexture, reliefTexture, toonRamp } from './textures';
 
 /** Second render target output shared by every shader: view normal + distance, for the ink lines. */
@@ -21,7 +22,7 @@ export function inkMaterial(world: boolean, scale = world ? 0.11 : 0.9): InkMate
   shared.uInk.value = tex; shared.uRelief.value ??= reliefTexture();
   const m = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: ramp }) as InkMaterial;
   m.fx = { uFlash: { value: new THREE.Color('#fff') }, uFlashAmount: { value: 0 }, uFreeze: { value: 0 }, uBurn: { value: 0 }, uScale: { value: scale }, uThreat: { value: 0 } };
-  m.defines = { ...m.defines, RELIEF: world ? '1.0' : '1.25', ...(world ? { INK_WORLD: 1 } : {}) };
+  m.defines = { ...m.defines, RELIEF: world ? '1.0' : '1.25', ...(world ? { INK_WORLD: 1 } : {}), ...(touch ? { ONE_SIDE: 1 } : {}) };
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, shared, m.fx);
     s.vertexShader = s.vertexShader
@@ -42,7 +43,15 @@ export function inkMaterial(world: boolean, scale = world ? 0.11 : 0.9): InkMate
         #endif
         vec3 tw; float cavity, plateGloss, relief, mirror = 0.0; uniform float uFlashAmount, uFreeze, uBurn, uScale, uThreat;
         varying vec3 vFx; varying vec3 vTP; varying vec3 vTN; varying float vDist;
-        vec3 tri(vec3 p, vec3 w) { return texture2D(uInk, p.zy).rgb * w.x + texture2D(uInk, p.xz).rgb * w.y + texture2D(uInk, p.xy).rgb * w.z; }
+        // three readings blended by where the surface faces; a phone takes the one that counts most, which on plates is the only one anyway
+        #ifdef ONE_SIDE
+          vec2 face(vec3 p) { return tw.x > 0.5 ? p.zy : tw.y > 0.5 ? p.xz : p.xy; }
+          vec4 tri4(sampler2D t, float k) { return textureGrad(t, face(vTP * k), face(dFdx(vTP)) * k, face(dFdy(vTP)) * k); }
+          vec3 tri(float k) { return tri4(uInk, k).rgb; }
+        #else
+          vec3 tri(float k) { vec3 p = vTP * k, w = tw; return texture2D(uInk, p.zy).rgb * w.x + texture2D(uInk, p.xz).rgb * w.y + texture2D(uInk, p.xy).rgb * w.z; }
+        #endif
+        vec3 bump;
         float inkHatch;
         // a painted photo studio: bright sky, dark horizon, a warm and a coloured softbox
         vec3 studio(vec3 r) {
@@ -53,8 +62,11 @@ export function inkMaterial(world: boolean, scale = world ? 0.11 : 0.9): InkMate
         }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         tw = pow(abs(normalize(vTN)), vec3(14.0)); tw /= tw.x + tw.y + tw.z;
-        vec3 surf = tri(vTP * uScale, tw);
-        inkHatch = tri(vTP * uScale * 2.3, tw).g;
+        #ifdef ONE_SIDE
+          tw = tw.x >= max(tw.y, tw.z) ? vec3(1, 0, 0) : tw.y >= tw.z ? vec3(0, 1, 0) : vec3(0, 0, 1);
+        #endif
+        vec3 surf = tri(uScale);
+        inkHatch = tri(uScale * 2.3).g;
         float far = smoothstep(18.0, 60.0, vDist);
         #ifdef INK_WORLD
           diffuseColor.rgb *= mix(1.0, surf.r * 1.06, 0.4);
@@ -67,7 +79,12 @@ export function inkMaterial(world: boolean, scale = world ? 0.11 : 0.9): InkMate
           relief = max(vFx.y, smoothstep(0.8, 0.95, vFx.z) * 0.6) * (1.0 - smoothstep(9.0, 22.0, vDist));
         #endif
         {
-          vec3 q = vTP * uScale * RELIEF; vec4 rx = texture2D(uRelief, q.zy), ry = texture2D(uRelief, q.xz), rz = texture2D(uRelief, q.xy);
+          #ifdef ONE_SIDE
+            vec4 rx = tri4(uRelief, uScale * RELIEF), ry = rx, rz = rx;
+          #else
+            vec3 q = vTP * uScale * RELIEF; vec4 rx = texture2D(uRelief, q.zy), ry = texture2D(uRelief, q.xz), rz = texture2D(uRelief, q.xy);
+          #endif
+          bump = vec3(0.0, rx.g - 0.502, rx.r - 0.502) * tw.x + vec3(ry.r - 0.502, 0.0, ry.g - 0.502) * tw.y + vec3(rz.r - 0.502, rz.g - 0.502, 0.0) * tw.z;
           cavity = rx.b * tw.x + ry.b * tw.y + rz.b * tw.z; plateGloss = rx.a * tw.x + ry.a * tw.y + rz.a * tw.z;
           diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.20, 0.17, 0.26), vec3(0.86 + 0.18 * plateGloss), cavity), relief);
         }
@@ -75,13 +92,10 @@ export function inkMaterial(world: boolean, scale = world ? 0.11 : 0.9): InkMate
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.03, 0.04) * (0.35 + 0.9 * dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), uThreat * (1.0 - uFreeze));`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {
-          vec3 q = vTP * uScale * RELIEF;
-          vec2 rx = texture2D(uRelief, q.zy).rg - 0.502, ry = texture2D(uRelief, q.xz).rg - 0.502, rz = texture2D(uRelief, q.xy).rg - 0.502;
-          vec3 off = vec3(0.0, rx.y, rx.x) * tw.x + vec3(ry.x, 0.0, ry.y) * tw.y + vec3(rz.x, rz.y, 0.0) * tw.z;
           #ifdef INK_WORLD
-            normal = normalize(normal + mat3(viewMatrix) * off * relief * 1.9);
+            normal = normalize(normal + mat3(viewMatrix) * bump * relief * 1.9);
           #else
-            normal = normalize(normal + normalMatrix * off * relief * 1.5);
+            normal = normalize(normal + normalMatrix * bump * relief * 1.5);
           #endif
         }`)
       .replace('#include <opaque_fragment>', `

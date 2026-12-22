@@ -3,9 +3,10 @@ import type { GameState } from './economy';
 import { DIRS, key, links } from './layout';
 import { hash, pick, rng } from './rng';
 
-export interface RoomSpec { type: BuildingType; q: number; r: number; links: { side: number; to: number }[]; waves: WaveUnit[][]; loot: Cost; /** What has to be done here besides fighting. `overload`: break the parts that keep the big machine in the middle calm, and it takes the room with it. */ goal?: 'overload' }
-export interface RaidSpec { name: string; faction: string; level: number; rooms: RoomSpec[]; seed: number; drill: boolean; rival: boolean; /** Somebody attacks the player's base; the hero stays and holds it. */ defend?: boolean }
-export const atHome = (s: RaidSpec) => s.drill || !!s.defend;
+export interface RoomSpec { type: BuildingType; q: number; r: number; links: { side: number; to: number }[]; waves: WaveUnit[][]; loot: Cost; /** What has to be done here besides fighting. `overload`: break the parts that keep the big machine in the middle calm, and it takes the room with it. */ goal?: 'overload'; /** What stands along the walls and takes scrap. */ machines?: MachineKind[] }
+import type { MachineKind, Night } from './night';
+export interface RaidSpec { name: string; faction: string; level: number; rooms: RoomSpec[]; seed: number; drill: boolean; rival: boolean; /** Somebody attacks the player's base; the hero stays and holds it. */ defend?: boolean; /** The daily Night Shift. */ night?: Night }
+export const atHome = (s: RaidSpec) => s.drill || !!s.defend || !!s.night;
 
 function roomLoot(type: BuildingType, level: number): Cost {
   const x = Math.round(T.raid.lootPerRoomBase * Math.pow(T.raid.lootLevelGrowth, level - 1));

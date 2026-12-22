@@ -4,10 +4,11 @@ import { RES, SKILL_IDS, SKILL_INFO, short, clock, BUILDING_INFO, type Res } fro
 import { boost, count, STREAK, streakStep, type Boost } from '../rules/boosts';
 import { dps, itemName, POWERS, rarityColor } from '../rules/loot';
 import { sound } from '../audio';
+import { MACHINES } from '../rules/night';
 import type { Lesson } from '../raid/coach';
 import { RES_COLOR, type Raid } from '../raid/raid';
 import { sideDir } from '../gfx/rooms';
-import { touch } from '../mobile';
+import { density, touch } from '../mobile';
 import { el, esc } from './dom';
 import { icon } from './icons';
 import { weaponPicture } from './pictures';
@@ -21,7 +22,7 @@ export class Hud {
     this.el.hidden = true;
     this.el.innerHTML = `<canvas class="over"></canvas><div class="scope"></div>
       <div class="cross"><i></i><i></i><i></i><i></i><b></b></div><div class="mark"><i></i><i></i><i></i><i></i></div>
-      <div class="top"><div class="clock">${icon('clock')}<span data-k="clock"></span></div><div class="step"><div class="pips" data-k="pips"></div><strong data-k="left"></strong><small data-k="how"></small></div></div>
+      <div class="top"><div class="clock">${icon('clock')}${icon('machinery')}<span data-k="clock"></span></div><div class="step"><div class="pips" data-k="pips"></div><strong data-k="left"></strong><small data-k="how"></small></div></div>
       <div class="corner"><canvas class="map" width="380" height="380"></canvas><div class="lives" data-k="lives"></div></div><div class="perks" data-k="perks"></div><div class="streak" data-k="streak"><b></b><strong></strong><i></i></div>
       <div class="tally" data-k="tally"></div><div class="feed" data-k="feed"></div>
       <div class="vitals"><div class="skills" data-k="skills"></div><div class="bar hp"><i data-k="hpLag"></i><b data-k="hp"></b><span data-k="hpText"></span></div><div class="bar sta"><b data-k="sta"></b><span data-k="staText"></span></div></div>
@@ -76,14 +77,15 @@ export class Hud {
 
   update(dt: number) {
     const r = this.raid!; const p = r.player, hp = p.hp / p.maxHp; this.marks -= dt;
-    this.text('clock', clock(r.clock)); this.el.classList.toggle('hurry', r.clock < 30); this.el.classList.toggle('defend', !!r.stock); this.steps();
+    this.text('clock', r.night ? String(r.night.scrap) : clock(r.clock)); this.el.classList.toggle('night', !!r.night); this.el.classList.toggle('hurry', !r.night && r.clock < 30); this.el.classList.toggle('defend', !!r.stock); this.steps();
     this.text('lives', Array.from({ length: 3 }, (_, i) => `<i class="${i < r.lives ? 'on' : ''}">${icon('heal')}</i>`).join(''), true);
     this.$.hp.style.transform = `scaleX(${hp})`; this.$.hpLag.style.transform = `scaleX(${hp})`; this.text('hpText', `${Math.ceil(p.hp)}`); this.$.sta.style.transform = `scaleX(${p.sta / p.maxSta})`; this.text('staText', `${Math.floor(p.sta)}`);
     for (const s of this.skillEls) { const k = r.skills.find(x => x.id === s.id); if (!k) continue; const left = Math.max(0, k.ready - r.time); s.fill.style.transform = `scaleY(${left / k.cooldown})`; s.num.textContent = left > 0 ? String(Math.ceil(left)) : ''; s.el.classList.toggle('ready', left <= 0 && p.sta >= k.cost); }
     const row = r.streak, st = this.$.streak, on = streakStep(row.n) > 0; st.classList.toggle('on', on); if (on) { st.querySelector('b')!.textContent = `${row.n}`; st.querySelector<HTMLElement>('i')!.style.transform = `scaleX(${Math.max(0, row.t / STREAK.gap)})`; }
     if (this.toastT > 0 && (this.toastT -= dt) <= 0) this.$.toast.className = 'toast'; if (this.bannerT > 0 && (this.bannerT -= dt) <= 0) this.$.banner.classList.remove('on'); if (r.time > 22) this.$.keys.className = 'keys'; for (const f of this.feed) if ((f.t -= dt) < 0) f.el.classList.add('gone');
     const spread = 7 + (1 - r.gun.w.accuracy) * 34 * (1 - p.aim * 0.5) + Math.min(10, Math.hypot(p.vx, p.vz)), c = this.el.querySelector<HTMLElement>('.cross')!; c.style.setProperty('--s', `${spread}px`); this.el.classList.toggle('scoped', r.scoped); this.el.classList.toggle('aiming', p.aim > 0.5); this.el.classList.toggle('ducked', p.wantCrouch); this.el.classList.toggle('blind', !p.alive || p.reload > 0); c.style.setProperty('--r', `${p.reload > 0 ? (1 - p.reload) * 360 : 0}deg`);
-    if (r.near !== this.lastNear) { this.lastNear = r.near; const n = this.$.near; if (r.near) { const it = r.near.item, d = dps(it) / Math.max(0.01, dps(r.gun.item)) - 1; n.innerHTML = `<img src="${weaponPicture(it.alias, it.rarity)}" alt=""><div><strong style="color:${rarityColor(it.rarity)}">${esc(itemName(it))}</strong>${it.power ? `<span class="power">${POWERS[it.power].text}</span>` : `<span class="${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(d * 100))}% damage</span>`}</div>${touch ? '<span class="btn gold small">Take</span>' : '<kbd>E</kbd>'}`; n.className = 'near on'; } else n.className = 'near'; }
+    const deal = !r.near && r.night?.deal; if (deal) { const key = `${deal.kind}${deal.cost}${deal.note}${deal.ok}`; if (key !== this.lastNear) { this.lastNear = key; const n = this.$.near; n.innerHTML = `<div><strong>${esc(deal.name)}</strong><span>${esc(deal.note)}</span></div><span class="cost${deal.ok ? '' : ' short'}">${icon('machinery')}${deal.cost}</span>${touch ? `<span class="btn gold small">Buy</span>` : '<kbd>E</kbd>'}`; n.className = 'near on'; } }
+    else if (r.near !== this.lastNear) { this.lastNear = r.near; const n = this.$.near; if (r.near) { const it = r.near.item, d = dps(it) / Math.max(0.01, dps(r.gun.item)) - 1; n.innerHTML = `<img src="${weaponPicture(it.alias, it.rarity)}" alt=""><div><strong style="color:${rarityColor(it.rarity)}">${esc(itemName(it))}</strong>${it.power ? `<span class="power">${POWERS[it.power].text}</span>` : `<span class="${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(d * 100))}% damage</span>`}</div>${touch ? '<span class="btn gold small">Take</span>' : '<kbd>E</kbd>'}`; n.className = 'near on'; } else n.className = 'near'; }
     this.drawOver(dt); this.drawMap();
   }
   /** What to do now, how far along the room is, and how to do it. A new step jumps out once. */
@@ -93,7 +95,7 @@ export class Hud {
   }
 
   private drawOver(dt: number) {
-    const r = this.raid!, c = this.over, k = Math.min(2, devicePixelRatio), W = innerWidth, H = innerHeight, v = new THREE.Vector3(); if (c.canvas.width !== Math.round(W * k) || c.canvas.height !== Math.round(H * k)) { c.canvas.width = Math.round(W * k); c.canvas.height = Math.round(H * k); } c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, W, H); c.textAlign = 'center'; c.lineJoin = 'round';
+    const r = this.raid!, c = this.over, k = Math.min(2.5, density()), W = innerWidth, H = innerHeight, v = new THREE.Vector3(); if (c.canvas.width !== Math.round(W * k) || c.canvas.height !== Math.round(H * k)) { c.canvas.width = Math.round(W * k); c.canvas.height = Math.round(H * k); } c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, W, H); c.textAlign = 'center'; c.lineJoin = 'round';
     const at = (p: THREE.Vector3) => { v.copy(p).project(r.camera); return v.z < 1 ? { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H } : null; }, boss = r.enemies.find(e => e.role === 'Boss' && !e.dead);
     for (const e of r.enemies) { if (e.dead || e === boss || (e.hp >= e.maxHp && !e.healing) || r.time - e.hurtAt > 4) continue; const s = at(new THREE.Vector3(e.x, e.height + 0.28, e.z)); if (!s) continue; const w = 54; c.fillStyle = '#0b0d16'; c.fillRect(s.x - w / 2 - 2, s.y - 5, w + 4, 9); c.fillStyle = e.freeze > 0 ? '#5fd4ff' : '#ff4a3c'; c.fillRect(s.x - w / 2, s.y - 3, w * Math.max(0, e.hp / e.maxHp), 5); }
     for (const a of r.allies) { if (a.dead) continue; const s = at(new THREE.Vector3(a.x, a.height + 0.28, a.z)); if (!s) continue; c.fillStyle = '#0b0d16'; c.fillRect(s.x - 24, s.y - 5, 48, 9); c.fillStyle = '#4cc3ff'; c.fillRect(s.x - 22, s.y - 3, 44 * Math.max(0, a.hp / a.maxHp), 5); c.beginPath(); c.moveTo(s.x - 7, s.y - 16); c.lineTo(s.x + 7, s.y - 16); c.lineTo(s.x, s.y - 8); c.closePath(); c.fill(); }
@@ -104,7 +106,7 @@ export class Hud {
     // where to go next
     const coolers = r.room.state === 'fight' ? r.props.filter(q => q.kind === 'cooler' && !q.dead) : [];
     for (const q of coolers) { const s = r.time - q.hurtAt < 4 && at(new THREE.Vector3(q.at.x, 3.1, q.at.z)); if (!s) continue; c.fillStyle = '#0b0d16'; c.fillRect(s.x - 42, s.y - 6, 84, 12); c.fillStyle = q.glow; c.fillRect(s.x - 39, s.y - 3, 78 * q.hp / q.maxHp, 6); }
-    const verb = r.step.verb, goals: { x: number; z: number }[] = r.stock ? [r.stock] : r.room.state === 'fight' ? coolers.map(q => q.at) : [this.target()].filter(x => x !== null); if (p.alive) for (const go of goals) { const s = at(new THREE.Vector3(go.x, 2.6, go.z)), d = Math.hypot(go.x - p.x, go.z - p.z); let x = s?.x ?? W / 2, y = s?.y ?? H - 180; if (!s) { const side = -(go.x - p.x) * Math.cos(p.yaw) + (go.z - p.z) * Math.sin(p.yaw); x = side > 0 ? W - 90 : 90; y = H / 2; } x = Math.max(90, Math.min(W - 90, x)); y = Math.max(150, Math.min(H - 200, y)); c.save(); c.translate(x, y); c.rotate(Math.PI / 4); c.fillStyle = '#0b0d16'; c.fillRect(-11, -11, 22, 22); c.fillStyle = '#ffb000'; c.fillRect(-7, -7, 14, 14); c.restore(); c.lineWidth = 5; c.strokeStyle = '#0b0d16'; if (verb) { c.font = '22px "Jockey One"'; c.strokeText(verb, x, y - 22); c.fillStyle = '#ffd23c'; c.fillText(verb, x, y - 22); } c.font = '600 16px "Barlow Condensed"'; c.strokeText(`${Math.round(d)} m`, x, y + 31); c.fillStyle = '#fff'; c.fillText(`${Math.round(d)} m`, x, y + 31); }
+    const verb = r.step.verb, calm = r.night?.calm, goals: { x: number; z: number; say?: string }[] = r.night ? calm ? r.night.machines.filter(m => r.night!.scrap >= r.night!.price(m.kind) && !r.night!.left[m.kind]).map(m => ({ x: m.x, z: m.z, say: `${MACHINES[m.kind].name} ${r.night!.price(m.kind)}` })) : [] : r.stock ? [r.stock] : r.room.state === 'fight' ? coolers.map(q => q.at) : [this.target()].filter(x => x !== null); if (p.alive) for (const go of goals) { const s = at(new THREE.Vector3(go.x, 2.6, go.z)), d = Math.hypot(go.x - p.x, go.z - p.z), word = go.say ?? verb; if (go.say && !s) continue; let x = s?.x ?? W / 2, y = s?.y ?? H - 180; if (!s) { const side = -(go.x - p.x) * Math.cos(p.yaw) + (go.z - p.z) * Math.sin(p.yaw); x = side > 0 ? W - 90 : 90; y = H / 2; } x = Math.max(90, Math.min(W - 90, x)); y = Math.max(150, Math.min(H - 200, y)); c.save(); c.translate(x, y); c.rotate(Math.PI / 4); c.fillStyle = '#0b0d16'; c.fillRect(-11, -11, 22, 22); c.fillStyle = '#ffb000'; c.fillRect(-7, -7, 14, 14); c.restore(); c.lineWidth = 5; c.strokeStyle = '#0b0d16'; if (word) { c.font = '22px "Jockey One"'; c.strokeText(word, x, y - 22); c.fillStyle = '#ffd23c'; c.fillText(word, x, y - 22); } c.font = '600 16px "Barlow Condensed"'; c.strokeText(`${Math.round(d)} m`, x, y + 31); c.fillStyle = '#fff'; c.fillText(`${Math.round(d)} m`, x, y + 31); }
   }
   private target() { const r = this.raid!, room = r.room; if (room.state === 'clear' && r.cur && !room.looted && room.room.chest) return room.room.chest; if (room.room.haul && room.state === 'clear' && !r.rooms.some(x => x.state === 'idle')) return room.room.haul; return this.wayOut(); }
   /** The door to take from here: towards the nearest room still to fight, or else the haul. */

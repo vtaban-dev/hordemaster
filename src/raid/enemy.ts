@@ -27,7 +27,7 @@ export class Enemy {
     this.foe = raid.player;
     const boss = role === 'Boss', kin = isKin(role) ? M.kin[role] : null, m = this.base = mutant(boss || isKin(role) ? 'Grunt' : role, level), B = M.boss, body = boss ? raid.boss.body : role;
     this.rig = new Rig(body); this.rig.setWeapon(GUN[role], Math.min(4, level - 1)); this.scale = figureScale(body); this.height = figureHeight(body); this.body = body;
-    this.maxHp = this.hp = m.health * (boss ? B.healthScale : kin?.health ?? 1); this.speed = boss ? B.speed : m.speed * M.speedScale * (kin?.speed ?? 1); this.damage = m.damage / m.level * (1 + M.damageGrowth * (m.level - 1)) * M.damageScale * (boss ? B.damageScale : guard ? T.raid.defend.guardDamage : 1);
+    this.maxHp = this.hp = m.health * (boss ? B.healthScale : kin?.health ?? 1) * raid.tough; this.speed = boss ? B.speed : m.speed * M.speedScale * (kin?.speed ?? 1); this.damage = m.damage / m.level * (1 + M.damageGrowth * (m.level - 1)) * M.damageScale * (boss ? B.damageScale : guard ? T.raid.defend.guardDamage : 1) * raid.bite;
     this.meta = m.meta; this.dr = mutantDR(m.meta, raid.level); this.accuracy = m.accuracy; this.gap = 1 / m.rate; this.name = boss ? raid.boss.name : kin?.name ?? m.name;
     this.x = spawn.x + (spawn.ox - spawn.x) * 0.2; this.z = spawn.z + (spawn.oz - spawn.z) * 0.2; this.yaw = Math.atan2(spawn.ox - spawn.x, spawn.oz - spawn.z);
     this.path = [{ x: spawn.ox, z: spawn.oz }]; this.rig.root.position.set(this.x, 0, this.z); this.rig.root.rotation.y = this.yaw; raid.scene.add(this.rig.root);

@@ -5,6 +5,7 @@ import { rng, type Rng } from '../rules/rng';
 import { boxSolid, cylSolid, NavGrid, type Solid } from '../raid/world';
 import { arrows, blot, emblem, graffiti, hazard, label, screen } from './decals';
 import { Haul } from './haul';
+import { machine, type Machine } from './machines';
 import { inkMaterial, shaftMaterial } from './ink';
 import { Kit } from './kit';
 import { FACTIONS, type Faction, type FactionId } from './factions';
@@ -37,6 +38,7 @@ export interface Door { solid: Solid; group: THREE.Group; leaves: THREE.Mesh[]; 
 /** Where something breakable stands. Its solid goes when it does. */
 export interface PropSpot { kind: 'barrel' | 'cooler'; solid: Solid }
 export interface Room {
+  /** Night Shift: what takes scrap, the chest among them. */ machines: Machine[];
   spec: RoomSpec; index: number; x: number; z: number; group: THREE.Group; solids: Solid[]; nav: NavGrid; spawns: Spawn[]; covers: Cover[];
   chest: { x: number; z: number; lid: THREE.Object3D } | null; /** What the raid is after, stacked for the ship. */ haul: { x: number; z: number; load: Haul } | null; theme: Theme;
   /** the pad only: the ship, and what it blocks while it is parked */
@@ -278,7 +280,7 @@ export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Fa
     for (let i = 0; i < 3; i++) { const a = rand() * 6.283, R = 11 + rand() * 3; group.add(lay(blot(1.2 + rand() * 1.4, i % 3 ? '#141726' : pick([t.paint, t.accent, '#dfe5f2']), i), Math.cos(a) * R, Math.sin(a) * R, rand() * 6, 0.045 + i * 0.001)); }
   }
   for (const l of spec.links) { const n = sideDir(l.side), a = -l.side * Math.PI / 3 - Math.PI / 2; group.add(lay(arrows(1.5, 3, t.accent, 0.9), n.x * 11.6, n.z * 11.6, a), lay(hazard(GATE, 0.5), n.x * (APOTHEM - 1.4), n.z * (APOTHEM - 1.4), a)); }
-  let chest: Room['chest'] = null, haul: Room['haul'] = null;
+  const machines: Machine[] = []; let chest: Room['chest'] = null, haul: Room['haul'] = null;
   const find = (R0: number, R1: number, r: number) => { for (let i = 0; i < 80; i++) { const a = rand() * 6.283, R = R0 + rand() * (R1 - R0), px = Math.cos(a) * R, pz = Math.sin(a) * R; if (Math.max(...[0, 1, 2, 3, 4, 5].map(k => px * sideDir(k).x + pz * sideDir(k).z)) < APOTHEM - r - 0.5 && b.clear(px, pz, r + 0.9)) return { x: px, z: pz, a }; } return null; };
   // closed walls opposite the way in come first: that is where the prize belongs
   const inward = spec.links[0]?.side ?? 0, spot = (R: number, r: number) => { for (const d of [3, 2, 4, 1, 5]) { const k = (inward + d) % 6, n = sideDir(k); if (!spec.links.some(l => l.side === k) && b.clear(n.x * R, n.z * R, r)) { b.reserve(n.x * 9.6, n.z * 9.6, 1.2); return { x: n.x * R, z: n.z * R, a: k * Math.PI / 3 }; } } return null; };
@@ -295,6 +297,13 @@ export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Fa
       const lk = new Kit(); lk.box(1.62, 0.32, 0.97, { color: '#ff9a2a', panel: 0.6, at: [0, 0.16, 0.48] }, 0.12, [0.95, 0.8]); for (const s of [-1, 1]) lk.box(0.16, 0.34, 1, { color: t.trim, at: [s * 0.62, 0.17, 0.48] }, 0.04);
       const hinge = new THREE.Group(); hinge.position.set(c.x, 0.62, c.z); hinge.rotation.y = face; const lid = new THREE.Mesh(lk.build(), inkWorld()); lid.position.z = -0.48; lid.castShadow = true; hinge.add(lid); group.add(hinge);
       b.block(c.x, c.z, face, 1.6, 0.95, 0.95); chest = { x: x + c.x, z: z + c.z, lid };
+    }
+    if (spec.machines) {
+      if (chest) { const m = machine('crate'); m.group.position.set(chest.x - x, 0, chest.z - z); group.add(m.group); machines.push({ kind: 'crate', x: chest.x, z: chest.z, ...m }); }
+      let k = inward; for (const kind of spec.machines) {
+        do k = (k + 1) % 6; while (spec.links.some(l => l.side === k) || !b.clear(sideDir(k).x * 14.9, sideDir(k).z * 14.9, 1.6)); const n = sideDir(k), px = n.x * 14.9, pz = n.z * 14.9, face = -Math.atan2(pz, px) - Math.PI / 2, m = machine(kind);
+        m.group.position.set(px, 0, pz); m.group.rotation.y = face; group.add(m.group); b.block(px, pz, face, 1.9, 1.2, 2.6); b.reserve(n.x * 12.4, n.z * 12.4, 1.4); machines.push({ kind, x: x + px, z: z + pz, ...m });
+      }
     }
     // Cover follows a plan: gates look down clear lanes with a barrier on either side, each closed wall has one piece of its trade, the corners alternate.
     const ok = (px: number, pz: number, r: number) => b.clear(px, pz, r), along = (k: number) => -k * Math.PI / 3 + Math.PI / 2, shift = Math.floor(rand() * 3);
@@ -325,7 +334,7 @@ export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Fa
   const mesh = (k: Kit, cast: boolean) => { const m = new THREE.Mesh(k.build(), inkWorld()); m.castShadow = cast; m.receiveShadow = true; group.add(m); };
   mesh(shell, false); mesh(kit, true);
   if (open) { group.add(lay(emblem(owner.id, 5, t.accent, 0.8), 6, 0, -Math.PI / 2), lay(label(owner.sign, owner.id === 'home' ? 1.6 : 1.1, '#eef2fb', 0.8), 2.2, 11, 0)); }
-  return { spec, index, x, z, group, solids, nav, spawns, theme: t, chest, haul, props, core, ship: dock?.ship ?? null, berth: dock?.berth.map(move) ?? [], covers: b.covers.map(c => ({ ...c, x: c.x + x, z: c.z + z })).filter(c => nav.free(c.x, c.z)) };
+  return { machines, spec, index, x, z, group, solids, nav, spawns, theme: t, chest, haul, props, core, ship: dock?.ship ?? null, berth: dock?.berth.map(move) ?? [], covers: b.covers.map(c => ({ ...c, x: c.x + x, z: c.z + z })).filter(c => nav.free(c.x, c.z)) };
 }
 
 /** Corridor between two rooms with a sliding door in the middle. */

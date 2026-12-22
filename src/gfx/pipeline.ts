@@ -1,4 +1,4 @@
-import { touch } from '../mobile';
+import { density, touch } from '../mobile';
 import * as THREE from 'three';
 import { Pace, STEPS } from './pace';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
@@ -50,7 +50,7 @@ class Depthful {
   target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
   private scene = new THREE.Scene(); private cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private mat = new THREE.ShaderMaterial({
-    depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms: { tColor: { value: null }, tInfo: { value: null }, uTan: { value: new THREE.Vector2() } }, vertexShader: QUAD_VS,
+    depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms: { tColor: { value: null }, tInfo: { value: null }, uTan: { value: new THREE.Vector2() } }, defines: touch ? { RAYS: 8, STRIDE: 18, GROW: 1.3 } : { RAYS: 12, STRIDE: 30, GROW: 1.17 }, vertexShader: QUAD_VS,
     fragmentShader: `uniform sampler2D tColor, tInfo; uniform vec2 uTan; varying vec2 vUv;
       vec3 at(vec2 uv, float d) { return vec3((uv * 2.0 - 1.0) * uTan, -1.0) * d; }
       void main() {
@@ -58,20 +58,20 @@ class Depthful {
         float len = length(g.xyz), mirror = clamp(len - 1.0, 0.0, 1.0); vec3 n = g.xyz / max(len, 1e-3), p = at(vUv, g.w);
         float spin = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) , occ = 0.0;
         float R = min(0.85, 0.12 + g.w * 0.12); vec2 px = R / (g.w * uTan * 2.0);
-        for (int i = 0; i < 12; i++) {
-          float k = (float(i) + 0.5) / 12.0, a = float(i) * 2.399963 + spin * 6.2831; vec2 uv = vUv + vec2(cos(a), sin(a)) * px * sqrt(k) * 1.0;
+        for (int i = 0; i < RAYS; i++) {
+          float k = (float(i) + 0.5) / float(RAYS), a = float(i) * 2.399963 + spin * 6.2831; vec2 uv = vUv + vec2(cos(a), sin(a)) * px * sqrt(k) * 1.0;
           float d = texture2D(tInfo, uv).w; if (d < 0.01) continue; vec3 v = at(uv, d) - p; float l = length(v);
           occ += max(0.0, dot(n, v) / (l + 1e-3) - 0.12) * smoothstep(R * 2.2, R * 0.4, l);
         }
-        float ao = clamp(1.0 - occ / 12.0 * 2.5, 0.0, 1.0);
+        float ao = clamp(1.0 - occ / float(RAYS) * 2.5, 0.0, 1.0);
         vec3 refl = vec3(0.0);
         if (mirror > 0.03) {
           vec3 dir = normalize(p), r = reflect(dir, n); float t = 0.12 + spin * 0.12, last = 0.0;
-          for (int i = 0; i < 30; i++) {
+          for (int i = 0; i < STRIDE; i++) {
             vec3 q = p + r * t; if (q.z > -0.1) break; vec2 uv = q.xy / (-q.z * uTan) * 0.5 + 0.5; if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) break;
             float d = texture2D(tInfo, uv).w, gap = -q.z - d;
             if (d > 0.01 && gap > 0.0 && gap < 0.35 + (t - last) * 1.6) { vec2 e = smoothstep(vec2(0.0), vec2(0.12), uv) * smoothstep(vec2(1.0), vec2(0.88), uv); refl = min(texture2D(tColor, uv).rgb, vec3(3.0)) * e.x * e.y * smoothstep(26.0, 6.0, t); break; }
-            last = t; t = t * 1.17 + 0.06;
+            last = t; t = t * GROW + 0.06;
           }
           refl *= mirror * (0.24 + 0.7 * pow(1.0 - clamp(dot(-dir, n), 0.0, 1.0), 3.0));
         }
@@ -89,6 +89,31 @@ const CRISP = FXAAShader.fragmentShader.replace(/gl_FragColor\s*=([^;]+);\s*\}\s
   gl_FragColor = vec4(clamp(px.rgb + (px.rgb * 4.0 - n - s - e - w) * 0.22, low, high), px.a);
 }`);
 
+/**
+ * Makes the picture larger without the softness of plain stretching: looks which way an edge runs and samples along it.
+ * After AMD FidelityFX Super Resolution 1.0 (EASU), MIT license, Copyright (c) 2021 Advanced Micro Devices, Inc.
+ */
+const ENLARGE = `uniform sampler2D tDiffuse; uniform vec2 uSize; varying vec2 vUv;
+  vec3 at(ivec2 p) { return texelFetch(tDiffuse, clamp(p, ivec2(0), ivec2(uSize) - 1), 0).rgb; }
+  float luma(vec3 c) { return c.g + 0.5 * (c.r + c.b); }
+  void side(inout vec2 dir, inout float len, float w, float up, float left, float mid, float right, float down) {
+    vec2 d = vec2(right - left, down - up), most = max(vec2(abs(right - mid), abs(down - mid)), vec2(abs(mid - left), abs(mid - up))), k = clamp(abs(d) / max(most, 1e-5), 0.0, 1.0); dir += d * w; len += dot(k * k, vec2(w));
+  }
+  void tap(inout vec3 sum, inout float tot, vec2 o, vec2 dir, vec2 len, float lob, float cut, vec3 c) {
+    vec2 v = vec2(dot(o, dir), dot(o, vec2(-dir.y, dir.x))) * len; float d = min(dot(v, v), cut), b = 0.4 * d - 1.0, a = lob * d - 1.0, w = (1.5625 * b * b - 0.5625) * a * a; sum += c * w; tot += w;
+  }
+  void main() {
+    vec2 p = vUv * uSize - 0.5, q = floor(p); p -= q; ivec2 i = ivec2(q);
+    vec3 b = at(i + ivec2(0, -1)), c = at(i + ivec2(1, -1)), e = at(i + ivec2(-1, 0)), f = at(i), g = at(i + ivec2(1, 0)), h = at(i + ivec2(2, 0)), j = at(i + ivec2(-1, 1)), k = at(i + ivec2(0, 1)), l = at(i + ivec2(1, 1)), m = at(i + ivec2(2, 1)), n = at(i + ivec2(0, 2)), o = at(i + ivec2(1, 2));
+    float B = luma(b), C = luma(c), E = luma(e), F = luma(f), G = luma(g), H = luma(h), J = luma(j), K = luma(k), L = luma(l), M = luma(m), N = luma(n), O = luma(o), len = 0.0; vec2 dir = vec2(0.0);
+    side(dir, len, (1.0 - p.x) * (1.0 - p.y), B, E, F, G, K); side(dir, len, p.x * (1.0 - p.y), C, F, G, H, L); side(dir, len, (1.0 - p.x) * p.y, F, J, K, L, N); side(dir, len, p.x * p.y, G, K, L, M, O);
+    float r = dot(dir, dir); dir = r < 3e-5 ? vec2(1.0, 0.0) : dir / sqrt(r); len = len * 0.5; len *= len;
+    vec2 s = vec2(1.0 + (1.0 / max(abs(dir.x), abs(dir.y)) - 1.0) * len, 1.0 - 0.5 * len); float lob = 0.5 - 0.29 * len, cut = 1.0 / lob, tot = 0.0; vec3 sum = vec3(0.0);
+    tap(sum, tot, vec2(0, -1) - p, dir, s, lob, cut, b); tap(sum, tot, vec2(1, -1) - p, dir, s, lob, cut, c); tap(sum, tot, vec2(-1, 0) - p, dir, s, lob, cut, e); tap(sum, tot, -p, dir, s, lob, cut, f); tap(sum, tot, vec2(1, 0) - p, dir, s, lob, cut, g); tap(sum, tot, vec2(2, 0) - p, dir, s, lob, cut, h);
+    tap(sum, tot, vec2(-1, 1) - p, dir, s, lob, cut, j); tap(sum, tot, vec2(0, 1) - p, dir, s, lob, cut, k); tap(sum, tot, vec2(1, 1) - p, dir, s, lob, cut, l); tap(sum, tot, vec2(2, 1) - p, dir, s, lob, cut, m); tap(sum, tot, vec2(0, 2) - p, dir, s, lob, cut, n); tap(sum, tot, vec2(1, 2) - p, dir, s, lob, cut, o);
+    gl_FragColor = vec4(clamp(sum / tot, min(min(f, g), min(k, l)), max(max(f, g), max(k, l))), 1.0);
+  }`;
+
 /** About 2400 x 1350. */
 const MOST_PIXELS = 3.2e6;
 
@@ -101,6 +126,8 @@ export class Pipeline {
   private quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   /** The finished picture before its edges are smoothed: ink is drawn per pixel, after the scene's own antialiasing. */
   private inked = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false }); private smooth = new THREE.ShaderMaterial({ ...FXAAShader, fragmentShader: CRISP, uniforms: THREE.UniformsUtils.clone(FXAAShader.uniforms), depthTest: false, depthWrite: false, blending: THREE.NoBlending }); private smoothScene = new THREE.Scene();
+  /** The finished picture when it was drawn smaller than the screen, and what brings it up to size. */
+  private small = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false }); private enlarge = new THREE.ShaderMaterial({ uniforms: { tDiffuse: { value: this.small.texture }, uSize: { value: new THREE.Vector2() } }, vertexShader: QUAD_VS, fragmentShader: ENLARGE, depthTest: false, depthWrite: false, blending: THREE.NoBlending }); private enlargeScene = new THREE.Scene(); private enlarged = false;
   private readonly pace = new Pace(); private fine = false;
   private get scale() { return STEPS[this.pace.step].scale; } /** Contact shadows and floor reflections: the first thing a slow machine gives up. */ private get rich() { return STEPS[this.pace.step].rich; }
   private quality: 'high' | 'low' = 'high';
@@ -114,7 +141,7 @@ export class Pipeline {
     this.renderer.info.autoReset = false;
     this.target = this.makeTarget(4, 4);
     this.look = new THREE.ShaderMaterial({
-      depthTest: false, depthWrite: false,
+      depthTest: false, depthWrite: false, defines: { TAPS: touch ? 2 : 4 }, // between texels each tap is a mean of four: a quarter of the reading for nearly the same blur
       uniforms: {
         tColor: { value: null }, tBloom: { value: null }, tInfo: { value: null }, uPx: { value: new THREE.Vector2() }, uTime: { value: 0 },
         uFog: { value: new THREE.Color('#223') }, uFogNear: { value: 20 }, uFogFar: { value: 90 }, uFogMax: { value: 0.8 },
@@ -165,7 +192,7 @@ export class Pipeline {
           if (uDepthful > 0.5 && g.w > 0.01) {
             // depth-aware blur hides the half-size pass
             vec4 sum = vec4(0.0); float tot = 0.0;
-            for (int j = -1; j <= 2; j++) for (int i = -1; i <= 2; i++) { vec2 u = vUv + (vec2(float(i), float(j)) - 0.5) * uPx * 2.0; float wd = texture2D(tInfo, u).w, k = exp(-abs(wd - g.w) / (g.w * 0.03 + 0.02)); sum += texture2D(tDepthful, u) * k; tot += k; }
+            for (int j = 0; j < TAPS; j++) for (int i = 0; i < TAPS; i++) { vec2 u = vUv + (vec2(float(i), float(j)) - float(TAPS - 1) * 0.5) * uPx * (TAPS > 2 ? 2.0 : 4.0); float wd = texture2D(tInfo, u).w, k = exp(-abs(wd - g.w) / (g.w * 0.03 + 0.02)); sum += texture2D(tDepthful, u) * k; tot += k; }
             sum /= max(tot, 1e-3); float lamp = smoothstep(1.0, 1.6, max(col.r, max(col.g, col.b)));
             col *= mix(mix(vec3(0.20, 0.15, 0.36), vec3(1.0), sum.a), vec3(1.0), lamp); col += sum.rgb;
           }
@@ -199,7 +226,7 @@ export class Pipeline {
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.look);
     quad.frustumCulled = false;
     this.quadScene.add(quad);
-    const last = new THREE.Mesh(quad.geometry, this.smooth); last.frustumCulled = false; this.smoothScene.add(last);
+    const last = new THREE.Mesh(quad.geometry, this.smooth); last.frustumCulled = false; this.smoothScene.add(last); const full = new THREE.Mesh(quad.geometry, this.enlarge); full.frustumCulled = false; this.enlargeScene.add(full);
     this.resize();
     addEventListener('resize', () => this.resize());
     // the system takes the graphics card away from a page that overloads it: come back lighter
@@ -207,7 +234,7 @@ export class Pipeline {
   }
 
   private makeTarget(w: number, h: number) {
-    const t = new THREE.WebGLRenderTarget(w, h, { count: 2, type: THREE.HalfFloatType, samples: this.quality === 'high' && this.scale > 0.7 ? 4 : 0, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    const t = new THREE.WebGLRenderTarget(w, h, { count: 2, type: THREE.HalfFloatType, samples: this.quality !== 'high' ? 0 : touch ? 2 : this.scale > 0.7 ? 4 : 0, /* nearly free on a phone's chip, and ink needs it most when there are few pixels */ minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     t.textures[1].minFilter = t.textures[1].magFilter = THREE.NearestFilter;
     return t;
   }
@@ -218,18 +245,20 @@ export class Pipeline {
   close(on: boolean) { if (on !== this.fine) { this.fine = on; this.resize(); } }
 
   resize() {
-    // a phone's page is laid out larger than its screen, and its chip is smaller
-    const high = this.quality === 'high', cap = touch ? (high ? 2 : 1.2) : high ? 2 : 1;
-    // a big Retina screen has more pixels than its chip can shade four times over
-    this.renderer.setPixelRatio(Math.min(this.fine ? 2 : Math.min(devicePixelRatio, cap), Math.sqrt(MOST_PIXELS / (innerWidth * innerHeight))) * this.scale);
+    // the screen always gets its own pixels; the scene is drawn with as many as the chip can shade, and enlarged
+    const high = this.quality === 'high', own = density(), most = Math.sqrt(MOST_PIXELS / (innerWidth * innerHeight)), cap = touch ? high ? 2.5 : 1.2 : high ? 2 : 1, sharp = Math.min(this.fine ? Math.max(2, Math.min(own, cap)) : Math.min(own, cap), most) * this.scale;
+    this.renderer.setPixelRatio(touch ? Math.max(sharp, Math.min(own, most)) : sharp / this.scale);
     this.renderer.setSize(innerWidth, innerHeight, false);
-    this.look.uniforms.uLine.value = Math.max(0.7, Math.min(1.1, this.renderer.getPixelRatio() * 0.58)); // fewer pixels must not mean fatter ink
-    const s = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    this.look.uniforms.uLine.value = Math.max(0.7, Math.min(1.1, sharp * 0.58)); // fewer pixels must not mean fatter ink
+    const full = this.renderer.getDrawingBufferSize(new THREE.Vector2()), s = full.clone().multiplyScalar(sharp / this.renderer.getPixelRatio()).round();
+    this.enlarged = s.x < full.x - 2; this.small.setSize(this.enlarged ? s.x : 4, this.enlarged ? s.y : 4); this.enlarge.uniforms.uSize.value.copy(s);
     this.target.dispose();
     this.target = this.makeTarget(Math.max(2, s.x), Math.max(2, s.y)); this.inked.setSize(Math.max(2, s.x), Math.max(2, s.y)); this.smooth.uniforms.resolution.value.set(1 / Math.max(2, s.x), 1 / Math.max(2, s.y));
     this.bloom.setSize(Math.max(2, s.x), Math.max(2, s.y)); this.depthful.target.setSize(Math.max(2, s.x >> 1), Math.max(2, s.y >> 1));
   }
 
+  /** What the machine manages at the moment, for the test page. */
+  get report() { return `${this.target.width} x ${this.target.height} on ${this.renderer.domElement.width} x ${this.renderer.domElement.height}, step ${this.pace.step}, ${Math.round(1 / this.pace.mean)} frames`; }
   /** Keeps the frame rate by giving up looks, and takes them back when it can (gfx/pace.ts). */
   watch(dt: number) { if (document.visibilityState === 'visible' && this.pace.frame(dt)) this.resize(); }
 
@@ -249,7 +278,7 @@ export class Pipeline {
     u.uTime.value += dt;
     r.setRenderTarget(output ?? this.inked);
     r.render(this.quadScene, this.quadCam);
-    if (!output) { this.smooth.uniforms.tDiffuse.value = this.inked.texture; r.setRenderTarget(null); r.render(this.smoothScene, this.quadCam); }
+    if (!output) { this.smooth.uniforms.tDiffuse.value = this.inked.texture; r.setRenderTarget(this.enlarged ? this.small : null); r.render(this.smoothScene, this.quadCam); if (this.enlarged) { r.setRenderTarget(null); r.render(this.enlargeScene, this.quadCam); } }
   }
 
   /** Renders a small transparent picture of one object, in the same ink: drawn at twice the size of the result and shrunk, so every edge is smooth. `sharp` is pixels of the result per unit. */
