@@ -1,0 +1,249 @@
+import * as THREE from 'three';
+
+const QUAD_VS = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+
+const BLOOM_LEVELS = 5;
+
+/** Dual-filter bloom: shrink the bright parts step by step, then add them back up. */
+class Bloom {
+  private steps: THREE.WebGLRenderTarget[] = [];
+  private scene = new THREE.Scene();
+  private cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private mat = new THREE.ShaderMaterial({
+    depthTest: false, depthWrite: false, blending: THREE.NoBlending,
+    uniforms: { t: { value: null }, px: { value: new THREE.Vector2() }, cut: { value: 0 }, up: { value: 0 } },
+    vertexShader: QUAD_VS,
+    fragmentShader: `uniform sampler2D t; uniform vec2 px; uniform float cut, up; varying vec2 vUv;
+      vec3 s(vec2 o) { return min(texture2D(t, vUv + o * px).rgb, vec3(12.0)); }
+      void main() {
+        vec3 c;
+        if (up > 0.5) c = (s(vec2(-2, 0)) + s(vec2(2, 0)) + s(vec2(0, -2)) + s(vec2(0, 2)) + 2.0 * (s(vec2(-1, 1)) + s(vec2(1, 1)) + s(vec2(1, -1)) + s(vec2(-1, -1)))) / 12.0;
+        else c = (4.0 * s(vec2(0)) + s(vec2(-1, -1)) + s(vec2(1, 1)) + s(vec2(1, -1)) + s(vec2(-1, 1))) / 8.0;
+        if (cut > 0.0) { float l = max(c.r, max(c.g, c.b)); c *= smoothstep(cut, cut * 1.8, l); }
+        gl_FragColor = vec4(c * (up > 0.5 ? 0.72 : 1.0), 1.0);
+      }`,
+  });
+  constructor() { const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat); q.frustumCulled = false; this.scene.add(q); }
+  setSize(w: number, h: number) {
+    for (const t of this.steps) t.dispose();
+    this.steps = Array.from({ length: BLOOM_LEVELS }, (_, i) => new THREE.WebGLRenderTarget(Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1)), { type: THREE.HalfFloatType, depthBuffer: false }));
+  }
+  render(r: THREE.WebGLRenderer, source: THREE.Texture, w: number, h: number): THREE.Texture {
+    const u = this.mat.uniforms, auto = r.autoClear;
+    const pass = (from: THREE.Texture, fw: number, fh: number, to: THREE.WebGLRenderTarget, up: number, cut: number) => {
+      u.t.value = from; u.px.value.set((up ? 0.5 : 1) / fw, (up ? 0.5 : 1) / fh); u.up.value = up; u.cut.value = cut;
+      this.mat.blending = up ? THREE.AdditiveBlending : THREE.NoBlending;
+      r.autoClear = !up; r.setRenderTarget(to); r.render(this.scene, this.cam);
+    };
+    this.steps.forEach((t, i) => { const p = this.steps[i - 1]; pass(p?.texture ?? source, p?.width ?? w, p?.height ?? h, t, 0, i ? 0 : 1.0); });
+    for (let i = this.steps.length - 1; i > 0; i--) { const p = this.steps[i]; pass(p.texture, p.width, p.height, this.steps[i - 1], 1, 0); }
+    r.autoClear = auto;
+    return this.steps[0].texture;
+  }
+}
+
+/** Half-size pass: contact shadow in alpha, mirror image of the scene on polished floors in rgb. */
+class Depthful {
+  target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
+  private scene = new THREE.Scene(); private cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private mat = new THREE.ShaderMaterial({
+    depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms: { tColor: { value: null }, tInfo: { value: null }, uTan: { value: new THREE.Vector2() } }, vertexShader: QUAD_VS,
+    fragmentShader: `uniform sampler2D tColor, tInfo; uniform vec2 uTan; varying vec2 vUv;
+      vec3 at(vec2 uv, float d) { return vec3((uv * 2.0 - 1.0) * uTan, -1.0) * d; }
+      void main() {
+        vec4 g = texture2D(tInfo, vUv); if (g.w < 0.01) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+        float len = length(g.xyz), mirror = clamp(len - 1.0, 0.0, 1.0); vec3 n = g.xyz / max(len, 1e-3), p = at(vUv, g.w);
+        float spin = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) , occ = 0.0;
+        float R = min(0.85, 0.12 + g.w * 0.12); vec2 px = R / (g.w * uTan * 2.0);
+        for (int i = 0; i < 12; i++) {
+          float k = (float(i) + 0.5) / 12.0, a = float(i) * 2.399963 + spin * 6.2831; vec2 uv = vUv + vec2(cos(a), sin(a)) * px * sqrt(k) * 1.0;
+          float d = texture2D(tInfo, uv).w; if (d < 0.01) continue; vec3 v = at(uv, d) - p; float l = length(v);
+          occ += max(0.0, dot(n, v) / (l + 1e-3) - 0.12) * smoothstep(R * 2.2, R * 0.4, l);
+        }
+        float ao = clamp(1.0 - occ / 12.0 * 2.5, 0.0, 1.0);
+        vec3 refl = vec3(0.0);
+        if (mirror > 0.03) {
+          vec3 dir = normalize(p), r = reflect(dir, n); float t = 0.12 + spin * 0.12, last = 0.0;
+          for (int i = 0; i < 30; i++) {
+            vec3 q = p + r * t; if (q.z > -0.1) break; vec2 uv = q.xy / (-q.z * uTan) * 0.5 + 0.5; if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) break;
+            float d = texture2D(tInfo, uv).w, gap = -q.z - d;
+            if (d > 0.01 && gap > 0.0 && gap < 0.35 + (t - last) * 1.6) { vec2 e = smoothstep(vec2(0.0), vec2(0.12), uv) * smoothstep(vec2(1.0), vec2(0.88), uv); refl = min(texture2D(tColor, uv).rgb, vec3(3.0)) * e.x * e.y * smoothstep(26.0, 6.0, t); break; }
+            last = t; t = t * 1.17 + 0.06;
+          }
+          refl *= mirror * (0.24 + 0.7 * pow(1.0 - clamp(dot(-dir, n), 0.0, 1.0), 3.0));
+        }
+        gl_FragColor = vec4(refl, ao);
+      }`,
+  });
+  constructor() { const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat); q.frustumCulled = false; this.scene.add(q); }
+  render(r: THREE.WebGLRenderer, color: THREE.Texture, info: THREE.Texture, tan: THREE.Vector2) { const u = this.mat.uniforms; u.tColor.value = color; u.tInfo.value = info; u.uTan.value.copy(tan); r.setRenderTarget(this.target); r.render(this.scene, this.cam); return this.target.texture; }
+}
+
+/** Scene -> colour + normal/distance -> bloom -> ink lines, fog and grade -> screen. */
+export class Pipeline {
+  readonly renderer: THREE.WebGLRenderer;
+  private target: THREE.WebGLRenderTarget;
+  private bloom = new Bloom(); private depthful = new Depthful();
+  private quadScene = new THREE.Scene();
+  private quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private scale = 1;
+  private slow = 0;
+  private quality: 'high' | 'low' = 'high';
+  readonly look: THREE.ShaderMaterial;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', alpha: true });
+    this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.info.autoReset = false;
+    this.target = this.makeTarget(4, 4);
+    this.look = new THREE.ShaderMaterial({
+      depthTest: false, depthWrite: false,
+      uniforms: {
+        tColor: { value: null }, tBloom: { value: null }, tInfo: { value: null }, uPx: { value: new THREE.Vector2() }, uTime: { value: 0 },
+        uFog: { value: new THREE.Color('#223') }, uFogNear: { value: 20 }, uFogFar: { value: 90 }, uFogMax: { value: 0.8 },
+        uSkyTop: { value: new THREE.Color('#1b2a55') }, uSkyLow: { value: new THREE.Color('#7fa0c8') },
+        uHurt: { value: 0 }, uFrost: { value: 0 }, uRage: { value: 0 }, uGrey: { value: 0 }, uLine: { value: 1.1 }, uClear: { value: 0 },
+        tDepthful: { value: null }, uDepthful: { value: 1 }, uTan: { value: new THREE.Vector2(1, 1) }, uCam: { value: new THREE.Matrix3() }, uSun: { value: new THREE.Vector3(0.62, 0.34, 0.7).normalize() },
+      },
+      vertexShader: QUAD_VS,
+      fragmentShader: `
+        uniform sampler2D tColor, tInfo, tBloom, tDepthful; uniform float uDepthful; uniform vec2 uTan; uniform mat3 uCam; uniform vec3 uSun; uniform vec2 uPx; uniform float uTime, uFogNear, uFogFar, uFogMax, uHurt, uFrost, uRage, uGrey, uLine, uClear;
+        uniform vec3 uFog, uSkyTop, uSkyLow; varying vec2 vUv;
+        float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+        float fbm(vec2 p) { return noise(p) * 0.5 + noise(p * 2.1 + 7.0) * 0.27 + noise(p * 4.3 + 3.0) * 0.15 + noise(p * 8.7) * 0.08; }
+        vec3 skyAt(vec3 d) {
+          vec3 c = mix(uSkyLow, uSkyTop, smoothstep(0.0, 0.55, d.y + 0.05));
+          float s = max(0.0, dot(d, uSun)); c += vec3(1.0, 0.62, 0.28) * (pow(s, 6.0) * 0.45 + pow(s, 60.0) * 0.5) + vec3(1.0, 0.9, 0.65) * smoothstep(0.9988, 0.9992, s) * 5.0;
+          // a broken moon hangs over the canyon
+          vec3 m = normalize(vec3(-0.55, 0.42, 0.72)), mx = normalize(cross(vec3(0, 1, 0), m)), my = cross(m, mx); vec2 q = vec2(dot(d, mx), dot(d, my)) / 0.17; float r = length(q);
+          if (dot(d, m) > 0.0 && r < 1.0) { vec3 n = vec3(q, sqrt(1.0 - r * r)); float lit = smoothstep(-0.25, 0.5, dot(n, normalize(vec3(-0.7, 0.35, 0.45)))), cr = fbm(q * 3.0 + 4.0); vec3 mc = mix(vec3(0.42, 0.55, 0.95), vec3(0.98, 0.95, 1.0), smoothstep(0.35, 0.6, cr)); c = mix(c, c * 0.75 + mc * lit * 0.7, 0.92 * smoothstep(1.0, 0.985, r)); }
+          float ring = abs(length(vec2(q.x, q.y * 3.6 + q.x * 0.9)) - 1.55); if (dot(d, m) > 0.0 && (r > 1.0 || q.y * 3.6 + q.x * 0.9 < 0.0)) c += vec3(0.75, 0.8, 1.0) * smoothstep(0.16, 0.10, ring) * (0.35 + 0.3 * step(0.05, ring));
+          // painted cloud banks: a hard lit rim over a soft body
+          if (d.y > 0.01) { vec2 p = d.xz / (d.y + 0.16) * 1.25 + vec2(uTime * 0.012, 0.0); float f = fbm(p * vec2(0.8, 1.5)), g = fbm(p * vec2(0.8, 1.5) - uSun.xz * 0.16), k = smoothstep(0.52, 0.60, f) * smoothstep(0.01, 0.14, d.y); vec3 cl = mix(vec3(0.62, 0.56, 0.86), vec3(1.0, 0.93, 0.84), smoothstep(-0.05, 0.08, f - g + 0.02)); c = mix(c, cl + vec3(1.0, 0.6, 0.3) * pow(s, 8.0) * 0.6, k * 0.85); }
+          return c;
+        }
+        float inv(vec4 g) { return g.w > 0.01 ? 1.0 / g.w : 0.0; }
+        void main() {
+          vec4 c = texture2D(tColor, vUv), g = texture2D(tInfo, vUv);
+          vec2 screen = vUv / uPx;
+          // a pen that presses harder on near things and is never quite steady
+          float w = uLine * (0.75 + 0.7 * noise(screen * 0.018)) * clamp(9.0 / max(g.w, 0.5), 0.75, 1.9);
+          vec2 o = uPx * w;
+          vec4 a = texture2D(tInfo, vUv + o), b = texture2D(tInfo, vUv - o);
+          vec4 d = texture2D(tInfo, vUv + vec2(o.x, -o.y)), e = texture2D(tInfo, vUv + vec2(-o.x, o.y));
+          float i0 = inv(g);
+          // 1/distance is linear on a flat surface, so this only fires on real silhouettes
+          float dz = max(abs(inv(a) + inv(b) - 2.0 * i0), abs(inv(d) + inv(e) - 2.0 * i0)) / max(i0, 0.004);
+          float edge = smoothstep(0.035, 0.10, dz);
+          float dn = max(1.0 - dot(normalize(a.xyz + 1e-5), normalize(b.xyz + 1e-5)), 1.0 - dot(normalize(d.xyz + 1e-5), normalize(e.xyz + 1e-5)));
+          if (g.w > 0.01) edge = max(edge, smoothstep(0.35, 0.75, dn) * 0.85 * (1.0 - smoothstep(25.0, 70.0, g.w)));
+          float near = g.w > 0.01 ? g.w : 1e3;
+          vec3 col = c.rgb;
+          if (g.w <= 0.01) {
+            vec3 sky = skyAt(normalize(uCam * vec3((vUv * 2.0 - 1.0) * uTan, -1.0)));
+            col += sky * (1.0 - c.a);
+          }
+          if (uDepthful > 0.5 && g.w > 0.01) {
+            // depth-aware blur hides the half-size pass
+            vec4 sum = vec4(0.0); float tot = 0.0;
+            for (int j = -1; j <= 2; j++) for (int i = -1; i <= 2; i++) { vec2 u = vUv + (vec2(float(i), float(j)) - 0.5) * uPx * 2.0; float wd = texture2D(tInfo, u).w, k = exp(-abs(wd - g.w) / (g.w * 0.03 + 0.02)); sum += texture2D(tDepthful, u) * k; tot += k; }
+            sum /= max(tot, 1e-3); float lamp = smoothstep(1.0, 1.6, max(col.r, max(col.g, col.b)));
+            col *= mix(mix(vec3(0.20, 0.15, 0.36), vec3(1.0), sum.a), vec3(1.0), lamp); col += sum.rgb;
+          }
+          col = mix(col, vec3(0.012, 0.010, 0.022), edge * (1.0 - smoothstep(60.0, 160.0, near) * 0.6));
+          if (g.w > 0.01) { vec3 d = normalize(uCam * vec3((vUv * 2.0 - 1.0) * uTan, -1.0)); vec3 fog = uFog + vec3(1.0, 0.55, 0.25) * pow(max(0.0, dot(d, uSun)), 5.0) * 0.35 * step(100.0, uFogFar); col = mix(col, fog, smoothstep(uFogNear, uFogFar, g.w) * uFogMax); }
+          col += texture2D(tBloom, vUv).rgb * 0.55;
+          // grade
+          col = 1.0 - exp(-col * 1.7);
+          float l = dot(col, vec3(0.3, 0.59, 0.11));
+          col = mix(vec3(l), col, 1.16 - uGrey * 1.03);
+          col = pow(max(col, 0.0), vec3(1.0 / 2.2));
+          col = mix(col, col * col * (3.0 - 2.0 * col), 0.35);
+          float lg = dot(col, vec3(0.3, 0.59, 0.11)); col += vec3(-0.012, -0.004, 0.035) * smoothstep(0.45, 0.0, lg) + vec3(0.028, 0.012, -0.022) * smoothstep(0.5, 1.0, lg);
+          vec2 v = vUv - 0.5; float vig = dot(v, v);
+          col *= 1.0 - vig * 0.5;
+          float rough = noise(screen * 0.03) * 0.25;
+          col = mix(col, vec3(0.75, 0.02, 0.03), smoothstep(0.2, 0.62, vig + rough * 0.4) * uHurt);
+          col = mix(col, vec3(0.55, 0.88, 1.0), smoothstep(0.18, 0.5, vig + rough * 0.6) * uFrost);
+          col = mix(col, vec3(1.0, 0.42, 0.05), smoothstep(0.2, 0.55, vig + rough * 0.5) * uRage * 0.7);
+          float alpha = uClear > 0.5 ? max(step(0.01, g.w), edge) : 1.0;
+          gl_FragColor = vec4(col * alpha, alpha);
+        }`,
+    });
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.look);
+    quad.frustumCulled = false;
+    this.quadScene.add(quad);
+    this.resize();
+    addEventListener('resize', () => this.resize());
+  }
+
+  private makeTarget(w: number, h: number) {
+    const t = new THREE.WebGLRenderTarget(w, h, { count: 2, type: THREE.HalfFloatType, samples: this.quality === 'high' ? 4 : 0, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    t.textures[1].minFilter = t.textures[1].magFilter = THREE.NearestFilter;
+    return t;
+  }
+
+  setQuality(q: 'high' | 'low') { if (q !== this.quality) { this.quality = q; this.scale = 1; this.resize(); } }
+
+  resize() {
+    const cap = this.quality === 'high' ? 2 : 1;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, cap) * this.scale);
+    this.renderer.setSize(innerWidth, innerHeight, false);
+    const s = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    this.target.dispose();
+    this.target = this.makeTarget(Math.max(2, s.x), Math.max(2, s.y));
+    this.bloom.setSize(Math.max(2, s.x), Math.max(2, s.y)); this.depthful.target.setSize(Math.max(2, s.x >> 1), Math.max(2, s.y >> 1));
+  }
+
+  /** Drops the resolution a step when a laptop cannot hold the frame rate. */
+  watch(dt: number) {
+    if (dt > 0.09) { this.slow = 1 / 60; return; } // a loading hitch or a hidden tab, not a slow machine
+    this.slow = this.slow * 0.99 + dt * 0.01;
+    if (this.slow > 1 / 42 && this.scale > 0.75 && document.visibilityState === 'visible') { this.scale -= 0.12; this.slow = 1 / 60; this.resize(); }
+  }
+
+  render(scene: THREE.Scene, camera: THREE.Camera, dt: number, output: THREE.WebGLRenderTarget | null = null) {
+    const r = this.renderer;
+    r.info.reset();
+    r.setRenderTarget(this.target);
+    r.setClearColor(0x000000, 0);
+    r.clear();
+    r.render(scene, camera);
+    const u = this.look.uniforms, cam = camera as THREE.PerspectiveCamera, deep = this.quality === 'high' && !output && cam.isPerspectiveCamera;
+    if (cam.isPerspectiveCamera) { const t = Math.tan(cam.fov * Math.PI / 360); u.uTan.value.set(t * cam.aspect, t); u.uCam.value.setFromMatrix4(cam.matrixWorld); }
+    u.uDepthful.value = deep ? 1 : 0; if (deep) u.tDepthful.value = this.depthful.render(r, this.target.textures[0], this.target.textures[1], u.uTan.value);
+    u.tBloom.value = this.bloom.render(r, this.target.textures[0], this.target.width, this.target.height);
+    u.tColor.value = this.target.textures[0]; u.tInfo.value = this.target.textures[1];
+    u.uPx.value.set(1 / this.target.width, 1 / this.target.height);
+    u.uTime.value += dt;
+    r.setRenderTarget(output);
+    r.render(this.quadScene, this.quadCam);
+  }
+
+  /** Renders a small transparent picture of one object, in the same ink. */
+  picture(scene: THREE.Scene, camera: THREE.Camera, w: number, h: number): string {
+    const old = this.target, u = this.look.uniforms, keep = { line: u.uLine.value, fog: u.uFogMax.value };
+    const k = 2;
+    this.target = this.makeTarget(w * k, h * k);
+    const out = new THREE.WebGLRenderTarget(w * k, h * k);
+    this.bloom.setSize(w * k, h * k);
+    u.uClear.value = 1; u.uLine.value = 2; u.uFogMax.value = 0;
+    this.render(scene, camera, 0, out);
+    const px = new Uint8Array(w * h * k * k * 4);
+    this.renderer.readRenderTargetPixels(out, 0, 0, w * k, h * k, px);
+    this.renderer.setRenderTarget(null);
+    const el = document.createElement('canvas'); el.width = w * k; el.height = h * k;
+    const c = el.getContext('2d')!, img = c.createImageData(w * k, h * k), row = w * k * 4;
+    for (let y = 0; y < h * k; y++) img.data.set(px.subarray((h * k - 1 - y) * row, (h * k - y) * row), y * row);
+    c.putImageData(img, 0, 0);
+    this.target.dispose(); out.dispose();
+    this.target = old;
+    u.uClear.value = 0; u.uLine.value = keep.line; u.uFogMax.value = keep.fog;
+    this.bloom.setSize(old.width, old.height);
+    return el.toDataURL();
+  }
+}

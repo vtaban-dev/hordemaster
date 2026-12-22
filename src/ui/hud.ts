@@ -1,0 +1,97 @@
+import * as THREE from 'three';
+import { RES, SKILL_IDS, SKILL_INFO, short, clock, BUILDING_INFO, type Res } from '../rules/data';
+import { dps, itemName, rarityColor } from '../rules/loot';
+import { RES_COLOR, type Raid } from '../raid/raid';
+import { sideDir } from '../gfx/rooms';
+import { el, esc } from './dom';
+import { icon } from './icons';
+import { weaponPicture } from './pictures';
+
+interface Num { p: THREE.Vector3; text: string; head: boolean; age: number; dx: number }
+/** Everything drawn over a raid. Text lives in the DOM; numbers, bars and the map are drawn on canvases. */
+export class Hud {
+  readonly el = el('div', 'hud'); private raid: Raid | null = null; private nums: Num[] = []; private $: Record<string, HTMLElement> = {}; private marks = 0; private hurts: { x: number; z: number; age: number }[] = []; private toastT = 0; private bannerT = 0; private tally: Partial<Record<Res | 'gold', { n: number; at: number }>> = {}; private skillEls: { id: string; fill: HTMLElement; el: HTMLElement; num: HTMLElement }[] = []; private over: CanvasRenderingContext2D; private map: CanvasRenderingContext2D; private lastNear: unknown = null; private feed: { el: HTMLElement; t: number }[] = []; private cache = new Map<string, string>();
+
+  constructor(parent: HTMLElement) {
+    this.el.hidden = true;
+    this.el.innerHTML = `<canvas class="over"></canvas><div class="scope"></div>
+      <div class="cross"><i></i><i></i><i></i><i></i><b></b></div><div class="mark"><i></i><i></i><i></i><i></i></div>
+      <div class="top"><div class="clock">${icon('clock')}<span data-k="clock"></span></div><div class="left" data-k="left"></div></div>
+      <div class="corner"><canvas class="map" width="380" height="380"></canvas><div class="lives" data-k="lives"></div></div>
+      <div class="tally" data-k="tally"></div><div class="feed" data-k="feed"></div>
+      <div class="vitals"><div class="skills" data-k="skills"></div><div class="bar hp"><i data-k="hpLag"></i><b data-k="hp"></b><span data-k="hpText"></span></div><div class="bar sta"><b data-k="sta"></b><span data-k="staText"></span></div></div>
+      <div class="arms"><div class="gun" data-k="gun"></div><div class="ammo"><b data-k="ammo"></b><span data-k="reserve"></span></div><div class="racks" data-k="racks"></div></div>
+      <div class="banner" data-k="banner"><h2></h2><p></p></div><div class="toast" data-k="toast"></div><div class="near" data-k="near"></div>
+      <div class="death" data-k="death"><h1>You're down</h1><p></p></div><div class="fade" data-k="fade"></div>
+      <div class="keys" data-k="keys"><span><kbd>W A S D</kbd>Move</span><span><kbd>Shift</kbd>Sprint</span><span><kbd>Space</kbd>Dodge</span><span><kbd>C</kbd>Crouch</span><span><kbd>LMB</kbd>Fire</span><span><kbd>RMB</kbd>Aim</span><span><kbd>R</kbd>Reload</span><span><kbd>Q E</kbd>Weapon</span><span><kbd>1–7</kbd>Skills</span></div>`;
+    parent.append(this.el); this.el.querySelectorAll<HTMLElement>('[data-k]').forEach(e => { this.$[e.dataset.k!] = e; }); this.over = this.el.querySelector<HTMLCanvasElement>('.over')!.getContext('2d')!; this.map = this.el.querySelector<HTMLCanvasElement>('.map')!.getContext('2d')!;
+  }
+  /** Writes to the DOM only when the text changed. */
+  private text(k: string, v: string, html = false) { if (this.cache.get(k) === v) return; this.cache.set(k, v); if (html) this.$[k].innerHTML = v; else this.$[k].textContent = v; }
+
+  start(r: Raid) {
+    this.raid = r; this.el.hidden = false; this.nums = []; this.hurts = []; this.tally = {}; this.cache.clear(); this.$.tally.innerHTML = ''; this.$.feed.innerHTML = ''; this.feed = []; this.fade(false, 0.8); this.died(-1); this.lastNear = null; this.$.near.className = 'near';
+    this.$.keys.className = r.level < 3 ? 'keys on' : 'keys'; this.$.skills.innerHTML = '';
+    this.skillEls = SKILL_IDS.map((id, i) => { const own = r.skills.some(s => s.id === id), e = el('div', `skill${own ? '' : ' off'}`, `${icon(own ? id : 'lock')}<i></i><em></em><kbd>${i + 1}</kbd>`); e.style.setProperty('--c', SKILL_INFO[id].color); this.$.skills.append(e); return { id, el: e, fill: e.querySelector('i')!, num: e.querySelector('em')! }; }); this.weapon();
+  }
+  stop() { this.raid = null; this.el.hidden = true; }
+
+  banner(title: string, sub: string) { const b = this.$.banner; b.querySelector('h2')!.textContent = title; b.querySelector('p')!.textContent = sub; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); this.bannerT = 3; }
+  toast(t: string, kind: 'warn' | 'good') { const e = this.$.toast; e.textContent = t; e.className = `toast on ${kind}`; this.toastT = 2.4; }
+  fight(on: boolean) { this.el.classList.toggle('fight', on); }
+  fade(on: boolean, s: number) { const f = this.$.fade; f.style.transition = 'none'; f.style.opacity = on ? '0' : '1'; void f.offsetWidth; f.style.transition = `opacity ${s}s ease-in`; f.style.opacity = on ? '1' : '0'; }
+  mark(kind: 'hit' | 'head' | 'kill') { const m = this.el.querySelector('.mark')!; if (kind === 'hit' && this.marks > 0.12) return; m.className = 'mark'; void (m as HTMLElement).offsetWidth; m.className = `mark on ${kind}`; this.marks = 0.25; }
+  kill(name: string, head: boolean) { const e = el('div', head ? 'head' : '', `${icon('skull')} ${esc(name)}${head ? ' <b>Headshot</b>' : ''}`); this.$.feed.prepend(e); this.feed.unshift({ el: e, t: 3.5 }); while (this.feed.length > 5) this.feed.pop()!.el.remove(); }
+  hurtFrom(x: number, z: number) { this.hurts.push({ x, z, age: 0 }); if (this.hurts.length > 6) this.hurts.shift(); }
+  died(lives: number) { const d = this.$.death; d.classList.toggle('on', this.raid?.state === 'dead'); d.querySelector('p')!.textContent = lives > 0 ? `${lives} ${lives === 1 ? 'resurrection' : 'resurrections'} left` : lives === 0 ? 'Last life' : 'No resurrections left'; }
+  number(p: THREE.Vector3, n: number, head: boolean) { this.nums.push({ p, text: short(n), head, age: 0, dx: (Math.random() - 0.5) * 60 }); if (this.nums.length > 40) this.nums.shift(); }
+  loot(res: Res | 'gold', n: number) { const t = this.tally[res] ??= { n: 0, at: 0 }; t.n += n; t.at = this.raid!.time; this.text('tally', ([...RES, 'gold'] as const).filter(k => this.tally[k]).map(k => `<div style="color:${RES_COLOR[k]}">${icon(k)}${short(this.tally[k]!.n + 0.5)}</div>`).join(''), true); }
+  weapon() {
+    const r = this.raid; if (!r) return; const g = r.gun; this.text('ammo', String(g.ammo)); this.text('reserve', String(g.reserve)); this.$.ammo.classList.toggle('low', g.ammo <= g.w.magazine * 0.25);
+    this.text('gun', `<img src="${weaponPicture(g.item.alias, g.item.rarity)}" alt=""><strong style="color:${rarityColor(g.item.rarity)}">${esc(itemName(g.item))}</strong>`, true); this.text('racks', r.slots.map((s, i) => s ? `<i class="${i === r.slot ? 'on' : ''}" style="--c:${rarityColor(s.item.rarity)}"></i>` : '').join(''), true);
+  }
+
+  update(dt: number) {
+    const r = this.raid!; const p = r.player, hp = p.hp / p.maxHp; this.marks -= dt;
+    this.text('clock', clock(r.clock)); this.el.classList.toggle('hurry', r.clock < 30); this.text('left', r.enemies.some(e => e.role === 'Boss' && !e.dead) ? '' : r.room.state === 'fight' ? `${r.left} ${r.left === 1 ? 'mutant' : 'mutants'} left` : this.goal());
+    this.text('lives', Array.from({ length: 3 }, (_, i) => `<i class="${i < r.lives ? 'on' : ''}">${icon('heal')}</i>`).join(''), true);
+    this.$.hp.style.transform = `scaleX(${hp})`; this.$.hpLag.style.transform = `scaleX(${hp})`; this.text('hpText', `${Math.ceil(p.hp)}`); this.$.sta.style.transform = `scaleX(${p.sta / p.maxSta})`; this.text('staText', `${Math.floor(p.sta)}`);
+    for (const s of this.skillEls) { const k = r.skills.find(x => x.id === s.id); if (!k) continue; const left = Math.max(0, k.ready - r.time); s.fill.style.transform = `scaleY(${left / k.cooldown})`; s.num.textContent = left > 0 ? String(Math.ceil(left)) : ''; s.el.classList.toggle('ready', left <= 0 && p.sta >= k.cost); }
+    if (this.toastT > 0 && (this.toastT -= dt) <= 0) this.$.toast.className = 'toast'; if (this.bannerT > 0 && (this.bannerT -= dt) <= 0) this.$.banner.classList.remove('on'); if (r.time > 22) this.$.keys.className = 'keys'; for (const f of this.feed) if ((f.t -= dt) < 0) f.el.classList.add('gone');
+    const spread = 7 + (1 - r.gun.w.accuracy) * 34 * (1 - p.aim * 0.5) + Math.min(10, Math.hypot(p.vx, p.vz)), c = this.el.querySelector<HTMLElement>('.cross')!; c.style.setProperty('--s', `${spread}px`); this.el.classList.toggle('scoped', r.scoped); this.el.classList.toggle('blind', !p.alive || p.reload > 0); c.style.setProperty('--r', `${p.reload > 0 ? (1 - p.reload) * 360 : 0}deg`);
+    if (r.near !== this.lastNear) { this.lastNear = r.near; const n = this.$.near; if (r.near) { const it = r.near.item, d = dps(it) / Math.max(0.01, dps(r.gun.item)) - 1; n.innerHTML = `<img src="${weaponPicture(it.alias, it.rarity)}" alt=""><div><strong style="color:${rarityColor(it.rarity)}">${esc(itemName(it))}</strong><span class="${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(d * 100))}% damage</span></div><kbd>F</kbd>`; n.className = 'near on'; } else n.className = 'near'; }
+    this.drawOver(dt); this.drawMap();
+  }
+  private goal() { const r = this.raid!, hq = r.rooms.find(x => x.room.spec.type === 'hq'); if (hq?.state === 'clear' && !r.rooms.some(x => x.state === 'idle')) return 'Get to the lift'; if (r.room.state === 'clear' && r.cur && !r.room.looted) return 'Open the chest'; return 'Find the next door'; }
+
+  private drawOver(dt: number) {
+    const r = this.raid!, c = this.over, k = Math.min(2, devicePixelRatio), W = innerWidth, H = innerHeight, v = new THREE.Vector3(); if (c.canvas.width !== Math.round(W * k) || c.canvas.height !== Math.round(H * k)) { c.canvas.width = Math.round(W * k); c.canvas.height = Math.round(H * k); } c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, W, H); c.textAlign = 'center'; c.lineJoin = 'round';
+    const at = (p: THREE.Vector3) => { v.copy(p).project(r.camera); return v.z < 1 ? { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H } : null; }, boss = r.enemies.find(e => e.role === 'Boss' && !e.dead);
+    for (const e of r.enemies) { if (e.dead || e === boss || (e.hp >= e.maxHp && !e.healing) || r.time - e.hurtAt > 4) continue; const s = at(new THREE.Vector3(e.x, e.height + 0.28, e.z)); if (!s) continue; const w = 54; c.fillStyle = '#0b0d16'; c.fillRect(s.x - w / 2 - 2, s.y - 5, w + 4, 9); c.fillStyle = e.freeze > 0 ? '#5fd4ff' : '#ff4a3c'; c.fillRect(s.x - w / 2, s.y - 3, w * Math.max(0, e.hp / e.maxHp), 5); }
+    if (boss) { const w = Math.min(560, W * 0.45), x = W / 2 - w / 2, y = 96; c.fillStyle = '#0b0d16'; c.fillRect(x - 3, y - 3, w + 6, 18); c.fillStyle = '#ff6a1a'; c.fillRect(x, y, w * Math.max(0, boss.hp / boss.maxHp), 12); c.font = '22px "Jockey One"'; c.fillStyle = '#fff'; c.fillText(boss.name, W / 2, y - 10); }
+    this.nums = this.nums.filter(n => { n.age += dt; if (n.age > 0.85) return false; const s = at(n.p); if (!s) return true; const t = n.age / 0.85, pop = n.age < 0.09 ? 0.6 + n.age / 0.09 * 0.7 : 1.3 - Math.min(0.3, (n.age - 0.09) * 3), y = s.y - 70 * (1 - (1 - t) * (1 - t)), x = s.x + n.dx * t; c.globalAlpha = t < 0.65 ? 1 : 1 - (t - 0.65) / 0.35; c.font = `${Math.round((n.head ? 38 : 26) * pop)}px "Jockey One"`; c.lineWidth = 6; c.strokeStyle = '#0b0d16'; c.strokeText(n.text, x, y); c.fillStyle = n.head ? '#ffc21a' : '#fff'; c.fillText(n.text, x, y); c.globalAlpha = 1; return true; });
+    const p = r.player; this.hurts = this.hurts.filter(h => { h.age += dt; if (h.age > 1.1) return false; const dx = h.x - p.x, dz = h.z - p.z, f = dx * Math.sin(p.yaw) + dz * Math.cos(p.yaw), s = -dx * Math.cos(p.yaw) + dz * Math.sin(p.yaw), a = Math.atan2(s, f) - Math.PI / 2; c.globalAlpha = 1 - h.age / 1.1; c.strokeStyle = '#ff2e3c'; c.lineWidth = 9; c.beginPath(); c.arc(W / 2, H / 2, 118, a - 0.28, a + 0.28); c.stroke(); c.globalAlpha = 1; return true; });
+    // where to go next
+    const go = this.target(); if (go && r.room.state !== 'fight' && p.alive) { const s = at(new THREE.Vector3(go.x, 2.6, go.z)), d = Math.hypot(go.x - p.x, go.z - p.z); let x = s?.x ?? W / 2, y = s?.y ?? H - 180; if (!s) { const side = -(go.x - p.x) * Math.cos(p.yaw) + (go.z - p.z) * Math.sin(p.yaw); x = side > 0 ? W - 90 : 90; y = H / 2; } x = Math.max(90, Math.min(W - 90, x)); y = Math.max(150, Math.min(H - 200, y)); c.save(); c.translate(x, y); c.rotate(Math.PI / 4); c.fillStyle = '#0b0d16'; c.fillRect(-11, -11, 22, 22); c.fillStyle = '#ffb000'; c.fillRect(-7, -7, 14, 14); c.restore(); c.font = '600 15px "Barlow Condensed"'; c.lineWidth = 4; c.strokeStyle = '#0b0d16'; c.strokeText(`${Math.round(d)} m`, x, y + 30); c.fillStyle = '#fff'; c.fillText(`${Math.round(d)} m`, x, y + 30); }
+  }
+  private target() { const r = this.raid!, room = r.room; if (room.state === 'clear' && r.cur && !room.looted && room.room.chest) return room.room.chest; if (room.room.lift && room.state === 'clear' && !r.rooms.some(x => x.state === 'idle')) return room.room.lift; return this.wayOut(); }
+  /** The door to take from here: towards the nearest room still to fight, or else the lift. */
+  private wayOut() {
+    const r = this.raid!, more = r.rooms.some(x => x.state === 'idle'), seen = new Set([r.cur]), queue: { room: number; door: Raid['doors'][number] | null }[] = [{ room: r.cur, door: null }];
+    for (const at of queue) {
+      const x = r.rooms[at.room]; if (at.door && (more ? x.state === 'idle' : x.room.lift)) return at.door;
+      for (const d of r.doors) { const to = d.a === at.room ? d.b : d.b === at.room ? d.a : -1; if (to >= 0 && !seen.has(to)) { seen.add(to); queue.push({ room: to, door: at.door ?? d }); } }
+    }
+    return null;
+  }
+
+  private drawMap() {
+    const r = this.raid!, c = this.map, S = 380, p = r.player, k = 5.2; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, S, S); c.save(); c.beginPath(); c.arc(S / 2, S / 2, S / 2 - 6, 0, 7); c.fillStyle = '#0d1120dd'; c.fill(); c.clip(); c.translate(S / 2, S / 2);
+    // screen up is the way the player looks; screen right is the player's right
+    c.transform(-Math.cos(p.yaw) * k, -Math.sin(p.yaw) * k, Math.sin(p.yaw) * k, -Math.cos(p.yaw) * k, 0, 0); c.translate(-p.x, -p.z);
+    for (const d of r.doors) { if (!r.rooms[d.a].seen && !r.rooms[d.b].seen) continue; const a = r.rooms[d.a].room, b = r.rooms[d.b].room; c.strokeStyle = '#3a4562'; c.lineWidth = 5; c.beginPath(); c.moveTo(a.x, a.z); c.lineTo(b.x, b.z); c.stroke(); }
+    r.rooms.forEach((x, i) => { const near = r.doors.some(d => (d.a === i && r.rooms[d.b].seen) || (d.b === i && r.rooms[d.a].seen)); if (!x.seen && !near) return; c.beginPath(); for (let j = 0; j < 6; j++) { const n = sideDir(j + 0.5), R = 18.6; c.lineTo(x.room.x + n.x * R, x.room.z + n.z * R); } c.closePath(); c.fillStyle = x.state === 'fight' ? '#5a1f2a' : x.state === 'clear' ? '#27324c' : '#171c2c'; c.fill(); c.lineWidth = 0.8; c.strokeStyle = x.seen ? BUILDING_INFO[x.room.spec.type].color : '#4a546e'; c.stroke(); if (!x.seen) return; c.fillStyle = '#4a5878'; for (const s of x.room.solids) { if (s.hx > 7 || s.hz > 7 || s.y0 > 1) continue; c.save(); c.translate(s.x, s.z); c.rotate(-Math.atan2(s.sin, s.cos)); if (s.round) { c.beginPath(); c.arc(0, 0, s.hx, 0, 7); c.fill(); } else c.fillRect(-s.hx, -s.hz, s.hx * 2, s.hz * 2); c.restore(); } if (x.room.chest && x.state === 'clear' && !x.looted) { c.fillStyle = '#ffb000'; c.fillRect(x.room.chest.x - 1, x.room.chest.z - 1, 2, 2); } });
+    for (const d of r.drops) { c.fillStyle = rarityColor(d.item.rarity); c.beginPath(); c.arc(d.x, d.z, 1, 0, 7); c.fill(); } for (const e of r.enemies) if (!e.dead) { c.fillStyle = e.role === 'Boss' ? '#ff9a1a' : '#ff3c3c'; c.beginPath(); c.arc(e.x, e.z, e.role === 'Boss' ? 2 : 1.05, 0, 7); c.fill(); } c.restore();
+    c.save(); c.translate(S / 2, S / 2); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(0, -13); c.lineTo(9, 10); c.lineTo(0, 5); c.lineTo(-9, 10); c.closePath(); c.fill(); c.restore(); c.lineWidth = 5; c.strokeStyle = r.room.state === 'fight' ? '#ff3c3c' : '#ffb000'; c.beginPath(); c.arc(S / 2, S / 2, S / 2 - 5, 0, 7); c.stroke();
+  }
+}

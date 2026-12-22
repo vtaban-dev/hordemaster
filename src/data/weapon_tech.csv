@@ -1,0 +1,17 @@
+tech,alias,research_cost_machinery,research_time_sec,weapon_production_time_sec,research_lab_level
+Improved Framing,Research_1,5000,180,90,1
+Composite Materials,Research_2,10000,300,150,2
+Chemical Casting,Research_3,65000,900,450,3
+Radioactive Ordnance,Research_4,125000,2700,1350,3
+Advanced Mechanisms,Research_5,375000,3600,1800,4
+Reinforced Chambers,Research_6,750000,7200,3600,4
+Magnetized Projectiles,Research_7,1500000,10800,5400,5
+Mineral Casting,Research_8,2500000,14400,7200,6
+Research 9,Research_9,3750000,21600,10800,6
+Research 10,Research_10,7500000,28800,14400,7
+Research 11,Research_11,11250000,36000,18000,7
+Research 12,Research_12,22500000,43200,21600,8
+Research 13,Research_13,30000000,64800,32400,8
+Research 14,Research_14,50000000,86400,43200,9
+Research 15,Research_15,75000000,129600,64800,9
+Research 16,Research_16,125000000,172800,86400,10

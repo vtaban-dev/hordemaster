@@ -1,0 +1,107 @@
+import './ui/style.css';
+import { sound } from './audio';
+import { BaseScene } from './gfx/basescene';
+import { Departure } from './gfx/departure';
+import { Pipeline } from './gfx/pipeline';
+import { Stage } from './gfx/stage';
+import { Input } from './input';
+import { Raid } from './raid/raid';
+import { BUILDING_INFO, clock, NPC_BASES, short, type BuildingType, type GuardRole, type SkillId } from './rules/data';
+import { applyRaid, claimQuest, collect, construct, deserialize, equip, move, newGame, produce, research, researchMutant, researchSkill, scrap, serialize, setGuards, speedUp, startUpgrade, stored, tick, wear, type Building, type JobKind } from './rules/economy';
+import { baseSpec, playerSpec, type RaidSpec } from './rules/raidspec';
+import { BUILDINGS } from './rules/data';
+import { el } from './ui/dom';
+import { Hud } from './ui/hud';
+import { buildingPanel, dock, panel, questCard, report, rivals, settingsBody, topbar } from './ui/panels';
+import { usePictures } from './ui/pictures';
+
+const SAVE = 'hordemaster-save', canvas = document.getElementById('view') as HTMLCanvasElement, ui = document.getElementById('ui')!;
+await Promise.all([document.fonts.load('20px "Jockey One"'), document.fonts.load('600 18px "Barlow Condensed"')]);
+const pipe = new Pipeline(canvas), input = new Input(canvas); usePictures(pipe);
+const read = () => { try { return localStorage.getItem(SAVE); } catch { return null; } };
+const saved = deserialize(read()); let s = saved ?? newGame(Date.now()), started = !!saved;
+const save = () => { if (started) try { localStorage.setItem(SAVE, serialize(s)); } catch { /* private window: play on without saving */ } };
+const applySettings = () => { sound.volumes(s.settings.music, s.settings.sfx); pipe.setQuality(s.settings.quality); };
+
+/* ---------- layers ---------- */
+const layer = (cls: string) => { const e = el('div', cls); ui.append(e); return e; };
+const hud = new Hud(ui), top = layer('topbar'), quest = layer('quest'), nav = layer('dock'), side = layer('side'), modal = layer('modal'), note = layer('note'), hintbar = layer('hintbar'), cine = layer('cine'); cine.hidden = true;
+const put = (e: HTMLElement, html: string) => { if (e.dataset.html === html) return; const y = e.querySelector('.body')?.scrollTop ?? 0; e.dataset.html = html; e.innerHTML = html; const b = e.querySelector('.body'); if (b) b.scrollTop = y; e.hidden = !html; };
+let screen: 'title' | 'base' | 'leave' | 'raid' | 'report' = 'title', stage: Stage | null = null, base: BaseScene | null = null, leaving: Departure | null = null, raid: Raid | null = null, open = '', chosen: number | null = null, paused = false, overlay = ''; const view = { slot: 0, pick: '' };
+let noteT = 0; const say = (text: string, bad = false) => { note.textContent = text; note.className = `note on${bad ? ' bad' : ''}`; clearTimeout(noteT); noteT = window.setTimeout(() => note.className = 'note', 2600); };
+
+function draw() {
+  const now = Date.now(), home = screen === 'base'; for (const e of [top, quest, nav]) e.hidden = !home; if (home) { put(top, topbar(s)); put(quest, questCard(s)); put(nav, dock(s)); }
+  const b = home && chosen !== null ? s.buildings.find(x => x.id === chosen) : null; put(side, b && !open && !base!.placing ? buildingPanel(s, b, now) : ''); hud.el.hidden = screen !== 'raid' || !!raid?.ride;
+  put(modal, overlay || (home && open ? panel(open, s, now, view) : '')); put(hintbar, home && base!.placing ? '<span><kbd>Click</kbd>Place</span><span><kbd>R</kbd>Rotate</span><span><kbd>Esc</kbd>Cancel</span>' : ''); if (base) base.focusX = side.hidden ? 0 : 0.18; live();
+}
+/** Timers and meters move without rebuilding the markup under the mouse. */
+function live() {
+  const now = Date.now();
+  ui.querySelectorAll<HTMLElement>('[data-end]').forEach(e => { e.textContent = clock((+e.dataset.end! - now) / 1000); }); ui.querySelectorAll<HTMLElement>('[data-from]').forEach(e => { e.style.transform = `scaleX(${Math.min(1, (now - +e.dataset.from!) / (+e.dataset.to! - +e.dataset.from!))})`; });
+  ui.querySelectorAll<HTMLElement>('[data-stored]').forEach(e => { const b = s.buildings.find(x => x.id === +e.dataset.stored!)!; e.style.transform = `scaleX(${stored(b, now) / BUILDINGS[b.type as 'forge'][b.level - 1].capacity})`; }); ui.querySelectorAll<HTMLElement>('[data-have]').forEach(e => { e.textContent = short(stored(s.buildings.find(x => x.id === +e.dataset.have!)!, now)); });
+}
+
+/* ---------- screens ---------- */
+function title() { screen = 'title'; stage ??= new Stage(pipe); overlay = `<section class="title"><div class="logo"><small>Raid. Build. Raise a horde.</small><h1>Horde<br>master</h1></div><div class="col"><button class="btn big gold" data-act="${started ? 'continue' : 'new'}">${started ? 'Continue' : 'Start raid'}</button>${started ? '<button class="btn ghost" data-act="new">New game</button>' : ''}</div></section>`; sound.playMusic('base'); draw(); }
+function home() { raid?.dispose(); raid = null; input.active = false; input.unlock(); overlay = ''; screen = 'base'; stage = null; base ??= new BaseScene(s, pipe); open = ''; paused = false; sound.playMusic('base'); save(); draw(); }
+/** Out of the gate and into the ship. A drill stays at home, so it starts at once. */
+function attack(spec: RaidSpec) {
+  void input.lock(); if (spec.drill) { land(spec); return; }
+  screen = 'leave'; overlay = ''; open = ''; stage = null; started = true; save(); sound.playMusic('raid'); const w = s.weapons.find(x => s.equipped.includes(x.uid))!, d = leaving = new Departure(pipe, w.alias, w.rarity);
+  bars('Leaving base', `Next stop: ${spec.name}`); draw();
+  d.onEnd = skipped => { d.onEnd = () => undefined; cine.className = 'cine out'; setTimeout(() => { d.dispose(); leaving = null; cine.hidden = true; land(spec); if (skipped) raid!.skip(); }, 460); };
+}
+/** Letterbox for the scenes without controls. */
+function bars(name: string, sub: string) { cine.className = 'cine'; cine.innerHTML = `<i></i><h2>${name}</h2><p>${sub}</p><span>Any key to skip</span>`; cine.hidden = false; }
+function land(spec: RaidSpec) {
+  screen = 'raid'; overlay = ''; open = ''; paused = false; stage = null; started = true; save(); raid = new Raid(spec, s, pipe, input, hud);
+  raid.onRide = () => { const r = raid!.ride; overlay = ''; paused = false; input.release(); input.active = !r; if (!r) cine.hidden = true; else if (r.kind === 'arrive') bars(spec.name, spec.faction); else bars('Heading home', spec.name); draw(); if (!r && !input.captured) void input.lock(); };
+  raid.onRide();
+  raid.onEnd = r => { cine.hidden = true; const out = applyRaid(s, r); save(); input.active = false; input.unlock(); screen = 'report'; overlay = report(r, out, s); sound.play(out.levelAfter > out.levelBefore ? 'level' : r.win ? 'clear' : 'no'); draw(); };
+}
+function pause(on: boolean) { if (screen !== 'raid' || raid?.ride) return; paused = on; if (on) input.unlock(); overlay = on ? `<section class="pause"><h1>Paused</h1><button class="btn big gold" data-act="resume">Resume</button>${settingsBody(s)}<button class="btn ghost" data-act="retreat">Retreat, keep half the loot</button></section>` : ''; draw(); }
+input.onUnlock = () => { if (raid && screen === 'raid' && !raid.ride) pause(true); };
+
+/* ---------- actions ---------- */
+const at = (id: string) => s.buildings.find(b => b.id === +id)!;
+const done = (error: string | null | undefined, ok = '', sfx: 'ok' | 'build' = 'ok') => { if (error) { say(error, true); sound.play('no'); } else { if (ok) say(ok); sound.play(sfx); save(); } };
+function take(b: Building) { const n = collect(s, b, Date.now()); if (n) { sound.play('collect'); say(`+${short(n)} ${BUILDING_INFO[b.type].makes}`); base!.celebrate(b); save(); } else done(stored(b, Date.now()) < 1 ? 'Nothing to collect yet' : 'Storage is full'); }
+function begin(error: string | null, label: string) { done(error, error ? '' : `${label} started`); }
+const ACT: Record<string, (arg: string) => void> = {
+  new: () => { if (started && !confirm('Start over? Your current base will be lost.')) return; s = newGame(Date.now()); base = null; applySettings(); attack(baseSpec(NPC_BASES[0])); }, continue: home, home,
+  open: a => { open = a; view.pick = ''; }, close: () => { open = ''; }, deselect: () => { chosen = null; },
+  collect: a => take(at(a)), upgrade: a => begin(startUpgrade(s, at(a), Date.now()), 'Upgrade'), move: a => { const b = at(a); chosen = null; base!.place(b.type, b.level, b.id, b.rot); }, place: a => { open = ''; chosen = null; base!.place(a as BuildingType, 1); },
+  'guard+': a => { const [i, r] = a.split(':'), b = at(i); done(setGuards(s, b, r as GuardRole, (b.guards[r as GuardRole] ?? 0) + 1)); }, 'guard-': a => { const [i, r] = a.split(':'), b = at(i); done(setGuards(s, b, r as GuardRole, (b.guards[r as GuardRole] ?? 0) - 1)); },
+  speed: a => { done(speedUp(s, a as JobKind, Date.now())); finishJobs(); }, produce: a => begin(produce(s, a, Date.now()), 'Production'), research: a => begin(research(s, a, Date.now()), 'Research'), skill: a => begin(researchSkill(s, a as SkillId, Date.now()), 'Research'), grow: a => begin(researchMutant(s, a as GuardRole, Date.now()), 'Growth'),
+  slot: a => { view.slot = +a; }, equip: a => done(equip(s, view.slot, +a), 'Equipped'), wear: a => { wear(s, a); view.slot = 0; done(null, 'Armor on'); }, scrap: a => done(scrap(s, +a), 'Scrapped'),
+  pick: a => { view.pick = a; }, attack: a => attack(baseSpec(a[0] === 'r' ? rivals(s)[+a.slice(1)] : NPC_BASES[+a.slice(1)], a[0] === 'r')), drill: () => attack(playerSpec(s)),
+  claim: () => { const q = claimQuest(s); if (q) { sound.play('level'); say(`${q.name} complete`); save(); } }, quality: a => { s.settings.quality = a as 'high'; applySettings(); save(); if (paused) pause(true); },
+  reset: () => ACT.new(''), resume: () => { pause(false); void input.lock(); }, retreat: () => { paused = false; raid!.end(false); },
+};
+ui.addEventListener('click', e => { sound.unlock(); const t = (e.target as HTMLElement).closest<HTMLElement>('[data-act]'); if (!t) { if (e.target === modal && open) { open = ''; draw(); } return; } if (t.dataset.why) { say(t.dataset.why, true); sound.play('no'); return; } sound.play('click'); ACT[t.dataset.act!](t.dataset.arg ?? ''); if (screen !== 'raid') draw(); });
+ui.addEventListener('input', e => { const t = e.target as HTMLInputElement, k = t.dataset.set as 'music'; if (!k) return; s.settings[k] = +t.value; applySettings(); save(); });
+
+/* ---------- base mouse ---------- */
+let drag: { x: number; y: number; far: number } | null = null;
+const skip = (e: Event) => { if (screen === 'leave') leaving?.onEnd(true); else if (screen === 'raid' && raid?.ride) { raid.skip(); e.stopImmediatePropagation(); } };
+addEventListener('keydown', e => { if (!e.metaKey && !e.repeat) skip(e); }); canvas.addEventListener('mousedown', skip);
+canvas.addEventListener('pointerdown', e => { sound.unlock(); if (screen === 'base') { drag = { x: e.clientX, y: e.clientY, far: 0 }; canvas.setPointerCapture(e.pointerId); } });
+canvas.addEventListener('pointermove', e => { if (screen !== 'base' || !base) return; if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.far += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY; if (drag.far > 6) base.pan(dx, dy); } canvas.style.cursor = base.pointer(e.clientX, e.clientY) || base.placing ? 'pointer' : 'grab'; });
+canvas.addEventListener('pointerup', e => {
+  const click = drag && drag.far <= 6; drag = null; if (!click || screen !== 'base' || !base) return; const b = base.pointer(e.clientX, e.clientY);
+  if (base.placing) { const g = base.ghostSpot; if (!g) return; const error = g.id >= 0 ? move(s, g.id, g.q, g.r, g.rot) : construct(s, g.type, g.q, g.r, g.rot, Date.now()); done(error, g.id >= 0 ? 'Moved' : `${BUILDING_INFO[g.type].name} built`, 'build'); if (!error) { base.stopPlacing(); const n = s.buildings.find(x => x.q === g.q && x.r === g.r); if (n) { chosen = n.id; base.celebrate(n); } } }
+  else if (b) { if (stored(b, Date.now()) >= 20) take(b); chosen = b.id; base.look(b); sound.play('click'); } else chosen = null; draw();
+});
+canvas.addEventListener('wheel', e => { if (screen === 'base' && base) { if (base.placing && e.shiftKey) base.rotateGhost(Math.sign(e.deltaY)); else base.zoomBy(Math.sign(e.deltaY)); } }, { passive: true });
+canvas.addEventListener('click', () => { if (screen === 'raid' && !input.captured && !paused) void input.lock(); });
+addEventListener('keydown', e => { if (screen === 'raid' && e.code === 'Escape' && !paused) pause(true); if (screen !== 'base') return; if (e.code === 'KeyR' && base!.placing) base!.rotateGhost(1); if (e.code === 'Escape') { if (base!.placing) base!.stopPlacing(); else if (open) open = ''; else chosen = null; draw(); } });
+addEventListener('resize', () => base?.resize()); addEventListener('beforeunload', save);
+
+/* ---------- loop ---------- */
+function finishJobs() { for (const j of tick(s, Date.now())) { say(`${j.label} is ready`); sound.play('level'); const b = j.kind === 'build' ? s.buildings.find(x => x.id === +j.target) : null; if (b && base) base.celebrate(b); save(); } }
+let last = performance.now(), slowT = 0, manual = false;
+function frame(dt: number) { if (screen === 'title') stage!.frame(dt); else if (screen === 'base') base!.frame(dt, Date.now()); else if (screen === 'leave') { leaving?.update(dt); leaving?.render(dt); } else if (raid) { if (!paused && screen === 'raid') { raid.update(dt); input.endFrame(); } raid.render(dt); } if ((slowT += dt) > 0.25) { slowT = 0; if (screen === 'base') { finishJobs(); draw(); } } }
+function loop() { requestAnimationFrame(loop); const n = performance.now(), dt = Math.min(0.05, (n - last) / 1000); pipe.watch((n - last) / 1000); last = n; if (!manual) frame(dt); }
+applySettings(); title(); loop();
+if (import.meta.env.DEV) Object.assign(window, { hm: { get s() { return s; }, get raid() { return raid; }, get base() { return base; }, get leaving() { return leaving; }, attack, input, pipe, hud, ACT, draw, set manual(v: boolean) { manual = v; }, step(n: number, dt = 1 / 60, each?: (i: number) => void) { for (let i = 0; i < n && raid && screen === 'raid'; i++) { each?.(i); raid.update(dt); input.endFrame(); } raid?.render(dt); } } });

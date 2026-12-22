@@ -1,0 +1,48 @@
+{
+  "economy": {
+    "startResources": { "metal": 500, "machinery": 800, "chemical": 0, "mineral": 0, "gold": 60 },
+    "baseStorage": 6000,
+    "productionScale": 60,
+    "timeScale": 0.2,
+    "goldPerMinute": 1,
+    "goldPerRaid": 5,
+    "skillCostScale": 0.15,
+    "producedRarity": 1
+  },
+  "raid": {
+    "startSeconds": 120, "secondsPerRoom": 90, "resurrections": 3,
+    "countScale": 2, "countBonus": 1, "maxAlive": 15, "nextWaveAt": 2,
+    "xpPerKill": { "Grunt": 12, "Flusher": 25, "Support": 30, "Sniper": 40, "Boss": 250 },
+    "xpPerRoom": 60, "xpWin": 150,
+    "lootPerRoomBase": 600, "lootLevelGrowth": 2.1, "hqLootScale": 2,
+    "dropChance": { "Grunt": 0.05, "Flusher": 0.2, "Support": 0.15, "Sniper": 0.3, "Boss": 1 },
+    "chestWeaponChance": 0.35, "ammoDropChance": 0.4,
+    "retreatKeep": 0.5
+  },
+  "player": {
+    "walk": 5.6, "sprint": 9, "aimSpeed": 3.2, "crouchSpeed": 2.8,
+    "dodgeSpeed": 14, "dodgeTime": 0.38, "dodgeCooldown": 0.9,
+    "headshot": 2, "drMin": 0.05, "drMax": 0.9,
+    "regenDelay": 5, "regenPerSec": 0.05,
+    "staminaBase": 100, "staminaPerLevel": 35, "staminaRegen": 0.045,
+    "reserveMagazines": 7, "spreadScale": 0.055, "recoilScale": 0.0011
+  },
+  "skills": {
+    "healOverride": [60, 65, 70, 75, 80], "rageDurationScale": 2,
+    "frostRadius": 11, "grenadeRadius": 6.5, "fireRadius": 4.5, "rageSplashRadius": 2.6, "rageSplashShare": 0.5,
+    "shieldRadius": 3.8, "mineCount": 5, "mineScale": 4, "mineRadius": 2.8, "mineTrigger": 1.1, "damagePerPlayerLevel": 0.35
+  },
+  "mutants": {
+    "projectileSpeed": 34, "damageScale": 0.8, "speedScale": 0.95,
+    "meleeRange": 1.9, "meleeDamageScale": 1.6, "closeRange": 6, "maxChasers": 3,
+    "coverTime": [2.2, 4.5], "healRange": 16, "healPerSec": 0.12, "sniperAim": 1.15, "sniperFlee": 9,
+    "boss": { "healthScale": 26, "damageScale": 1.6, "speed": 3.4, "slamRadius": 7, "slamWindup": 1.0, "summonEvery": 14 }
+  },
+  "rarity": [
+    { "name": "Common", "color": "#d9d4c8", "weight": 52, "bonus": 0, "rolls": 0 },
+    { "name": "Uncommon", "color": "#5fd35a", "weight": 28, "bonus": 0.1, "rolls": 1 },
+    { "name": "Rare", "color": "#3fa3ff", "weight": 13, "bonus": 0.2, "rolls": 2 },
+    { "name": "Epic", "color": "#b45cff", "weight": 5.5, "bonus": 0.35, "rolls": 3 },
+    { "name": "Legendary", "color": "#ff9d1e", "weight": 1.5, "bonus": 0.55, "rolls": 4 }
+  ]
+}

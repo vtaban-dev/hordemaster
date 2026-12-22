@@ -1,0 +1,7 @@
+ammo,cost_metal_design,cost_machinery_design,production_time_sec_design,cost_metal_flash,cost_machinery_flash,production_time_sec_flash
+pistol_ammo,15,5,2,10,30,2
+submachine_gun_ammo,12,4,2,8,24,2
+rifle_ammo,60,20,8,40,120,8
+shotgun_ammo,90,30,15,60,180,15
+assaultRifle_ammo,90,30,12,60,180,12
+machine_gun_ammo,120,40,8,80,240,8

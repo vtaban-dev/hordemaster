@@ -1,0 +1,23 @@
+import * as THREE from 'three';
+import { Rig, REST, figureHeight } from '../gfx/characters';
+import { buildingMesh } from '../gfx/basescene';
+import type { Pipeline } from '../gfx/pipeline';
+import { weaponMesh, weaponModel } from '../gfx/weapons';
+import type { BuildingType, Role } from '../rules/data';
+
+const cache = new Map<string, string>(); let pipe: Pipeline;
+export const usePictures = (p: Pipeline) => { pipe = p; };
+function shot(id: string, w: number, h: number, make: (s: THREE.Scene) => THREE.Camera): string {
+  let url = cache.get(id); if (url) return url;
+  const s = new THREE.Scene(), key = new THREE.DirectionalLight('#fff3e0', 3); key.position.set(-3, 5, 4); s.add(key, new THREE.HemisphereLight('#b8ccff', '#6a5a80', 1.5)); const cam = make(s); url = pipe.picture(s, cam, w, h); cache.set(id, url); return url;
+}
+export const weaponPicture = (alias: string, rarity: number) => shot(`w${alias}${rarity}`, 260, 110, s => {
+  const m = weaponMesh(alias, rarity), { length } = weaponModel(alias, rarity), box = new THREE.Box3(); m.rotation.y = Math.PI / 2 + 0.22; s.add(m); m.updateMatrixWorld(true); box.setFromObject(m); const c = box.getCenter(new THREE.Vector3()), z = box.getSize(new THREE.Vector3()), half = Math.max(z.x / 2, (z.y / 2) * 260 / 110) * 1.08; void length;
+  const cam = new THREE.PerspectiveCamera(14, 260 / 110, 0.1, 50); cam.position.set(c.x, c.y + 0.35, c.z + half / Math.tan(7 * Math.PI / 180) / (260 / 110)); cam.lookAt(c); cam.updateMatrixWorld(); return cam;
+});
+export const figurePicture = (kind: Role | 'hero', alias: string | null, rarity = 1, full = false) => shot(`f${kind}${alias}${rarity}${full}`, full ? 300 : 180, full ? 440 : 180, s => {
+  const r = new Rig(kind); r.setWeapon(alias, rarity); r.root.rotation.y = 0.45; r.update({ ...REST, dt: 0.016 }); s.add(r.root); s.updateMatrixWorld(true); const h = figureHeight(kind), a = full ? 300 / 440 : 1, cam = new THREE.PerspectiveCamera(20, a, 0.1, 50), y = full ? h * 0.5 : h * 0.74, d = (full ? h * 0.58 : h * 0.33) / Math.tan(10 * Math.PI / 180); cam.position.set(0, y + d * 0.05, d); cam.lookAt(0, y, 0); cam.updateMatrixWorld(); return cam;
+});
+export const buildingPicture = (type: BuildingType) => shot(`b${type}`, 260, 170, s => {
+  const m = buildingMesh(type, 3); m.rotation.y = 0.35; s.add(m); const cam = new THREE.PerspectiveCamera(16, 260 / 170, 0.1, 100); cam.position.set(0, 19, 27); cam.lookAt(0, 2.4, 0); cam.updateMatrixWorld(); return cam;
+});

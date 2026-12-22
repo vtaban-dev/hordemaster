@@ -1,0 +1,61 @@
+alias,name,race,role,level,health,size,speed,weapon_model,damage_per_hit,rate_of_fire_per_sec,accuracy,burst_delay_sec,burst_count,pellets_per_shot,dps_design,meta_level_design,meta_level_flash,planned_specialty,research_cost_chemical_design,research_cost_chemical_flash,research_time_sec,mutant_lab_level,player_level,requires_mutant,requires_mutant_level,description
+WalkerGruntKinetic,Grunt,Walker,Grunt,1,10,10,5,BalancedSMG_Mk1,11.6667,3,0.6,1,0.5,1,7,10,10,,1000,1000,180,1,1,,,"Basic foot soldier, only effective when combined with other types."
+WalkerFlusherKinetic,Raider,Walker,Flusher,1,28,25,4,BalancedSMG_Mk1,20,5,0.6,2,1,1,12,20,14,,2000,2000,180,1,1,,,Heavily armed with a mean attitude. They are best for forcing enemies off their cover.
+WalkerSupportKinetic,Healer,Walker,Support,1,30,40,5,BalancedPistol_Mk1,15,1,0.6,1,0.5,1,9,30,16,,7500,7500,180,1,1,,,"Not so strong solely by nature, they are a major boost for any nearby units."
+WalkerSniperKinetic,Scout,Walker,Sniper,1,32,65,5,BalancedRifle_Mk1,53.3333,0.5,0.9,1,1,1,48,40,18,,40000,40000,180,1,1,,,They are best for picking targets from distance. Their low rate of fire makes them vulnerable at close range.
+WalkerGruntKinetic,Grunt,Walker,Grunt,2,20,10,5,BalancedSMG_Mk1,23.3333,3,0.6,1,0.5,1,14,20,20,,2000,2000,300,2,2,,,"Basic foot soldier, only effective when combined with other types."
+WalkerFlusherKinetic,Raider,Walker,Flusher,2,56,25,4,BalancedSMG_Mk1,40,5,0.6,2,1,1,24,40,28,,40000,40000,300,2,2,,,Heavily armed with a mean attitude. They are best for forcing enemies off their cover.
+WalkerSupportKinetic,Healer,Walker,Support,2,60,40,5,BalancedPistol_Mk1,30,1,0.6,1,0.5,1,18,60,32,,600000,600000,300,2,2,,,"Not so strong solely by nature, they are a major boost for any nearby units."
+WalkerSniperKinetic,Scout,Walker,Sniper,2,64,65,5,BalancedRifle_Mk1,106.6667,0.5,0.9,1,1,1,96,80,36,,2000000,2000000,300,2,2,,,They are best for picking targets from distance. Their low rate of fire makes them vulnerable at close range.
+WalkerGruntKinetic,Grunt,Walker,Grunt,3,30,10,5,BalancedSMG_Mk1,35,3,0.6,1,0.5,1,21,30,30,,7500,7500,900,2,2,,,"Basic foot soldier, only effective when combined with other types."
+WalkerFlusherKinetic,Raider,Walker,Flusher,3,84,25,4,BalancedSMG_Mk1,60,5,0.6,2,1,1,36,60,42,,600000,600000,900,2,2,,,Heavily armed with a mean attitude. They are best for forcing enemies off their cover.
+WalkerSupportKinetic,Healer,Walker,Support,3,90,40,5,BalancedPistol_Mk1,45,1,0.6,1,0.5,1,27,90,48,,2250000,2250000,900,2,2,,,"Not so strong solely by nature, they are a major boost for any nearby units."
+WalkerSniperKinetic,Scout,Walker,Sniper,3,96,65,5,BalancedRifle_Mk1,160,0.5,0.9,1,1,1,144,120,54,,9000000,9000000,900,2,2,,,They are best for picking targets from distance. Their low rate of fire makes them vulnerable at close range.
+WalkerGruntKinetic,Grunt,Walker,Grunt,4,40,10,5,BalancedSMG_Mk1,46.6667,3,0.6,1,0.5,1,28,40,40,,40000,40000,3600,3,3,,,"Basic foot soldier, only effective when combined with other types."
+WalkerFlusherKinetic,Raider,Walker,Flusher,4,112,25,4,BalancedSMG_Mk1,80,5,0.6,2,1,1,48,80,56,,2000000,2000000,3600,3,3,,,Heavily armed with a mean attitude. They are best for forcing enemies off their cover.
+WalkerSupportKinetic,Healer,Walker,Support,4,120,40,5,BalancedPistol_Mk1,60,1,0.6,1,0.5,1,36,120,64,,9000000,9000000,3600,3,3,,,"Not so strong solely by nature, they are a major boost for any nearby units."
+WalkerSniperKinetic,Scout,Walker,Sniper,4,128,65,5,BalancedRifle_Mk1,213.3333,0.5,0.9,1,1,1,192,160,72,,20000000,20000000,3600,3,3,,,They are best for picking targets from distance. Their low rate of fire makes them vulnerable at close range.
+WalkerGruntKinetic,Grunt,Walker,Grunt,5,50,10,5,BalancedSMG_Mk1,58.3333,3,0.6,1,0.5,1,35,50,50,,125000,125000,7200,3,3,,,"Basic foot soldier, only effective when combined with other types."
+WalkerFlusherKinetic,Raider,Walker,Flusher,5,140,25,4,BalancedSMG_Mk1,100,5,0.6,2,1,1,60,100,70,,5000000,5000000,7200,3,3,,,Heavily armed with a mean attitude. They are best for forcing enemies off their cover.
+WalkerSupportKinetic,Healer,Walker,Support,5,150,40,5,BalancedPistol_Mk1,75,1,0.6,1,0.5,1,45,150,80,,18750000,18750000,7200,3,3,,,"Not so strong solely by nature, they are a major boost for any nearby units."
+WalkerSniperKinetic,Scout,Walker,Sniper,5,160,65,5,BalancedRifle_Mk1,266.6667,0.5,0.9,1,1,1,240,200,90,,30000000,30000000,7200,3,3,,,They are best for picking targets from distance. Their low rate of fire makes them vulnerable at close range.
+PunkGruntKinetic,Punk,Punk,Grunt,1,60,30,5,BalancedSMG_Mk1,70,4,0.6,1,1,1,42,60,45,Rage,600000,2000000,7200,3,3,WalkerGruntKinetic,4,"Better armed, stronger and more aggresive than grunt. They will charge the enemy when they are pissed."
+PunkFlusherKinetic,Flusher,Punk,Flusher,1,112,50,4,BalancedShotgun_Mk1,96,3,0.5,1,1,4,48,80,53,Rage,2000000,5000000,7200,3,3,WalkerFlusherKinetic,4,Their armor and lack of dicipline makes them very effective at chasing the enemy away.
+PunkSupportKinetic,Tribesman,Punk,Support,1,100,70,5,BalancedSMG_Mk1,50,2,0.6,1,1,1,30,100,57,Rage,5000000,9000000,7200,3,3,WalkerSupportKinetic,4,
+PunkSniperKinetic,Hunter,Punk,Sniper,1,96,95,5,BalancedRifle_Mk1,151.5789,0.5,0.95,1,1,1,144,120,61,Rage,9000000,17500000,7200,3,3,WalkerSniperKinetic,4,
+PunkGruntKinetic,Punk,Punk,Grunt,2,80,30,5,BalancedSMG_Mk1,93.3333,4,0.6,1,1,1,56,80,65,Rage,2000000,5000000,10800,4,4,,,
+PunkFlusherKinetic,Flusher,Punk,Flusher,2,168,50,4,BalancedShotgun_Mk1,144,3,0.5,1,1,4,72,120,81,Rage,9000000,17500000,10800,4,4,,,
+PunkSupportKinetic,Tribesman,Punk,Support,2,160,70,5,BalancedSMG_Mk1,80,2,0.6,1,1,1,48,160,89,Rage,20000000,22500000,10800,4,4,,,
+PunkSniperKinetic,Hunter,Punk,Sniper,2,160,95,5,BalancedRifle_Mk1,252.6316,0.5,0.95,1,1,1,240,200,97,Rage,30000000,33000000,10800,4,4,,,
+PunkGruntKinetic,Punk,Punk,Grunt,3,100,30,5,BalancedSMG_Mk1,116.6667,4,0.6,1,1,1,70,100,85,Rage,5000000,9000000,14400,5,5,,,
+PunkFlusherKinetic,Flusher,Punk,Flusher,3,224,50,4,BalancedShotgun_Mk1,192,3,0.5,1,1,4,96,160,109,Rage,20000000,22500000,14400,5,5,,,
+PunkSupportKinetic,Tribesman,Punk,Support,3,220,70,5,BalancedSMG_Mk1,110,2,0.6,1,1,1,66,220,121,Rage,33000000,36000000,14400,5,5,,,
+PunkSniperKinetic,Hunter,Punk,Sniper,3,224,95,5,BalancedRifle_Mk1,353.6842,0.5,0.95,1,1,1,336,280,133,Rage,42000000,45000000,14400,5,5,,,
+PunkGruntKinetic,Punk,Punk,Grunt,4,120,30,5,BalancedSMG_Mk1,140,4,0.6,1,1,1,84,120,105,Rage,9000000,17500000,21600,5,5,,,
+PunkFlusherKinetic,Flusher,Punk,Flusher,4,280,50,4,BalancedShotgun_Mk1,240,3,0.5,1,1,4,120,200,137,Rage,30000000,33000000,21600,5,5,,,
+PunkSupportKinetic,Tribesman,Punk,Support,4,280,70,5,BalancedSMG_Mk1,140,2,0.6,1,1,1,84,280,153,Rage,42000000,45000000,21600,5,5,,,
+PunkSniperKinetic,Hunter,Punk,Sniper,4,288,95,5,BalancedRifle_Mk1,454.7368,0.5,0.95,1,1,1,432,360,169,Rage,54000000,57000000,21600,5,5,,,
+PunkGruntKinetic,Punk,Punk,Grunt,5,140,30,5,BalancedSMG_Mk1,163.3333,4,0.6,1,1,1,98,140,125,Rage,17500000,20000000,28800,6,6,,,
+PunkFlusherKinetic,Flusher,Punk,Flusher,5,336,50,4,BalancedShotgun_Mk1,288,3,0.5,1,1,4,144,240,165,Rage,36000000,39000000,28800,6,6,,,
+PunkSupportKinetic,Tribesman,Punk,Support,5,340,70,5,BalancedSMG_Mk1,170,2,0.6,1,1,1,102,340,185,Rage,51000000,54000000,28800,6,6,,,
+PunkSniperKinetic,Hunter,Punk,Sniper,5,352,95,5,BalancedRifle_Mk1,555.7895,0.5,0.95,1,1,1,528,440,205,Rage,66000000,69000000,28800,6,6,,,
+RunnerGruntKinetic,Knight,Runner,Grunt,1,140,55,5,BalancedAR_Mk1,150.7692,4,0.65,1,1,1,98,140,110,Regeneration,17500000,17500000,21600,6,6,PunkGruntKinetic,4,
+RunnerFlusherKinetic,Paladin,Runner,Flusher,1,238,80,4,BalancedShotgun_Mk1,204,3,0.5,1,1,4,102,170,122,Regeneration,21250000,21250000,21600,6,6,PunkFlusherKinetic,4,
+RunnerSupportKinetic,Priest,Runner,Support,1,200,110,5,BalancedSMG_Mk1,120,2,0.5,1,1,1,60,200,128,Regeneration,30000000,30000000,21600,6,6,PunkSupportKinetic,4,
+RunnerSniperKinetic,Cleric,Runner,Sniper,1,184,145,5,BalancedRifle_Mk1,290.5263,0.5,0.95,1,1,1,276,230,134,Regeneration,34500000,34500000,21600,6,6,PunkSniperKinetic,4,
+RunnerGruntKinetic,Knight,Runner,Grunt,2,170,55,5,BalancedAR_Mk1,183.0769,4,0.65,1,1,1,119,170,140,Regeneration,21250000,21250000,36000,7,7,,,
+RunnerFlusherKinetic,Paladin,Runner,Flusher,2,322,80,4,BalancedShotgun_Mk1,276,3,0.5,1,1,4,138,230,164,Regeneration,34500000,34500000,36000,7,7,,,
+RunnerSupportKinetic,Priest,Runner,Support,2,290,110,5,BalancedSMG_Mk1,174,2,0.5,1,1,1,87,290,176,Regeneration,43500000,43500000,36000,7,7,,,
+RunnerSniperKinetic,Cleric,Runner,Sniper,2,280,145,5,BalancedRifle_Mk1,442.1053,0.5,0.95,1,1,1,420,350,188,Regeneration,52500000,52500000,36000,7,7,,,
+RunnerGruntKinetic,Knight,Runner,Grunt,3,200,55,5,BalancedAR_Mk1,215.3846,4,0.65,1,1,1,140,200,170,Regeneration,30000000,30000000,43200,8,8,,,
+RunnerFlusherKinetic,Paladin,Runner,Flusher,3,406,80,4,BalancedShotgun_Mk1,348,3,0.5,1,1,4,174,290,206,Regeneration,43500000,43500000,43200,8,8,,,
+RunnerSupportKinetic,Priest,Runner,Support,3,380,110,5,BalancedSMG_Mk1,228,2,0.5,1,1,1,114,380,224,Regeneration,57000000,57000000,43200,8,8,,,
+RunnerSniperKinetic,Cleric,Runner,Sniper,3,376,145,5,BalancedRifle_Mk1,593.6842,0.5,0.95,1,1,1,564,470,242,Regeneration,70500000,70500000,43200,8,8,,,
+RunnerGruntKinetic,Knight,Runner,Grunt,4,230,55,5,BalancedAR_Mk1,247.6923,4,0.65,1,1,1,161,230,200,Regeneration,34500000,34500000,86400,9,9,,,
+RunnerFlusherKinetic,Paladin,Runner,Flusher,4,490,80,4,BalancedShotgun_Mk1,420,3,0.5,1,1,4,210,350,248,Regeneration,52500000,52500000,86400,9,9,,,
+RunnerSupportKinetic,Priest,Runner,Support,4,470,110,5,BalancedSMG_Mk1,282,2,0.5,1,1,1,141,470,272,Regeneration,70500000,70500000,86400,9,9,,,
+RunnerSniperKinetic,Cleric,Runner,Sniper,4,472,145,5,BalancedRifle_Mk1,745.2632,0.5,0.95,1,1,1,708,590,296,Regeneration,88500000,88500000,86400,9,9,,,
+RunnerGruntKinetic,Knight,Runner,Grunt,5,260,55,5,BalancedAR_Mk1,280,4,0.65,1,1,1,182,260,230,Regeneration,39000000,39000000,172800,10,10,,,
+RunnerFlusherKinetic,Paladin,Runner,Flusher,5,574,80,4,BalancedShotgun_Mk1,492,3,0.5,1,1,4,246,410,290,Regeneration,61500000,61500000,172800,10,10,,,
+RunnerSupportKinetic,Priest,Runner,Support,5,560,110,5,BalancedSMG_Mk1,336,2,0.5,1,1,1,168,560,320,Regeneration,84000000,84000000,172800,10,10,,,
+RunnerSniperKinetic,Cleric,Runner,Sniper,5,568,145,5,BalancedRifle_Mk1,896.8421,0.5,0.95,1,1,1,852,710,350,Regeneration,106500000,106500000,172800,10,10,,,

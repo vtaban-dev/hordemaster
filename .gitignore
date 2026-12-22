@@ -1,0 +1,8 @@
+node_modules
+dist
+.DS_Store
+._*
+.claude
+*.zip
+# music: rights not confirmed, kept out of the public repository
+public/audio

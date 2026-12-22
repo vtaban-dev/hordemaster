@@ -1,0 +1,22 @@
+alias,name,meta_level,defense_rating,skill_slots,weapon_slots,kinetic_resistance,elemental_resistance,kinetic_destruction,elemental_destruction,health_regen,max_health_bonus,mana_regen,max_mana_bonus,tech_name,tech_alias,research_cost_machinery_design,research_cost_machinery_flash,research_time_sec,production_cost_machinery_design,production_cost_machinery_flash,production_time_sec,research_lab_level,player_level,tech_requires_1,tech_requires_2,bonuses_in_last_flash_build
+BalancedProtection_Mk1,Balanced Armor,10,8,2,2,1,1,,,,,,,Nano Fabrics,Research_A,3000,3000,180,1500,1500,90,1,1,,,yes
+Restoration_Mk1,Restoration Armor,18,12.6,2,2,1,1,,,2,0.25,,,Ceramic Plating,Research_B,10000,6000,300,5000,3000,150,2,2,Nano Fabrics,,yes
+Techno_Mk1,Mana Bonus Armor,26,15.6,3,2,1,1,,,,,2,0.25,Reactive Filling,Research_C,15000,15000,1800,7500,7500,900,3,3,Nano Fabrics,,yes
+ElementalProtection_Mk1,Elemental Protection Armor,34,44.2,2,2,0.25,1,,,,,,,Neural Integration,Research_D,30000,30000,3600,15000,15000,1800,3,3,Ceramic Plating,,yes
+KineticProtection_Mk1,Kinetic Protection Armor,42,54.6,2,2,1,0.25,,,,,,,Research F,Research_F,450000,450000,21600,225000,225000,10800,4,4,Neural Integration,,no
+KineticAttack_Mk1,Kinetic Destruction Armor,50,15,2,3,1,1,3,,,,,,Research H,Research_H,6000000,6000000,43200,3000000,3000000,21600,6,6,Neural Integration,Magnetic Servos,no
+ElementalAttack_Mk1,Elemental Destruction Armor,58,23.2,2,2,,1,,3,,,,,Research I,Research_I,9000000,9000000,86400,4500000,4500000,43200,6,6,Research F,,no
+BalancedProtection_Mk2,Balanced Armor Mk2,38,30.4,2,2,1,1,,,,,,,Magnetic Servos,Research_E,150000,150000,10800,75000,75000,5400,4,4,Reactive Filling,,yes
+Restoration_Mk2,Restoration Armor Mk2,46,32.2,2,2,1,1,,,2,0.25,,,Research G,Research_G,1500000,1500000,28800,750000,750000,14400,5,5,Magnetic Servos,,no
+Techno_Mk2,Mana Bonus Armor Mk2,54,32.4,3,2,1,1,,,,,2,0.25,Research H,Research_H,6000000,6000000,43200,3000000,3000000,21600,6,6,Neural Integration,Magnetic Servos,no
+ElementalProtection_Mk2,Elemental Protection Armor Mk2,62,80.6,2,2,0.25,1,,,,,,,Research I,Research_I,9000000,9000000,86400,4500000,4500000,43200,6,6,Research F,,no
+KineticProtection_Mk2,Kinetic Protection Armor Mk2,70,91,2,2,1,0.25,,,,,,,Research J,Research_J,18000000,18000000,129600,9000000,9000000,64800,7,7,Research G,,no
+KineticAttack_Mk2,Kinetic Destruction Armor Mk2,78,31.2,2,3,1,1,3,,,,,,Research K,Research_K,30000000,30000000,259200,15000000,15000000,129600,8,8,Research H,,no
+ElementalAttack_Mk2,Elemental Destruction Armor Mk2,86,34.4,2,2,,1,,3,,,,,Research L,Research_L,60000000,60000000,345600,30000000,30000000,172800,8,8,Research I,,no
+BalancedProtection_Mk3,Balanced Armor Mk3,74,59.2,3,3,1,1,,,,,,,Research J,Research_J,18000000,18000000,129600,9000000,9000000,64800,7,7,Research G,,no
+Restoration_Mk3,Restoration Armor Mk3,82,57.4,3,3,1,1,,,2,0.25,,,Research K,Research_K,30000000,30000000,259200,15000000,15000000,129600,8,8,Research H,,no
+Techno_Mk3,Mana Bonus Armor Mk3,90,54,4,3,1,1,,,,,2,0.25,Research L,Research_L,60000000,60000000,345600,30000000,30000000,172800,8,8,Research I,,no
+ElementalProtection_Mk3,Elemental Protection Armor Mk3,98,127.4,3,3,0.25,1,,,,,,,Research M,Research_M,90000000,90000000,432000,45000000,45000000,216000,9,9,Research J,,no
+KineticProtection_Mk3,Kinetic Protection Armor Mk3,106,137.8,3,3,1,0.25,,,,,,,Research M,Research_M,90000000,90000000,432000,45000000,45000000,216000,9,9,Research J,,no
+KineticAttack_Mk3,Kinetic Destruction Armor Mk3,114,34.2,3,4,1,1,3,,,,,,Research N,Research_N,120000000,120000000,604800,60000000,60000000,302400,10,10,Research K,,no
+ElementalAttack_Mk3,Elemental Destruction Armor Mk3,122,48.8,3,3,,1,,3,,,,,Research N,Research_N,120000000,120000000,604800,60000000,60000000,302400,10,10,Research K,,no

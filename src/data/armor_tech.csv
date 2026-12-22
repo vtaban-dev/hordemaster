@@ -1,0 +1,15 @@
+tech,alias,research_cost_machinery,research_time_sec,armor_production_time_sec,research_lab_level
+Nano Fabrics,Research_A,3000,180,90,1
+Ceramic Plating,Research_B,10000,300,150,2
+Reactive Filling,Research_C,15000,1800,900,3
+Neural Integration,Research_D,30000,3600,1800,3
+Magnetic Servos,Research_E,150000,10800,5400,4
+Research F,Research_F,450000,21600,10800,4
+Research G,Research_G,1500000,28800,14400,5
+Research H,Research_H,6000000,43200,21600,6
+Research I,Research_I,9000000,86400,43200,6
+Research J,Research_J,18000000,129600,64800,7
+Research K,Research_K,30000000,259200,129600,8
+Research L,Research_L,60000000,345600,172800,8
+Research M,Research_M,90000000,432000,216000,9
+Research N,Research_N,120000000,604800,302400,10

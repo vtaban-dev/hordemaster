@@ -1,0 +1,103 @@
+building,engine_alias,level,needs_construction_yard_level,cost_metal,cost_machinery,cost_chemical,cost_mineral,build_time_sec,production_per_hour,production_capacity,storage_capacity,armor_slots,weapon_slots,ammo_stacks,mutant_capacity_jan2015,level_in_last_flash_build
+Construction Yard (HQ),construction_yard,1,,0,0,0,0,0,,,,,,,150,yes
+Construction Yard (HQ),construction_yard,2,,3000,3000,0,0,60,,,,,,,180,yes
+Construction Yard (HQ),construction_yard,3,,36000,36000,0,0,300,,,,,,,200,yes
+Construction Yard (HQ),construction_yard,4,,400000,400000,0,0,1800,,,,,,,240,yes
+Construction Yard (HQ),construction_yard,5,,1600000,1600000,1200000,1200000,14400,,,,,,,280,yes
+Construction Yard (HQ),construction_yard,6,,4800000,4800000,3600000,3600000,43200,,,,,,,300,yes
+Construction Yard (HQ),construction_yard,7,,12000000,12000000,12000000,12000000,172800,,,,,,,320,yes
+Construction Yard (HQ),construction_yard,8,,24000000,24000000,24000000,24000000,432000,,,,,,,350,yes
+Construction Yard (HQ),construction_yard,9,,40000000,40000000,40000000,40000000,1036800,,,,,,,400,yes
+Construction Yard (HQ),construction_yard,10,,90000000,90000000,90000000,90000000,1728000,,,,,,,450,yes
+Forge,sawmill,1,1,0,500,0,0,1,500,500,,,,,150,yes
+Forge,sawmill,2,,0,1000,0,0,60,2000,4000,,,,,,as research bonus
+Forge,sawmill,3,,0,9000,0,0,600,5000,20000,,,,,,as research bonus
+Forge,sawmill,4,,0,200000,0,0,1800,15000,75000,,,,,,as research bonus
+Forge,sawmill,5,,0,1000000,0,0,7200,25000,175000,,,,,,as research bonus
+Forge,sawmill,6,,0,3000000,0,0,28800,40000,320000,,,,,,as research bonus
+Forge,sawmill,7,,0,7500000,0,0,86400,60000,540000,,,,,,as research bonus
+Forge,sawmill,8,,0,18000000,0,0,172800,80000,800000,,,,,,as research bonus
+Forge,sawmill,9,,0,30000000,0,0,432000,125000,1375000,,,,,,as research bonus
+Forge,sawmill,10,,0,72000000,0,0,604800,150000,1800000,,,,,,as research bonus
+Junk Yard,junkyard,1,2,500,0,0,0,1,500,500,,,,,150,yes
+Junk Yard,junkyard,2,,1000,0,0,0,60,2000,4000,,,,,,as research bonus
+Junk Yard,junkyard,3,,9000,0,0,0,600,5000,20000,,,,,,as research bonus
+Junk Yard,junkyard,4,,200000,0,0,0,1800,15000,75000,,,,,,as research bonus
+Junk Yard,junkyard,5,,1000000,0,0,0,7200,25000,175000,,,,,,as research bonus
+Junk Yard,junkyard,6,,3000000,0,0,0,28800,40000,320000,,,,,,as research bonus
+Junk Yard,junkyard,7,,7500000,0,0,0,86400,60000,540000,,,,,,as research bonus
+Junk Yard,junkyard,8,,18000000,0,0,0,172800,80000,800000,,,,,,as research bonus
+Junk Yard,junkyard,9,,30000000,0,0,0,432000,125000,1375000,,,,,,as research bonus
+Junk Yard,junkyard,10,,72000000,0,0,0,604800,150000,1800000,,,,,,as research bonus
+Chemical Plant,oil_well,1,3,250,250,0,0,1,500,500,,,,,150,yes
+Chemical Plant,oil_well,2,,500,500,0,0,60,2000,4000,,,,,,as research bonus
+Chemical Plant,oil_well,3,,4500,4500,0,0,600,5000,20000,,,,,,as research bonus
+Chemical Plant,oil_well,4,,100000,100000,0,0,1800,15000,75000,,,,,,as research bonus
+Chemical Plant,oil_well,5,,500000,500000,0,0,7200,25000,175000,,,,,,as research bonus
+Chemical Plant,oil_well,6,,1500000,1500000,0,0,28800,40000,320000,,,,,,as research bonus
+Chemical Plant,oil_well,7,,3750000,3750000,0,0,86400,60000,540000,,,,,,as research bonus
+Chemical Plant,oil_well,8,,9000000,9000000,0,0,172800,80000,800000,,,,,,as research bonus
+Chemical Plant,oil_well,9,,15000000,15000000,0,0,432000,125000,1375000,,,,,,as research bonus
+Chemical Plant,oil_well,10,,36000000,36000000,0,0,604800,150000,1800000,,,,,,as research bonus
+Mineral Plant,farmhouse,1,3,250,250,0,0,1,500,500,,,,,150,yes
+Mineral Plant,farmhouse,2,,500,500,0,0,60,2000,4000,,,,,,as research bonus
+Mineral Plant,farmhouse,3,,4500,4500,0,0,600,5000,20000,,,,,,as research bonus
+Mineral Plant,farmhouse,4,,100000,100000,0,0,1800,15000,75000,,,,,,as research bonus
+Mineral Plant,farmhouse,5,,500000,500000,0,0,7200,25000,175000,,,,,,as research bonus
+Mineral Plant,farmhouse,6,,1500000,1500000,0,0,28800,40000,320000,,,,,,as research bonus
+Mineral Plant,farmhouse,7,,3750000,3750000,0,0,86400,60000,540000,,,,,,as research bonus
+Mineral Plant,farmhouse,8,,9000000,9000000,0,0,172800,80000,800000,,,,,,as research bonus
+Mineral Plant,farmhouse,9,,15000000,15000000,0,0,432000,125000,1375000,,,,,,as research bonus
+Mineral Plant,farmhouse,10,,36000000,36000000,0,0,604800,150000,1800000,,,,,,as research bonus
+Resource Silo,warehouse,1,1,1000,0,0,0,1,,,5000,,,,200,yes
+Resource Silo,warehouse,2,2,2000,2000,0,0,180,,,45000,,,,,as research bonus
+Resource Silo,warehouse,3,3,18000,18000,0,0,900,,,500000,,,,,as research bonus
+Resource Silo,warehouse,4,4,250000,250000,0,0,3600,,,2000000,,,,,as research bonus
+Resource Silo,warehouse,5,5,1000000,1000000,0,0,14400,,,6000000,,,,,as research bonus
+Resource Silo,warehouse,6,6,3600000,3600000,0,0,57600,,,15000000,,,,,as research bonus
+Resource Silo,warehouse,7,7,9000000,9000000,0,0,172800,,,30000000,,,,,as research bonus
+Resource Silo,warehouse,8,8,18000000,18000000,0,0,432000,,,50000000,,,,,as research bonus
+Resource Silo,warehouse,9,9,40000000,40000000,0,0,604800,,,90000000,,,,,as research bonus
+Resource Silo,warehouse,10,10,81000000,81000000,0,0,864000,,,125000000,,,,,as research bonus
+Research Lab,ResearchLab,1,1,1000,500,0,0,1,,,,,,,,yes
+Research Lab,ResearchLab,2,2,1500,750,0,0,600,,,,,,,,yes
+Research Lab,ResearchLab,3,3,13500,6750,0,0,2700,,,,,,,,yes
+Research Lab,ResearchLab,4,4,250000,125000,0,0,14400,,,,,,,,yes
+Research Lab,ResearchLab,5,5,1000000,500000,0,0,57600,,,,,,,,yes
+Research Lab,ResearchLab,6,6,3000000,1500000,0,0,86400,,,,,,,,yes
+Research Lab,ResearchLab,7,7,9000000,4500000,0,0,172800,,,,,,,,yes
+Research Lab,ResearchLab,8,8,18000000,9000000,0,0,259200,,,,,,,,yes
+Research Lab,ResearchLab,9,9,30000000,15000000,0,0,432000,,,,,,,,yes
+Research Lab,ResearchLab,10,10,54000000,27000000,0,0,864000,,,,,,,,yes
+Armory,armory,1,1,2000,1000,0,0,1,,,,2,4,5,,yes
+Armory,armory,2,2,4000,2000,0,0,300,,,,3,5,7,,yes
+Armory,armory,3,3,18000,9000,0,0,600,,,,4,6,9,,yes
+Armory,armory,4,4,200000,100000,0,0,1800,,,,5,7,11,,yes
+Armory,armory,5,5,800000,400000,0,0,7200,,,,6,9,13,,yes
+Armory,armory,6,6,2400000,1200000,0,0,21600,,,,7,11,15,,yes
+Armory,armory,7,7,6000000,3000000,0,0,64800,,,,8,13,17,,yes
+Armory,armory,8,8,12000000,6000000,0,0,86400,,,,9,15,19,,yes
+Armory,armory,9,9,20000000,10000000,0,0,259200,,,,10,17,21,,yes
+Armory,armory,10,10,36000000,18000000,0,0,432000,,,,11,20,25,,yes
+Workshop,weaponsmith,1,1,1000,500,0,0,1,,,,,,,,yes
+Workshop,weaponsmith,2,2,2000,2000,0,0,180,,,,,,,,yes
+Workshop,weaponsmith,3,3,22500,11250,0,0,300,,,,,,,,yes
+Workshop,weaponsmith,4,4,250000,125000,0,0,600,,,,,,,,yes
+Workshop,weaponsmith,5,5,1000000,500000,0,0,1800,,,,,,,,yes
+Workshop,weaponsmith,6,6,3000000,1500000,0,0,7200,,,,,,,,yes
+Workshop,weaponsmith,7,7,7500000,3750000,0,0,21600,,,,,,,,yes
+Workshop,weaponsmith,8,8,15000000,7500000,0,0,64800,,,,,,,,yes
+Workshop,weaponsmith,9,9,25000000,12500000,0,0,86400,,,,,,,,yes
+Workshop,weaponsmith,10,10,45000000,22500000,0,0,259200,,,,,,,,yes
+Mutant Lab,cloning_center,1,1,1500,1500,0,0,1,,,,,,,,yes
+Mutant Lab,cloning_center,2,2,3000,3000,0,0,60,,,,,,,,yes
+Mutant Lab,cloning_center,3,3,13500,13500,0,0,300,,,,,,,,yes
+Mutant Lab,cloning_center,4,4,150000,150000,0,0,1800,,,,,,,,yes
+Mutant Lab,cloning_center,5,5,600000,600000,0,0,7200,,,,,,,,yes
+Mutant Lab,cloning_center,6,6,1800000,1800000,0,0,21600,,,,,,,,yes
+Mutant Lab,cloning_center,7,7,4500000,4500000,0,0,64800,,,,,,,,yes
+Mutant Lab,cloning_center,8,8,9000000,9000000,0,0,86400,,,,,,,,yes
+Mutant Lab,cloning_center,9,9,15000000,15000000,0,0,259200,,,,,,,,yes
+Mutant Lab,cloning_center,10,10,27000000,27000000,0,0,432000,,,,,,,,yes
+Garage,garage,1,1,0,0,0,0,0,,,,,,,,yes
+Shop,shop,1,1,0,0,0,0,0,,,,,,,,yes

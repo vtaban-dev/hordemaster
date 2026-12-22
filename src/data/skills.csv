@@ -1,0 +1,91 @@
+tree,skill,level,engine_alias,in_last_flash_build,requires_1,requires_1_level,requires_2,requires_2_level,research_cost_mineral_design,research_cost_mineral_flash,research_time_sec,duration_sec,value_design,value_flash,mana_cost,cooldown_sec,research_lab_level,meta_level,description
+Bio Modification,Heal,1,Skill_First_Aid,yes,,,,,50000,50000,300,0,20,20,20,30,1,10,Instantly restores part of your health.
+Bio Modification,Heal,2,Skill_First_Aid,yes,,,,,100000,100000,300,0,25,25,65,30,2,32,Instantly restores part of your health.
+Bio Modification,Heal,3,Skill_First_Aid,yes,,,,,550000,550000,1800,0,30,30,130,30,3,54,Instantly restores part of your health.
+Bio Modification,Heal,4,Skill_First_Aid,yes,,,,,800000,800000,1800,0,35,35,185,30,4,76,Instantly restores part of your health.
+Bio Modification,Heal,5,Skill_First_Aid,yes,,,,,2000000,2000000,3600,0,40,40,275,30,5,98,Instantly restores part of your health.
+Bio Modification,Increase Damage,1,Skill_Buff_Damage,yes,Heal,1,,,100000,100000,300,5,20,20,100,20,3,50,Ideal for Mayhem. Double damage and explosive ammunition bonus to any type of weapon.
+Bio Modification,Increase Damage,2,Skill_Buff_Damage,yes,Heal,1,,,900000,900000,1800,6,40,40,215,20,4,88,Ideal for Mayhem. Double damage and explosive ammunition bonus to any type of weapon.
+Bio Modification,Increase Damage,3,Skill_Buff_Damage,yes,Heal,2,,,2550000,2550000,3600,7,60,60,355,20,5,126,Ideal for Mayhem. Double damage and explosive ammunition bonus to any type of weapon.
+Bio Modification,Increase Damage,4,Skill_Buff_Damage,yes,Heal,2,,,8200000,8200000,10800,8,80,80,525,20,6,164,Ideal for Mayhem. Double damage and explosive ammunition bonus to any type of weapon.
+Bio Modification,Increase Damage,5,Skill_Buff_Damage,yes,Heal,3,,,15150000,15150000,21600,9,100,100,730,20,6,202,Ideal for Mayhem. Double damage and explosive ammunition bonus to any type of weapon.
+Bio Modification,Teleport,1,,no,Increase Damage,1,,,2200000,,3600,10,20,,310,10,5,110,
+Bio Modification,Teleport,2,,no,Increase Damage,1,,,7500000,,10800,20,30,,480,10,5,150,
+Bio Modification,Teleport,3,,no,Increase Damage,2,,,15000000,,21600,25,35,,720,10,6,200,
+Bio Modification,Teleport,4,,no,Increase Damage,2,,,25000000,,36000,30,40,,1000,10,6,250,
+Bio Modification,Teleport,5,,no,Increase Damage,3,,,60000000,,129600,40,50,,1440,10,7,300,
+Bio Modification,Ricochet,1,,no,Increase Damage,1,,,2200000,,3600,10,20,,310,10,5,110,
+Bio Modification,Ricochet,2,,no,Increase Damage,1,,,7500000,,10800,15,30,,480,10,5,150,
+Bio Modification,Ricochet,3,,no,Increase Damage,2,,,15000000,,21600,20,40,,720,10,6,200,
+Bio Modification,Ricochet,4,,no,Increase Damage,2,,,25000000,,36000,30,45,,1000,10,6,250,
+Bio Modification,Ricochet,5,,no,Increase Damage,3,,,60000000,,129600,45,50,,1440,10,7,300,
+Bio Modification,Protection,1,,no,Teleport,1,,,7500000,,10800,10,10,,480,10,6,150,
+Bio Modification,Protection,2,,no,Teleport,1,,,15750000,,21600,15,15,,760,10,7,210,
+Bio Modification,Protection,3,,no,Teleport,2,,,40500000,,64800,20,20,,1190,10,7,270,
+Bio Modification,Protection,4,,no,Teleport,2,,,66000000,,129600,25,25,,1585,10,8,330,
+Bio Modification,Protection,5,,no,Teleport,3,,,117000000,,604800,30,30,,2185,10,8,390,
+Bio Modification,No Reloads,1,,no,Ricochet,1,,,7500000,,10800,10,10,,480,10,6,150,
+Bio Modification,No Reloads,2,,no,Ricochet,1,,,15750000,,21600,15,15,,760,10,7,210,
+Bio Modification,No Reloads,3,,no,Ricochet,2,,,40500000,,64800,20,20,,1190,10,7,270,
+Bio Modification,No Reloads,4,,no,Ricochet,2,,,66000000,,129600,25,25,,1585,10,8,330,
+Bio Modification,No Reloads,5,,no,Ricochet,3,,,117000000,,604800,30,30,,2185,10,8,390,
+Warlock,Frost Wave,1,Skill_FrostWave,yes,,,,,50000,100000,300,5,0,0,20,20,1,10,Close combat skill that immediately freezes your enemy.
+Warlock,Frost Wave,2,Skill_FrostWave,yes,,,,,100000,250000,300,6,0,0,65,20,2,32,Close combat skill that immediately freezes your enemy.
+Warlock,Frost Wave,3,Skill_FrostWave,yes,,,,,550000,600000,1800,7,0,0,130,20,3,54,Close combat skill that immediately freezes your enemy.
+Warlock,Frost Wave,4,Skill_FrostWave,yes,,,,,800000,1000000,1800,8,0,0,185,20,4,76,Close combat skill that immediately freezes your enemy.
+Warlock,Frost Wave,5,Skill_FrostWave,yes,,,,,2000000,2000000,3600,9,0,0,275,20,5,98,Close combat skill that immediately freezes your enemy.
+Warlock,Confusion,1,,no,Sonic Wave,1,,,100000,,300,10,20,,100,10,3,50,
+Warlock,Confusion,2,,no,Sonic Wave,1,,,900000,,1800,15,25,,215,10,4,88,
+Warlock,Confusion,3,,no,Sonic Wave,2,,,2550000,,3600,20,30,,355,10,5,126,
+Warlock,Confusion,4,,no,Sonic Wave,2,,,8200000,,10800,25,40,,525,10,6,164,
+Warlock,Confusion,5,,no,Sonic Wave,3,,,15150000,,21600,30,45,,730,10,6,202,
+Warlock,Fireball,1,Skill_FireWave,yes,,,,,100000,100000,300,5,10,4,100,25,3,50,Cast a fireball to burn your enemies and give elemental damage.
+Warlock,Fireball,2,Skill_FireWave,yes,,,,,900000,900000,1800,6,15,8,215,25,4,88,Cast a fireball to burn your enemies and give elemental damage.
+Warlock,Fireball,3,Skill_FireWave,yes,,,,,2550000,2550000,3600,7,20,12,355,25,5,126,Cast a fireball to burn your enemies and give elemental damage.
+Warlock,Fireball,4,Skill_FireWave,yes,,,,,8200000,8200000,10800,8,25,16,525,25,6,164,Cast a fireball to burn your enemies and give elemental damage.
+Warlock,Fireball,5,Skill_FireWave,yes,,,,,15150000,15150000,21600,9,30,20,730,25,6,202,Cast a fireball to burn your enemies and give elemental damage.
+Warlock,Bullet Time,1,,no,Confusion,1,,,2200000,,3600,5,0,,310,10,5,110,
+Warlock,Bullet Time,2,,no,Confusion,1,,,7500000,,10800,10,0,,480,10,5,150,
+Warlock,Bullet Time,3,,no,Confusion,2,,,15000000,,21600,15,0,,720,10,6,200,
+Warlock,Bullet Time,4,,no,Confusion,2,,,25000000,,36000,20,0,,1000,10,6,250,
+Warlock,Bullet Time,5,,no,Confusion,3,,,60000000,,129600,25,0,,1440,10,7,300,
+Warlock,Sonic Wave,1,,no,Fireball,1,,,2200000,,3600,0,10,,310,10,5,110,
+Warlock,Sonic Wave,2,,no,Fireball,1,,,7500000,,10800,0,15,,480,10,5,150,
+Warlock,Sonic Wave,3,,no,Fireball,2,,,15000000,,21600,0,20,,720,10,6,200,
+Warlock,Sonic Wave,4,,no,Fireball,2,,,25000000,,36000,0,25,,1000,10,6,250,
+Warlock,Sonic Wave,5,,no,Fireball,3,,,60000000,,129600,0,30,,1440,10,7,300,
+Warlock,Shock Nova,1,,no,Frost Wave,1,Bullet Time,1,7500000,,10800,0,10,,480,10,6,150,
+Warlock,Shock Nova,2,,no,Frost Wave,1,Bullet Time,1,15750000,,21600,0,15,,760,10,7,210,
+Warlock,Shock Nova,3,,no,Frost Wave,2,Bullet Time,2,40500000,,64800,0,20,,1190,10,7,270,
+Warlock,Shock Nova,4,,no,Frost Wave,2,Bullet Time,2,66000000,,129600,0,25,,1585,10,8,330,
+Warlock,Shock Nova,5,,no,Frost Wave,3,Bullet Time,3,117000000,,604800,0,30,,2185,10,8,390,
+Mechatronic,Explosive Grenade,1,Skill_HeGrenade,yes,,,,,50000,50000,300,0,50,50,35,20,1,10,Good old grenade with a high explosive damage.
+Mechatronic,Explosive Grenade,2,Skill_HeGrenade,yes,,,,,100000,100000,300,0,75,75,65,20,2,32,Good old grenade with a high explosive damage.
+Mechatronic,Explosive Grenade,3,Skill_HeGrenade,yes,,,,,550000,550000,1800,0,100,100,130,20,3,54,Good old grenade with a high explosive damage.
+Mechatronic,Explosive Grenade,4,Skill_HeGrenade,yes,,,,,800000,800000,1800,0,125,125,185,20,4,76,Good old grenade with a high explosive damage.
+Mechatronic,Explosive Grenade,5,Skill_HeGrenade,yes,,,,,2000000,2000000,3600,0,150,150,275,20,5,98,Good old grenade with a high explosive damage.
+Mechatronic,Shield,1,Skill_Shield,yes,Explosive Grenade,1,,,100000,100000,300,10,0,0,100,15,3,50,Use under heavy gun fire to protect yourself. Remember they can not shoot you behind but you can.
+Mechatronic,Shield,2,Skill_Shield,yes,Explosive Grenade,1,,,900000,900000,1800,14,0,0,215,15,4,88,Use under heavy gun fire to protect yourself. Remember they can not shoot you behind but you can.
+Mechatronic,Shield,3,Skill_Shield,yes,Explosive Grenade,2,,,2550000,2550000,3600,17,0,0,355,15,5,126,Use under heavy gun fire to protect yourself. Remember they can not shoot you behind but you can.
+Mechatronic,Shield,4,Skill_Shield,yes,Explosive Grenade,2,,,8200000,8200000,10800,22,0,0,525,15,6,164,Use under heavy gun fire to protect yourself. Remember they can not shoot you behind but you can.
+Mechatronic,Shield,5,Skill_Shield,yes,Explosive Grenade,3,,,15150000,15150000,21600,25,0,0,730,15,6,202,Use under heavy gun fire to protect yourself. Remember they can not shoot you behind but you can.
+Mechatronic,Cluster Mine,1,Skill_Cluster_Mine,yes,Explosive Grenade,1,,,100000,100000,300,15,8,8,100,10,3,50,Drop some and watch your enemies explode when they step over.
+Mechatronic,Cluster Mine,2,Skill_Cluster_Mine,yes,Explosive Grenade,1,,,900000,900000,1800,15,12,12,215,10,4,88,Drop some and watch your enemies explode when they step over.
+Mechatronic,Cluster Mine,3,Skill_Cluster_Mine,yes,Explosive Grenade,2,,,2550000,2550000,3600,15,16,16,355,10,5,126,Drop some and watch your enemies explode when they step over.
+Mechatronic,Cluster Mine,4,Skill_Cluster_Mine,yes,Explosive Grenade,2,,,8200000,8200000,10800,15,20,20,525,10,6,164,Drop some and watch your enemies explode when they step over.
+Mechatronic,Cluster Mine,5,Skill_Cluster_Mine,yes,Explosive Grenade,3,,,15150000,15150000,21600,15,24,24,730,10,6,202,Drop some and watch your enemies explode when they step over.
+Mechatronic,Turret,1,,no,Cluster Mine,1,,,2200000,,3600,10,0,,310,10,5,110,
+Mechatronic,Turret,2,,no,Cluster Mine,1,,,7500000,,10800,15,0,,480,10,5,150,
+Mechatronic,Turret,3,,no,Cluster Mine,2,,,15000000,,21600,20,0,,720,10,6,200,
+Mechatronic,Turret,4,,no,Cluster Mine,2,,,25000000,,36000,25,0,,1000,10,6,250,
+Mechatronic,Turret,5,,no,Cluster Mine,3,,,60000000,,129600,30,0,,1440,10,7,300,
+Mechatronic,Heal Bot,1,,no,Turret,1,,,7500000,,10800,10,0,,480,10,6,150,
+Mechatronic,Heal Bot,2,,no,Turret,1,,,15750000,,21600,15,0,,760,10,7,210,
+Mechatronic,Heal Bot,3,,no,Turret,2,,,40500000,,64800,20,0,,1190,10,7,270,
+Mechatronic,Heal Bot,4,,no,Turret,2,,,66000000,,129600,25,0,,1585,10,8,330,
+Mechatronic,Heal Bot,5,,no,Turret,3,,,117000000,,604800,30,0,,2185,10,8,390,
+Mechatronic,Droid,1,,no,Turret,1,,,7500000,,10800,10,0,,480,10,6,150,
+Mechatronic,Droid,2,,no,Turret,1,,,15750000,,21600,15,0,,760,10,7,210,
+Mechatronic,Droid,3,,no,Turret,2,,,40500000,,64800,20,0,,1190,10,7,270,
+Mechatronic,Droid,4,,no,Turret,2,,,66000000,,129600,25,0,,1585,10,8,330,
+Mechatronic,Droid,5,,no,Turret,3,,,117000000,,604800,30,0,,2185,10,8,390,

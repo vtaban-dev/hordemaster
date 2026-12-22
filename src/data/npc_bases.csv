@@ -1,0 +1,58 @@
+base,recommended_player_level,room,wave,source_code,count,mutant_alias,mutant_level,size_total,base_size_total_computed,base_total_in_source
+Miners 1,1,HQ,1,2WG1,2,WalkerGruntKinetic,1,20,30,70
+Miners 1,1,Forge 1,1,1WG1,1,WalkerGruntKinetic,1,10,30,70
+Miners 2,1,HQ,1,3WG1,3,WalkerGruntKinetic,1,30,50,90
+Miners 2,1,Forge 1,1,2WG1,2,WalkerGruntKinetic,1,20,50,90
+Miners 3,2,HQ,1,4WG1,4,WalkerGruntKinetic,1,40,110,110
+Miners 3,2,HQ,2,1WF1,1,WalkerFlusherKinetic,1,25,110,110
+Miners 3,2,Forge 1,1,2WG1,2,WalkerGruntKinetic,1,20,110,110
+Miners 3,2,Forge 1,2,1WF1,1,WalkerFlusherKinetic,1,25,110,110
+Miners 4,2,HQ,1,2WG2,2,WalkerGruntKinetic,2,20,115,115
+Miners 4,2,HQ,2,2WF1,2,WalkerFlusherKinetic,1,50,115,115
+Miners 4,2,Forge 1,1,2WG2,2,WalkerGruntKinetic,2,20,115,115
+Miners 4,2,Forge 1,2,1WF1,1,WalkerFlusherKinetic,1,25,115,115
+Miners 5,3,HQ,1,1WG2,1,WalkerGruntKinetic,2,10,120,120
+Miners 5,3,HQ,2,1WF1,1,WalkerFlusherKinetic,1,25,120,120
+Miners 5,3,HQ,3,1WSu1,1,WalkerSupportKinetic,1,40,120,120
+Miners 5,3,Forge 1,1,2WG2,2,WalkerGruntKinetic,2,20,120,120
+Miners 5,3,Forge 1,2,1WF1,1,WalkerFlusherKinetic,1,25,120,120
+Mecha 1,3,HQ,1,3WG2,3,WalkerGruntKinetic,2,30,125,125
+Mecha 1,3,HQ,2,1WF1,1,WalkerFlusherKinetic,1,25,125,125
+Mecha 1,3,HQ,3,2WG2,2,WalkerGruntKinetic,2,20,125,125
+Mecha 1,3,Junkyard 1,1,5WG2,5,WalkerGruntKinetic,2,50,125,125
+Mecha 2,4,HQ,1,2WG3,2,WalkerGruntKinetic,3,20,120,120
+Mecha 2,4,HQ,2,1WF1,1,WalkerFlusherKinetic,1,25,120,120
+Mecha 2,4,HQ,3,3WG3,3,WalkerGruntKinetic,3,30,120,120
+Mecha 2,4,Junkyard 1,1,2WG3,2,WalkerGruntKinetic,3,20,120,120
+Mecha 2,4,Junkyard 1,2,1WF1,1,WalkerFlusherKinetic,1,25,120,120
+Mecha 3,4,HQ,1,3WG3,3,WalkerGruntKinetic,3,30,205,180
+Mecha 3,4,HQ,2,2WF1,2,WalkerFlusherKinetic,1,50,205,180
+Mecha 3,4,HQ,3,3WG3,3,WalkerGruntKinetic,3,30,205,180
+Mecha 3,4,Junkyard 1,1,2WG3,2,WalkerGruntKinetic,3,20,205,180
+Mecha 3,4,Junkyard 1,2,1WF1,1,WalkerFlusherKinetic,1,25,205,180
+Mecha 3,4,Junkyard 2,1,5WG3,5,WalkerGruntKinetic,3,50,205,180
+Mecha 4,4,HQ,1,2WG3,2,WalkerGruntKinetic,3,20,230,205
+Mecha 4,4,HQ,2,1WF2,1,WalkerFlusherKinetic,2,25,230,205
+Mecha 4,4,HQ,3,1WSu1,1,WalkerSupportKinetic,1,40,230,205
+Mecha 4,4,HQ,4,2WG3,2,WalkerGruntKinetic,3,20,230,205
+Mecha 4,4,Junkyard 1,1,5WG3,5,WalkerGruntKinetic,3,50,230,205
+Mecha 4,4,Junkyard 2,1,3WF2,3,WalkerFlusherKinetic,2,75,230,205
+Mecha 5,4,HQ,1,3WG4,3,WalkerGruntKinetic,4,30,265,240
+Mecha 5,4,HQ,2,1WSn1,1,WalkerSniperKinetic,1,65,265,240
+Mecha 5,4,HQ,3,1WF2,1,WalkerFlusherKinetic,2,25,265,240
+Mecha 5,4,Junkyard 1,1,2WG3,2,WalkerGruntKinetic,3,20,265,240
+Mecha 5,4,Junkyard 1,2,1WF2,1,WalkerFlusherKinetic,2,25,265,240
+Mecha 5,4,Junkyard 1,3,3WG3,3,WalkerGruntKinetic,3,30,265,240
+Mecha 5,4,Junkyard 2,1,2WF2,2,WalkerFlusherKinetic,2,50,265,240
+Mecha 5,4,Junkyard 2,2,2WG3,2,WalkerGruntKinetic,3,20,265,240
+Plasma 1,5,HQ,1,2WG4,2,WalkerGruntKinetic,4,20,330,
+Plasma 1,5,HQ,2,2WF3,2,WalkerFlusherKinetic,3,50,330,
+Plasma 1,5,HQ,3,1WSu1,1,WalkerSupportKinetic,1,40,330,
+Plasma 1,5,Forge 1,1,2WF3,2,WalkerFlusherKinetic,3,50,330,
+Plasma 1,5,Forge 1,2,2WG4,2,WalkerGruntKinetic,4,20,330,
+Plasma 1,5,Resource Silo,1,3WG4,3,WalkerGruntKinetic,4,30,330,
+Plasma 1,5,Resource Silo,2,1WF3,1,WalkerFlusherKinetic,3,25,330,
+Plasma 1,5,Resource Silo,3,2WG4,2,WalkerGruntKinetic,4,20,330,
+Plasma 1,5,Junkyard 1,1,2WG4,2,WalkerGruntKinetic,4,20,330,
+Plasma 1,5,Junkyard 1,2,1WF3,1,WalkerFlusherKinetic,3,25,330,
+Plasma 1,5,Junkyard 1,3,3WG4,3,WalkerGruntKinetic,4,30,330,

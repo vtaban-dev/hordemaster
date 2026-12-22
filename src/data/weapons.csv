@@ -1,0 +1,124 @@
+alias,name,class,characteristic,mark,in_last_flash_build,meta_level,ammo,damage_per_pellet,pellets_per_shot,rate_of_fire_per_sec,accuracy_percent,magazine,reload_sec,shots_per_burst,full_auto,recoil,handling,penetration,bolt_action,pump_action,dps_design,tech_name,tech_alias,research_cost_machinery,research_time_sec,production_cost_machinery,production_time_sec,research_lab_level,player_level,tech_requires_1,tech_requires_2,description
+BalancedPistol_Mk1,Service Pistol,Pistol,Balanced,Mk1,yes,10,pistol_ammo,4,1,4,85,12,1,1,0,12,75,1,0,0,13.6,Improved Framing,Research_1,5000,180,1000,90,1,1,,,"Standard issue pistol. Good for killing a mutant, bad for killing two."
+BurstPistol_Mk1,Revolver,Pistol,Burst,Mk1,yes,22,pistol_ammo,10,1,2,75,16,1,2,0,4,85,1,0,0,30,Composite Materials,Research_2,10000,300,2000,150,2,2,Improved Framing,,Large caliber but low ammo. Better make every shot count.
+HeavyPistol_Mk1,Magnum Revolver,Pistol,Heavy,Mk1,yes,34,pistol_ammo,17,1,3,90,8,1,1,0,18,65,1,0,0,45.9,Chemical Casting,Research_3,65000,900,13000,450,3,3,Improved Framing,,Punches a hole through almost anything. Not suitable for noobs.
+RapidPistol_Mk1,Tactical Pistol,Pistol,Rapid,Mk1,yes,46,pistol_ammo,16,1,7,80,14,1,1,0,12,80,1,0,0,89.6,Advanced Mechanisms,Research_5,375000,3600,75000,1800,4,5,Chemical Casting,,Ultimate gunslinger's choice. Best when aimed at the head.
+LightPistol_Mk1,Burst Pistol,Pistol,Light,Mk1,yes,58,pistol_ammo,12,1,6,95,10,1,1,0,12,95,1,0,0,68.4,Magnetized Projectiles,Research_7,1500000,10800,300000,5400,5,6,Advanced Mechanisms,,For those who favor quantity over quality.
+AutoPistol_Mk1,Combat Pistol,Pistol,Auto,Mk1,yes,70,pistol_ammo,20,1,7,80,12,1,1,1,12,85,1,0,0,112,Research 9,Research_9,3750000,21600,750000,10800,6,7,Magnetized Projectiles,,"Exceptional speed, good against larger groups."
+BrutePistol_Mk1,Machine Pistol,Pistol,Brute,Mk1,yes,82,pistol_ammo,74,1,2,95,6,1,1,0,24,60,1,0,0,140.6,Research 11,Research_11,11250000,36000,2250000,18000,7,8,Mineral Casting,,Best choice to burn your ammo fast.
+BalancedPistol_Mk2,Service Pistol Mk2,Pistol,Balanced,Mk2,yes,50,pistol_ammo,18,1,4,85,12,1,1,0,12,75,1,0,0,61.2,Advanced Mechanisms,Research_5,375000,3600,75000,1800,4,5,Chemical Casting,,"Standard issue pistol. Good for killing a mutant, bad for killing two."
+BurstPistol_Mk2,Revolver Mk2,Pistol,Burst,Mk2,yes,62,pistol_ammo,28,1,2,75,16,1,2,0,4,85,1,0,0,84,Research 9,Research_9,3750000,21600,750000,10800,6,6,Magnetized Projectiles,,Large caliber but low ammo. Better make every shot count.
+HeavyPistol_Mk2,Magnum Revolver Mk2,Pistol,Heavy,Mk2,yes,74,pistol_ammo,37,1,3,90,8,1,1,0,18,65,1,0,0,99.9,Research 10,Research_10,7500000,28800,1500000,14400,7,7,Reinforced Chambers,Magnetized Projectiles,Punches a hole through almost anything. Not suitable for noobs.
+RapidPistol_Mk2,Tactical Pistol Mk2,Pistol,Rapid,Mk2,yes,86,pistol_ammo,30,1,7,80,14,1,1,0,12,80,1,0,0,168,Research 11,Research_11,11250000,36000,2250000,18000,7,9,Research 8,,Ultimate gunslinger's choice. Best when aimed at the head.
+LightPistol_Mk2,Burst Pistol Mk2,Pistol,Light,Mk2,yes,98,pistol_ammo,21,1,6,95,10,1,1,0,12,95,1,0,0,119.7,Research 14,Research_14,50000000,86400,10000000,43200,9,10,Research 11,,For those who favor quantity over quality.
+AutoPistol_Mk2,Combat Pistol Mk2,Pistol,Auto,Mk2,no,110,pistol_ammo,31,1,7,80,12,1,1,1,12,85,1,0,0,173.6,,,,,,,,,,,"Exceptional speed, good against larger groups."
+BrutePistol_Mk2,Machine Pistol Mk2,Pistol,Brute,Mk2,no,122,pistol_ammo,110,1,2,95,6,1,1,0,24,60,1,0,0,209,,,,,,,,,,,Best choice to burn your ammo fast.
+BalancedPistol_Mk3,Service Pistol Mk3,Pistol,Balanced,Mk3,yes,90,pistol_ammo,32,1,4,85,12,1,1,0,12,75,1,0,0,108.8,Research 14,Research_14,50000000,86400,10000000,43200,9,9,Research 11,,"Standard issue pistol. Good for killing a mutant, bad for killing two."
+BurstPistol_Mk3,Revolver Mk3,Pistol,Burst,Mk3,yes,102,pistol_ammo,46,1,2,75,16,1,2,0,4,85,1,0,0,138,Research 14,Research_14,50000000,86400,10000000,43200,9,10,Research 11,,Large caliber but low ammo. Better make every shot count.
+HeavyPistol_Mk3,Magnum Revolver Mk3,Pistol,Heavy,Mk3,no,114,pistol_ammo,57,1,3,90,8,1,1,0,18,65,1,0,0,153.9,,,,,,,,,,,Punches a hole through almost anything. Not suitable for noobs.
+RapidPistol_Mk3,Tactical Pistol Mk3,Pistol,Rapid,Mk3,no,126,pistol_ammo,44,1,7,80,14,1,1,0,12,80,1,0,0,246.4,,,,,,,,,,,Ultimate gunslinger's choice. Best when aimed at the head.
+LightPistol_Mk3,Burst Pistol Mk3,Pistol,Light,Mk3,no,138,pistol_ammo,29,1,6,95,10,1,1,0,12,95,1,0,0,165.3,,,,,,,,,,,For those who favor quantity over quality.
+AutoPistol_Mk3,Combat Pistol Mk3,Pistol,Auto,Mk3,no,150,pistol_ammo,42,1,7,80,12,1,1,1,12,85,1,0,0,235.2,,,,,,,,,,,"Exceptional speed, good against larger groups."
+BrutePistol_Mk3,Machine Pistol Mk3,Pistol,Brute,Mk3,no,162,pistol_ammo,146,1,2,95,6,1,1,0,24,60,1,0,0,277.4,,,,,,,,,,,Best choice to burn your ammo fast.
+BalancedSMG_Mk1,Submachine Gun,SMG,Balanced,Mk1,yes,20,submachine_gun_ammo,6,1,8,70,32,1,1,1,10,65,1,0,0,33.6,Improved Framing,Research_1,5000,180,1000,90,1,1,,,Automatic weapon with high rate of fire.
+HeavySMG_Mk1,Heavy SMG,SMG,Heavy,Mk1,yes,32,submachine_gun_ammo,12,1,6,90,20,1,1,1,14,70,1,0,0,64.8,Chemical Casting,Research_3,65000,900,13000,450,3,3,Improved Framing,,"Somewhat hard to control and less ammo, but they will feel it when hit."
+BurstSMG_Mk1,Burst SMG,SMG,Burst,Mk1,yes,44,submachine_gun_ammo,8,1,4,65,36,1,3,1,8,65,1,0,0,62.4,Radioactive Ordnance,Research_4,125000,2700,25000,1350,3,4,Composite Materials,,"For accurate, controlled bursts."
+RapidSMG_Mk1,Combat SMG,SMG,Rapid,Mk1,yes,56,submachine_gun_ammo,18,1,11,50,40,1,1,1,10,60,1,0,0,99,Reinforced Chambers,Research_6,750000,7200,150000,3600,4,6,Radioactive Ordnance,,"Very high rate of fire, can also used for mowing the grass."
+BruteSMG_Mk1,Army SMG,SMG,Brute,Mk1,yes,68,submachine_gun_ammo,23,1,6,95,16,1,1,1,18,70,1,0,0,131.1,Mineral Casting,Research_8,2500000,14400,500000,7200,6,7,Reinforced Chambers,,Exceptionally high stopping power and good accuracy.
+ExtendedSMG_Mk1,Extended SMG,SMG,Extended,Mk1,yes,80,submachine_gun_ammo,29,1,8,70,50,1,1,1,12,50,1,0,0,162.4,Research 11,Research_11,11250000,36000,2250000,18000,7,8,Mineral Casting,,"Higher ammo capacity, less frequent reloads."
+LightSMG_Mk1,Tactical SMG,SMG,Light,Mk1,yes,92,submachine_gun_ammo,20,1,9,85,30,1,1,1,8,80,1,0,0,153,Research 14,Research_14,50000000,86400,10000000,43200,9,9,Research 11,,High accuracy and good handling. Best for headshots.
+BalancedSMG_Mk2,Submachine Gun Mk2,SMG,Balanced,Mk2,yes,60,submachine_gun_ammo,17,1,8,70,32,1,1,1,10,65,1,0,0,95.2,Reinforced Chambers,Research_6,750000,7200,150000,3600,4,6,Radioactive Ordnance,,Automatic weapon with high rate of fire.
+HeavySMG_Mk2,Heavy SMG Mk2,SMG,Heavy,Mk2,yes,72,submachine_gun_ammo,27,1,6,90,20,1,1,1,14,70,1,0,0,145.8,Research 10,Research_10,7500000,28800,1500000,14400,7,7,Reinforced Chambers,Magnetized Projectiles,"Somewhat hard to control and less ammo, but they will feel it when hit."
+BurstSMG_Mk2,Burst SMG Mk2,SMG,Burst,Mk2,yes,84,submachine_gun_ammo,15,1,4,65,36,1,3,1,8,65,1,0,0,117,Research 12,Research_12,22500000,43200,4500000,21600,8,8,Research 10,,"For accurate, controlled bursts."
+RapidSMG_Mk2,Combat SMG Mk2,SMG,Rapid,Mk2,yes,96,submachine_gun_ammo,32,1,11,50,40,1,1,1,10,60,1,0,0,176,Research 16,Research_16,125000000,172800,25000000,86400,10,10,Research 13,,"Very high rate of fire, can also used for mowing the grass."
+BruteSMG_Mk2,Army SMG Mk2,SMG,Brute,Mk2,no,108,submachine_gun_ammo,37,1,6,95,16,1,1,1,18,70,1,0,0,210.9,,,,,,,,,,,Exceptionally high stopping power and good accuracy.
+ExtendedSMG_Mk2,Extended SMG Mk2,SMG,Extended,Mk2,no,120,submachine_gun_ammo,43,1,8,70,50,1,1,1,12,50,1,0,0,240.8,,,,,,,,,,,"Higher ammo capacity, less frequent reloads."
+LightSMG_Mk2,Tactical SMG Mk2,SMG,Light,Mk2,no,132,submachine_gun_ammo,29,1,9,85,30,1,1,1,8,80,1,0,0,221.85,,,,,,,,,,,High accuracy and good handling. Best for headshots.
+BalancedSMG_Mk3,Submachine Gun Mk3,SMG,Balanced,Mk3,yes,100,submachine_gun_ammo,28,1,8,70,32,1,1,1,10,65,1,0,0,156.8,Research 16,Research_16,125000000,172800,25000000,86400,10,10,Research 13,,Automatic weapon with high rate of fire.
+HeavySMG_Mk3,Heavy SMG Mk3,SMG,Heavy,Mk3,no,112,submachine_gun_ammo,43,1,6,90,20,1,1,1,14,70,1,0,0,232.2,,,,,,,,,,,"Somewhat hard to control and less ammo, but they will feel it when hit."
+BurstSMG_Mk3,Burst SMG Mk3,SMG,Burst,Mk3,no,124,submachine_gun_ammo,22,1,4,65,36,1,3,1,8,65,1,0,0,171.6,,,,,,,,,,,"For accurate, controlled bursts."
+RapidSMG_Mk3,Combat SMG Mk3,SMG,Rapid,Mk3,no,136,submachine_gun_ammo,45,1,11,50,40,1,1,1,10,60,1,0,0,247.5,,,,,,,,,,,"Very high rate of fire, can also used for mowing the grass."
+BruteSMG_Mk3,Army SMG Mk3,SMG,Brute,Mk3,no,148,submachine_gun_ammo,50,1,6,95,16,1,1,1,18,70,1,0,0,285,,,,,,,,,,,Exceptionally high stopping power and good accuracy.
+ExtendedSMG_Mk3,Extended SMG Mk3,SMG,Extended,Mk3,no,160,submachine_gun_ammo,58,1,8,70,50,1,1,1,12,50,1,0,0,324.8,,,,,,,,,,,"Higher ammo capacity, less frequent reloads."
+LightSMG_Mk3,Tactical SMG Mk3,SMG,Light,Mk3,no,172,submachine_gun_ammo,38,1,9,85,30,1,1,1,8,80,1,0,0,290.7,,,,,,,,,,,High accuracy and good handling. Best for headshots.
+LightShotgun_Mk1,Coach Gun,Shotgun,Light,Mk1,yes,40,shotgun_ammo,18,5,2.2,10,7,1,1,0,15,80,1,0,1,19.8,Improved Framing,Research_1,5000,180,1000,90,1,2,,,Close-quarters weapon. Less effective in distance.
+BalancedShotgun_Mk1,Shotgun,Shotgun,Balanced,Mk1,yes,52,shotgun_ammo,42,5,1,15,8,1,1,0,20,65,1,0,1,31.5,Radioactive Ordnance,Research_4,125000,2700,25000,1350,3,5,Composite Materials,,Good against packed groups or a single target at close range.
+HeavyShotgun_Mk1,Trench Gun,Shotgun,Heavy,Mk1,yes,64,shotgun_ammo,70,4,0.75,20,6,1,1,0,28,55,1,0,1,42,Mineral Casting,Research_8,2500000,14400,500000,7200,6,6,Reinforced Chambers,,High stopping power but not as fast.
+BruteShotgun_Mk1,Blunderbus,Shotgun,Brute,Mk1,yes,76,shotgun_ammo,304,1,0.6,23,5,1,1,0,33,70,1,0,1,41.952,Research 12,Research_12,22500000,43200,4500000,21600,8,8,Research 10,,"Very high damage, not many will stay alive after a single shot."
+AutoShotgun_Mk1,Assault Shotgun,Shotgun,Auto,Mk1,yes,88,shotgun_ammo,22,3,5,10,10,1,1,1,22,65,1,0,0,33,Research 12,Research_12,22500000,43200,4500000,21600,8,9,Research 10,,For your all carnage and mayhem needs.
+RapidShotgun_Mk1,Combat Shotgun,Shotgun,Rapid,Mk1,yes,100,shotgun_ammo,50,3,4,15,12,1,1,0,18,45,1,0,0,90,Research 16,Research_16,125000000,172800,25000000,86400,10,10,Research 13,,"Semi automatic weapon, much faster but less effective."
+BuckShotgun_Mk1,Scatter Gun,Shotgun,Buck,Mk1,no,112,shotgun_ammo,90,8,1,8,4,1,1,0,20,65,1,0,1,57.6,,,,,,,,,,,Very high arc of projectiles and lots of them. Best against large groups.
+LightShotgun_Mk2,Coach Gun Mk2,Shotgun,Light,Mk2,yes,80,shotgun_ammo,36,5,2.2,10,7,1,1,0,15,80,1,0,1,39.6,Research 13,Research_13,30000000,64800,6000000,32400,8,8,Research 9,,Close-quarters weapon. Less effective in distance.
+BalancedShotgun_Mk2,Shotgun Mk2,Shotgun,Balanced,Mk2,yes,92,shotgun_ammo,74,5,1,15,8,1,1,0,20,65,1,0,1,55.5,Research 16,Research_16,125000000,172800,25000000,86400,10,9,Research 13,,Good against packed groups or a single target at close range.
+HeavyShotgun_Mk2,Trench Gun Mk2,Shotgun,Heavy,Mk2,no,104,shotgun_ammo,114,4,0.75,20,6,1,1,0,28,55,1,0,1,68.4,,,,,,,,,,,High stopping power but not as fast.
+BruteShotgun_Mk2,Blunderbus Mk2,Shotgun,Brute,Mk2,no,116,shotgun_ammo,464,1,0.6,23,5,1,1,0,33,70,1,0,1,64.032,,,,,,,,,,,"Very high damage, not many will stay alive after a single shot."
+AutoShotgun_Mk2,Assault Shotgun Mk2,Shotgun,Auto,Mk2,no,128,shotgun_ammo,32,3,5,10,10,1,1,1,22,65,1,0,0,48,,,,,,,,,,,For your all carnage and mayhem needs.
+RapidShotgun_Mk2,Combat Shotgun Mk2,Shotgun,Rapid,Mk2,no,140,shotgun_ammo,70,3,4,15,12,1,1,0,18,45,1,0,0,126,,,,,,,,,,,"Semi automatic weapon, much faster but less effective."
+BuckShotgun_Mk2,Scatter Gun Mk2,Shotgun,Buck,Mk2,no,152,shotgun_ammo,122,8,1,8,4,1,1,0,20,65,1,0,1,78.08,,,,,,,,,,,Very high arc of projectiles and lots of them. Best against large groups.
+LightShotgun_Mk3,Coach Gun Mk3,Shotgun,Light,Mk3,no,120,shotgun_ammo,54,5,2.2,10,7,1,1,0,15,80,1,0,1,59.4,,,,,,,,,,,Close-quarters weapon. Less effective in distance.
+BalancedShotgun_Mk3,Shotgun Mk3,Shotgun,Balanced,Mk3,no,132,shotgun_ammo,106,5,1,15,8,1,1,0,20,65,1,0,1,79.5,,,,,,,,,,,Good against packed groups or a single target at close range.
+HeavyShotgun_Mk3,Trench Gun Mk3,Shotgun,Heavy,Mk3,no,144,shotgun_ammo,158,4,0.75,20,6,1,1,0,28,55,1,0,1,94.8,,,,,,,,,,,High stopping power but not as fast.
+BruteShotgun_Mk3,Blunderbus Mk3,Shotgun,Brute,Mk3,no,156,shotgun_ammo,624,1,0.6,23,5,1,1,0,33,70,1,0,1,86.112,,,,,,,,,,,"Very high damage, not many will stay alive after a single shot."
+AutoShotgun_Mk3,Assault Shotgun Mk3,Shotgun,Auto,Mk3,no,168,shotgun_ammo,42,3,5,10,10,1,1,1,22,65,1,0,0,63,,,,,,,,,,,For your all carnage and mayhem needs.
+RapidShotgun_Mk3,Combat Shotgun Mk3,Shotgun,Rapid,Mk3,no,180,shotgun_ammo,90,3,4,15,12,1,1,0,18,45,1,0,0,162,,,,,,,,,,,"Semi automatic weapon, much faster but less effective."
+BuckShotgun_Mk3,Scatter Gun Mk3,Shotgun,Buck,Mk3,no,192,shotgun_ammo,154,8,1,8,4,1,1,0,20,65,1,0,1,98.56,,,,,,,,,,,Very high arc of projectiles and lots of them. Best against large groups.
+BalancedAR_Mk1,Assault Rifle,Assault Rifle,Balanced,Mk1,yes,60,assaultRifle_ammo,24,1,6,90,30,1,1,1,11,90,1,0,0,129.6,Magnetized Projectiles,Research_7,1500000,10800,300000,5400,5,6,Advanced Mechanisms,,Reliable all-round automatic weapon with accuracy and stopping power.
+HeavyAR_Mk1,Combat Rifle,Assault Rifle,Heavy,Mk1,yes,72,assaultRifle_ammo,36,1,4,95,15,1,1,1,16,80,1,0,0,136.8,Research 10,Research_10,7500000,28800,1500000,14400,7,7,Reinforced Chambers,Magnetized Projectiles,Good damage and accuracy but lacks the handling for prolonged bursts.
+LightAR_Mk1,Commando Rifle,Assault Rifle,Light,Mk1,yes,84,assaultRifle_ammo,21,1,7,90,28,1,1,1,10,95,1,0,0,132.3,Research 13,Research_13,30000000,64800,6000000,32400,8,8,Research 9,,Very accurate and easy to handle.
+BurstAR_Mk1,Burst Rifle,Assault Rifle,Burst,Mk1,yes,96,assaultRifle_ammo,38,1,2,80,36,1,3,0,10,75,1,0,0,182.4,Research 15,Research_15,75000000,129600,15000000,64800,9,10,Research 12,,Has controlled bursts that guarantees a hit even at longer distances.
+RapidAR_Mk1,Auto Carbine,Assault Rifle,Rapid,Mk1,no,108,assaultRifle_ammo,32,1,9,80,40,1,1,1,7,90,1,0,0,230.4,,,,,,,,,,,Reliable weapon with high rate of fire.
+ExtendedAR_Mk1,Extended AR,Assault Rifle,Extended,Mk1,no,120,assaultRifle_ammo,36,1,6,85,60,1,1,1,16,90,1,0,0,183.6,,,,,,,,,,,Drum magazine variant for trigger happy warriors.
+BruteAR_Mk1,Battle Rifle,Assault Rifle,Brute,Mk1,no,132,assaultRifle_ammo,82,1,3,98,12,1,1,1,20,70,1,0,0,241.08,,,,,,,,,,,Effective against tough mutants and chopping down trees.
+BalancedAR_Mk2,Assault Rifle Mk2,Assault Rifle,Balanced,Mk2,yes,100,assaultRifle_ammo,40,1,6,90,30,1,1,1,11,90,1,0,0,216,Research 15,Research_15,75000000,129600,15000000,64800,9,10,Research 12,,Reliable all-round automatic weapon with accuracy and stopping power.
+HeavyAR_Mk2,Combat Rifle Mk2,Assault Rifle,Heavy,Mk2,no,112,assaultRifle_ammo,56,1,4,95,15,1,1,1,16,80,1,0,0,212.8,,,,,,,,,,,Good damage and accuracy but lacks the handling for prolonged bursts.
+LightAR_Mk2,Commando Rifle Mk2,Assault Rifle,Light,Mk2,no,124,assaultRifle_ammo,31,1,7,90,28,1,1,1,10,95,1,0,0,195.3,,,,,,,,,,,Very accurate and easy to handle.
+BurstAR_Mk2,Burst Rifle Mk2,Assault Rifle,Burst,Mk2,no,136,assaultRifle_ammo,54,1,2,80,36,1,3,0,10,75,1,0,0,259.2,,,,,,,,,,,Has controlled bursts that guarantees a hit even at longer distances.
+RapidAR_Mk2,Auto Carbine Mk2,Assault Rifle,Rapid,Mk2,no,148,assaultRifle_ammo,44,1,9,80,40,1,1,1,7,90,1,0,0,316.8,,,,,,,,,,,Reliable weapon with high rate of fire.
+ExtendedAR_Mk2,Extended AR Mk2,Assault Rifle,Extended,Mk2,no,160,assaultRifle_ammo,48,1,6,85,60,1,1,1,16,90,1,0,0,244.8,,,,,,,,,,,Drum magazine variant for trigger happy warriors.
+BruteAR_Mk2,Battle Rifle Mk2,Assault Rifle,Brute,Mk2,no,172,assaultRifle_ammo,107,1,5,98,12,1,1,1,20,70,1,0,0,524.3,,,,,,,,,,,Effective against tough mutants and chopping down trees.
+BalancedAR_Mk3,Assault Rifle Mk3,Assault Rifle,Balanced,Mk3,no,140,assaultRifle_ammo,56,1,6,90,30,1,1,1,11,90,1,0,0,302.4,,,,,,,,,,,Reliable all-round automatic weapon with accuracy and stopping power.
+HeavyAR_Mk3,Combat Rifle Mk3,Assault Rifle,Heavy,Mk3,no,152,assaultRifle_ammo,76,1,4,95,15,1,1,1,16,80,1,0,0,288.8,,,,,,,,,,,Good damage and accuracy but lacks the handling for prolonged bursts.
+LightAR_Mk3,Commando Rifle Mk3,Assault Rifle,Light,Mk3,no,164,assaultRifle_ammo,41,1,7,90,28,1,1,1,10,95,1,0,0,258.3,,,,,,,,,,,Very accurate and easy to handle.
+BurstAR_Mk3,Burst Rifle Mk3,Assault Rifle,Burst,Mk3,no,176,assaultRifle_ammo,70,1,2,80,36,1,3,0,10,75,1,0,0,336,,,,,,,,,,,Has controlled bursts that guarantees a hit even at longer distances.
+RapidAR_Mk3,Auto Carbine Mk3,Assault Rifle,Rapid,Mk3,no,188,assaultRifle_ammo,56,1,9,80,40,1,1,1,7,90,1,0,0,403.2,,,,,,,,,,,Reliable weapon with high rate of fire.
+ExtendedAR_Mk3,Extended AR Mk3,Assault Rifle,Extended,Mk3,no,200,assaultRifle_ammo,60,1,6,85,60,1,1,1,16,90,1,0,0,306,,,,,,,,,,,Drum magazine variant for trigger happy warriors.
+BruteAR_Mk3,Battle Rifle Mk3,Assault Rifle,Brute,Mk3,no,212,assaultRifle_ammo,131,1,5,98,12,1,1,1,20,70,1,0,0,641.9,,,,,,,,,,,Effective against tough mutants and chopping down trees.
+LightRifle_Mk1,Marksman Rifle,Rifle,Light,Mk1,yes,80,rifle_ammo,80,1,1.25,95,5,1,1,0,5,90,1,0,1,95,Research 13,Research_13,30000000,64800,6000000,32400,8,8,Research 9,,Main tool of any sharpshooter. Very high damage and even better accuracy.
+RapidRifle_Mk1,Scout Rifle,Rifle,Rapid,Mk1,yes,92,rifle_ammo,46,1,3,80,8,1,1,0,5,85,1,0,0,110.4,Research 15,Research_15,75000000,129600,15000000,64800,9,9,Research 12,,Semi automatic rilfe with extended magazine.
+BalancedRifle_Mk1,Hunting Rifle,Rifle,Balanced,Mk1,no,104,rifle_ammo,135,1,1,95,6,1,1,0,18,80,1,1,0,128.25,,,,,,,,,,,
+HeavyRifle_Mk1,Magnum Rifle,Rifle,Heavy,Mk1,no,116,rifle_ammo,151,1,0.75,98,4,1,1,0,27,90,1,1,0,110.985,,,,,,,,,,,
+AutoRifle_Mk1,Automatic Rifle,Rifle,Auto,Mk1,no,128,rifle_ammo,51,1,3,85,8,1,1,1,9,75,1,0,0,130.05,,,,,,,,,,,
+BruteRifle_Mk1,Elephant Gun,Rifle,Brute,Mk1,no,140,rifle_ammo,210,1,0.75,100,4,1,1,0,36,95,1,1,0,157.5,,,,,,,,,,,
+LightRifle_Mk2,Marksman Rifle Mk2,Rifle,Light,Mk2,no,120,rifle_ammo,120,1,1.25,95,5,1,1,0,5,90,1,0,1,142.5,,,,,,,,,,,Main tool of any sharpshooter. Very high damage and even better accuracy.
+RapidRifle_Mk2,Scout Rifle Mk2,Rifle,Rapid,Mk2,no,132,rifle_ammo,66,1,3,80,8,1,1,0,5,85,1,0,0,158.4,,,,,,,,,,,Semi automatic rilfe with extended magazine.
+BalancedRifle_Mk2,Hunting Rifle Mk2,Rifle,Balanced,Mk2,no,144,rifle_ammo,187,1,1,95,6,1,1,0,18,80,1,1,0,177.65,,,,,,,,,,,
+HeavyRifle_Mk2,Magnum Rifle Mk2,Rifle,Heavy,Mk2,no,156,rifle_ammo,203,1,0.75,98,4,1,1,0,27,90,1,1,0,149.205,,,,,,,,,,,
+AutoRifle_Mk2,Automatic Rifle Mk2,Rifle,Auto,Mk2,no,168,rifle_ammo,67,1,3,85,8,1,1,1,9,75,1,0,0,170.85,,,,,,,,,,,
+BruteRifle_Mk2,Elephant Gun Mk2,Rifle,Brute,Mk2,no,180,rifle_ammo,270,1,0.75,100,4,1,1,0,36,95,1,1,0,202.5,,,,,,,,,,,
+LightRifle_Mk3,Marksman Rifle Mk3,Rifle,Light,Mk3,no,160,rifle_ammo,160,1,1.25,95,5,1,1,0,5,90,1,0,1,190,,,,,,,,,,,Main tool of any sharpshooter. Very high damage and even better accuracy.
+RapidRifle_Mk3,Scout Rifle Mk3,Rifle,Rapid,Mk3,no,172,rifle_ammo,86,1,3,80,8,1,1,0,5,85,1,0,0,206.4,,,,,,,,,,,Semi automatic rilfe with extended magazine.
+BalancedRifle_Mk3,Hunting Rifle Mk3,Rifle,Balanced,Mk3,no,184,rifle_ammo,239,1,1,95,6,1,1,0,18,80,1,1,0,227.05,,,,,,,,,,,
+HeavyRifle_Mk3,Magnum Rifle Mk3,Rifle,Heavy,Mk3,no,196,rifle_ammo,255,1,0.75,98,4,1,1,0,27,90,1,1,0,187.425,,,,,,,,,,,
+AutoRifle_Mk3,Automatic Rifle Mk3,Rifle,Auto,Mk3,no,208,rifle_ammo,83,1,3,85,8,1,1,1,9,75,1,0,0,211.65,,,,,,,,,,,
+BruteRifle_Mk3,Elephant Gun Mk3,Rifle,Brute,Mk3,no,220,rifle_ammo,330,1,0.75,100,4,1,1,0,36,95,1,1,0,247.5,,,,,,,,,,,
+BalancedMG_Mk1,Machinegun,Machine Gun,Balanced,Mk1,yes,100,machine_gun_ammo,40,1,7,70,60,1,1,1,12,90,1,0,0,196,Research 15,Research_15,75000000,129600,15000000,64800,9,10,,,Ultimate tool for destruction. Good damage and rate of fire with lots of magazine.
+HeavyMG_Mk1,Heavy Machinegun,Machine Gun,Heavy,Mk1,no,112,machine_gun_ammo,52,1,5,80,40,1,1,1,13,80,1,0,0,208,,,,,,,,,,,
+RapidMG_Mk1,S.A.W.,Machine Gun,Rapid,Mk1,no,124,machine_gun_ammo,37,1,10,60,80,1,1,1,12,90,1,0,0,222,,,,,,,,,,,
+LightMG_Mk1,Light Machinegun,Machine Gun,Light,Mk1,no,136,machine_gun_ammo,37,1,8,85,50,1,1,1,12,95,1,0,0,251.6,,,,,,,,,,,
+ExtendedMG_Mk1,Extended Machinegun,Machine Gun,Extended,Mk1,no,148,machine_gun_ammo,59,1,7,65,100,1,1,1,12,90,1,0,0,268.45,,,,,,,,,,,
+BruteMG_Mk1,AA Cannon,Machine Gun,Brute,Mk1,no,160,machine_gun_ammo,80,1,5,75,30,1,1,1,13,70,1,0,0,300,,,,,,,,,,,
+BurstMG_Mk1,Burst Cannon,Machine Gun,Burst,Mk1,no,172,machine_gun_ammo,48,1,2,70,75,1,5,0,12,95,1,0,0,336,,,,,,,,,,,
+BalancedMG_Mk2,Machinegun Mk2,Machine Gun,Balanced,Mk2,no,140,machine_gun_ammo,56,1,7,70,60,1,1,1,12,90,1,0,0,274.4,,,,,,,,,,,
+HeavyMG_Mk2,Heavy Machinegun Mk2,Machine Gun,Heavy,Mk2,no,152,machine_gun_ammo,70,1,5,80,40,1,1,1,13,80,1,0,0,280,,,,,,,,,,,
+RapidMG_Mk2,S.A.W. Mk2,Machine Gun,Rapid,Mk2,no,164,machine_gun_ammo,49,1,10,60,80,1,1,1,12,90,1,0,0,294,,,,,,,,,,,
+LightMG_Mk2,Light Machinegun Mk2,Machine Gun,Light,Mk2,no,176,machine_gun_ammo,48,1,8,85,50,1,1,1,12,95,1,0,0,326.4,,,,,,,,,,,
+ExtendedMG_Mk2,Extended Machinegun Mk2,Machine Gun,Extended,Mk2,no,188,machine_gun_ammo,75,1,7,65,100,1,1,1,12,90,1,0,0,341.25,,,,,,,,,,,
+BruteMG_Mk2,AA Cannon Mk2,Machine Gun,Brute,Mk2,no,200,machine_gun_ammo,100,1,5,75,30,1,1,1,13,70,1,0,0,375,,,,,,,,,,,
+BurstMG_Mk2,Burst Cannon Mk2,Machine Gun,Burst,Mk2,no,212,machine_gun_ammo,59,1,2,70,75,1,5,0,12,95,1,0,0,413,,,,,,,,,,,
+BalancedMG_Mk3,Machinegun Mk3,Machine Gun,Balanced,Mk3,no,180,machine_gun_ammo,72,1,7,70,60,1,1,1,12,90,1,0,0,352.8,,,,,,,,,,,
+HeavyMG_Mk3,Heavy Machinegun Mk3,Machine Gun,Heavy,Mk3,no,192,machine_gun_ammo,88,1,5,80,40,1,1,1,13,80,1,0,0,352,,,,,,,,,,,
+RapidMG_Mk3,S.A.W. Mk3,Machine Gun,Rapid,Mk3,no,204,machine_gun_ammo,61,1,10,60,80,1,1,1,12,90,1,0,0,366,,,,,,,,,,,
+LightMG_Mk3,Light Machinegun Mk3,Machine Gun,Light,Mk3,no,216,machine_gun_ammo,58,1,8,85,50,1,1,1,12,95,1,0,0,394.4,,,,,,,,,,,
+ExtendedMG_Mk3,Extended Machinegun Mk3,Machine Gun,Extended,Mk3,no,228,machine_gun_ammo,91,1,7,65,100,1,1,1,12,90,1,0,0,414.05,,,,,,,,,,,
+BruteMG_Mk3,AA Cannon Mk3,Machine Gun,Brute,Mk3,no,240,machine_gun_ammo,120,1,5,75,30,1,1,1,13,70,1,0,0,450,,,,,,,,,,,
+BurstMG_Mk3,Burst Cannon Mk3,Machine Gun,Burst,Mk3,no,252,machine_gun_ammo,71,1,2,70,75,1,5,0,12,95,1,0,0,497,,,,,,,,,,,

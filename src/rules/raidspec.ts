@@ -1,0 +1,95 @@
+import { GUARD_ROLES, T, type BuildingType, type Cost, type NpcBase, type Role, type WaveUnit } from './data';
+import type { GameState } from './economy';
+import { DIRS, key, links } from './layout';
+import { hash, pick, rng } from './rng';
+
+export interface RoomSpec { type: BuildingType; q: number; r: number; links: { side: number; to: number }[]; waves: WaveUnit[][]; loot: Cost }
+export interface RaidSpec { name: string; faction: string; level: number; rooms: RoomSpec[]; seed: number; drill: boolean; rival: boolean }
+
+function roomLoot(type: BuildingType, level: number): Cost {
+  const x = Math.round(T.raid.lootPerRoomBase * Math.pow(T.raid.lootLevelGrowth, level - 1));
+  switch (type) {
+    case 'pad': return {};
+    case 'forge': return { metal: x };
+    case 'junk': return { machinery: x };
+    case 'chem': return { chemical: x };
+    case 'mineral': return { mineral: x };
+    case 'hq': { const h = x * T.raid.hqLootScale; return { metal: h / 2, machinery: h / 2, ...(level >= 3 ? { chemical: h / 4, mineral: h / 4 } : {}) }; }
+    default: return { metal: x / 2, machinery: x / 2 };
+  }
+}
+export function totalLoot(spec: RaidSpec): Cost {
+  const sum: Cost = {};
+  for (const r of spec.rooms) for (const [k, v] of Object.entries(r.loot)) sum[k as 'metal'] = (sum[k as 'metal'] ?? 0) + v;
+  return sum;
+}
+
+/** The 2014 demo "greatly increased" mutant numbers; the tables still hold the small ones. */
+const crowd = (waves: WaveUnit[][]): WaveUnit[][] => waves.map(w => w.map(u => ({
+  ...u, count: u.role === 'Grunt' ? u.count * T.raid.countScale + T.raid.countBonus : u.role === 'Flusher' ? u.count + T.raid.countBonus : u.count,
+})));
+
+export function baseSpec(b: NpcBase, rival = false): RaidSpec {
+  const seed = hash(b.name + b.level), r = rng(seed);
+  // A winding chain of hexes that starts at the pad and never crosses itself.
+  const types: BuildingType[] = ['pad', ...b.rooms.map(x => x.type)];
+  const used = new Set<string>(), rooms: RoomSpec[] = [];
+  let q = 0, s = 0, dir = 0;
+  types.forEach((type, i) => {
+    if (i) {
+      const free = [0, 1, 5, 2, 4].map(d => (dir + d) % 6).filter(d => !used.has(key(q + DIRS[d][0], s + DIRS[d][1])));
+      dir = i === 1 ? 0 : pick(r, free.slice(0, 3));
+      q += DIRS[dir][0]; s += DIRS[dir][1];
+      rooms[i - 1].links.push({ side: dir, to: i });
+    }
+    used.add(key(q, s));
+    rooms.push({ type, q, r: s, links: i ? [{ side: (dir + 3) % 6, to: i - 1 }] : [], waves: i ? crowd(b.rooms[i - 1].waves) : [], loot: roomLoot(type, b.level) });
+  });
+  return { name: b.name, faction: b.faction, level: b.level, rooms, seed, drill: false, rival };
+}
+
+/** Drill: the player's own base, with the guards the player put in it. */
+export function playerSpec(s: GameState): RaidSpec {
+  const list = [...s.buildings].sort((a, b) => +(b.type === 'pad') - +(a.type === 'pad'));
+  return {
+    name: 'Drill', faction: 'Your base', level: 1, seed: s.seed, drill: true, rival: false,
+    rooms: list.map(b => {
+      const units = GUARD_ROLES.filter(r => b.guards[r]).map((role): WaveUnit => ({ role, level: s.mutants[role] ?? 1, count: b.guards[role]! }));
+      return {
+        type: b.type, q: b.q, r: b.r, loot: {},
+        links: links(b, s.buildings).map(l => ({ side: l.side, to: list.findIndex(x => x.id === l.to.id) })),
+        waves: units.length ? [units] : [],
+      };
+    }),
+  };
+}
+
+const NAMES = ['Rustjaw', 'Lady Bolt', 'Old Smelter', 'Kessel', 'Doc Marrow', 'The Accountant', 'Grin', 'Mother Clamp', 'Pike', 'Vulture', 'Sister Diesel', 'Moss'];
+/** Stand-ins for other players: fresh horde masters around the player's level. */
+export function rivalBases(playerLevel: number, seed: number): NpcBase[] {
+  const r = rng(seed * 104729 + 7);
+  return [0, 1, 2].map(i => {
+    const level = Math.max(1, playerLevel - 1 + i);
+    const lv = (meta: number) => Math.max(1, Math.min(5, Math.round((level * 10) / meta)));
+    const count = 2 + Math.min(3, Math.floor(level / 3)) + (i === 2 ? 1 : 0);
+    const wave = (hard: number): WaveUnit[] => {
+      const out: WaveUnit[] = [{ role: 'Grunt', level: lv(10), count: 1 + Math.floor(r() * 2) }];
+      const extra: Role[] = level > 1 ? ['Flusher'] : [];
+      if (level > 2) extra.push('Support');
+      if (level > 3) extra.push('Sniper');
+      if (extra.length && r() < 0.5 + hard * 0.2) {
+        const role = pick(r, extra);
+        out.push({ role, level: lv(role === 'Flusher' ? 20 : role === 'Support' ? 30 : 40), count: 1 + (r() < 0.3 + level * 0.03 ? 1 : 0) });
+      }
+      return out;
+    };
+    const kinds: BuildingType[] = ['forge', 'junk', 'chem', 'mineral', 'silo'];
+    const rooms = Array.from({ length: count }, (_, k) => {
+      const last = k === count - 1;
+      const type = last ? 'hq' as const : kinds.splice(Math.floor(r() * kinds.length), 1)[0];
+      return { type, waves: Array.from({ length: last ? 3 : 2 }, (_, h) => wave(h)) };
+    });
+    const at = (seed * 3 + i) % NAMES.length;
+    return { name: NAMES[at], faction: 'Rival horde master', level, rooms, blurb: 'Another horde master. Their base is as good as their patience.' };
+  });
+}
