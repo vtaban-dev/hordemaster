@@ -5,6 +5,7 @@ import { Fx } from '../gfx/fx';
 import { beamMaterial, INFO_OUT, inkMaterial, env, motes } from '../gfx/ink';
 import { Kit } from '../gfx/kit';
 import { factionOf, stronghold, type Faction } from '../gfx/factions';
+import { Haul } from '../gfx/haul';
 import { desert } from '../gfx/outdoors';
 import type { Pipeline } from '../gfx/pipeline';
 import { APOTHEM, buildDoor, buildRoom, inkWorld, sideDir, type Door, type Room } from '../gfx/rooms';
@@ -40,7 +41,7 @@ export interface RoomState { room: Room; state: 'idle' | 'fight' | 'clear'; wave
 export class Raid {
   readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.1, 400); readonly fx = new Fx();
   readonly rooms: RoomState[]; readonly doors: Door[] = []; enemies: Enemy[] = []; solids: Solid[] = []; time = 0; clock = R.startSeconds; lives = R.resurrections; readonly level: number;
-  state: 'play' | 'dead' | 'lift' | 'ride' | 'over' = 'play'; private stateTime = 0; cur = 0; readonly loot: Cost = {}; found: WeaponItem[] = []; kills = 0; headshots = 0; xp = 0; cleared = 0; private result: RaidResult | null = null;
+  state: 'play' | 'dead' | 'haul' | 'ride' | 'over' = 'play'; private stateTime = 0; cur = 0; readonly loot: Cost = {}; found: WeaponItem[] = []; kills = 0; headshots = 0; xp = 0; cleared = 0; private result: RaidResult | null = null;
   readonly player; readonly slots: (Slot | null)[]; slot = 0; readonly skills: { id: SkillId; level: number; ready: number; cost: number; cooldown: number }[]; drops: Drop[] = []; near: Drop | null = null;
   onEnd: (r: RaidResult) => void = () => undefined;
   /** The ship is flying the hero in or out: no controls, no meters. Changes are announced through `onRide`. */
@@ -74,7 +75,7 @@ export class Raid {
   /** Hands the scene to the ship. */
   private board(kind: 'arrive' | 'pickup') {
     const pad = this.rooms[0].room, p = this.player; this.state = 'ride'; this.stateTime = 0; this.cur = 0; p.x = pad.x - 2; p.z = pad.z; p.vx = p.vz = p.aim = p.crouch = p.dodge = p.reload = p.rage = 0; this.rooms.forEach(r => { r.room.group.visible = true; }); this.doors.forEach(d => { d.group.visible = true; }); this.outside.visible = true;
-    this.shots = []; this.bolts.count = 0; this.ride = new Flight(kind, pad.ship!, this.rig, this.fx, this.camera, pad, this.owner.land); this.ride.update(0); this.updateLight(1, true); this.onRide();
+    this.shots = []; this.bolts.count = 0; const kinds = RES.filter(k => this.loot[k]), haul = kind === 'pickup' && kinds.length ? new Haul(kinds, 6.4) : null; if (haul) pad.group.add(haul.group); this.ride = new Flight(kind, pad.ship!, this.rig, this.fx, this.camera, pad, this.owner.land, haul); this.ride.update(0); this.updateLight(1, true); this.onRide();
   }
   private begin() { const p = this.player, pad = this.rooms[0].room; if (this.ride) { p.x = pad.x + DROP - 6.5; p.z = pad.z; this.ride = null; } this.state = 'play'; this.began = this.time; this.rig.root.visible = true; this.rig.root.position.set(p.x, 0, p.z); this.updateCamera(1, true); this.hud.banner(this.spec.name, this.spec.drill ? 'Break into your own base' : this.spec.faction); this.onRide(); }
   /** Any key ends the ride early. */
@@ -130,16 +131,16 @@ export class Raid {
     const vis = new Set([this.cur]); for (const d of this.doors) { if (d.a !== this.cur && d.b !== this.cur) continue; if (d.open > 0.01 || this.cur === 0) { vis.add(d.a); vis.add(d.b); } }
     this.rooms.forEach((x, i) => { x.room.group.visible = vis.has(i); }); for (const d of this.doors) d.group.visible = vis.has(d.a) || vis.has(d.b); this.outside.visible = vis.has(0);
     this.solids = [...this.rooms.filter((_, i) => vis.has(i)).flatMap(x => x.room.solids), ...this.doorSolids];
-    // chest and lift
+    // the chest, and the stack the ship comes for
     const c = r.room.chest;
     if (r.state === 'clear' && !r.looted && this.cur && c && Math.hypot(c.x - p.x, c.z - p.z) < 2.6 && p.alive) this.openChest(r);
     if (c && r.looted) c.lid.rotation.x = damp(c.lid.rotation.x, -1.9, 9, dt);
-    const l = r.room.lift;
-    if (l) { l.beam.visible = r.state === 'clear'; const m = l.beam.material as THREE.ShaderMaterial; m.uniforms.uTime.value = this.time; if (l.beam.visible && this.state === 'play' && p.alive && Math.hypot(l.x - p.x, l.z - p.z) < 1.4) { this.state = 'lift'; this.stateTime = 0; sound.play('beam'); this.hud.fade(true, 1.6); } }
+    const h = r.room.haul;
+    if (h) { h.load.update(this.state === 'haul' ? this.stateTime : -1, this.time, r.state === 'clear' && r.looted && this.stateTime < Haul.TIME + 0.25 || undefined); if (r.state === 'clear' && r.looted && this.state === 'play' && p.alive && Math.hypot(h.x - p.x, h.z - p.z) < 2.3) { this.state = 'haul'; this.stateTime = 0; sound.play('beam'); } }
   }
   private clearRoom(r: RoomState) {
     r.state = 'clear'; this.cleared++; this.clock += R.secondsPerRoom; this.xp += R.xpPerRoom * this.scaleXp; this.shots = this.shots.filter(s => s.kind !== 'enemy'); sound.play('clear'); this.hud.fight(false); const hq = r.room.spec.type === 'hq';
-    this.hud.banner(hq ? 'Base cleared' : 'Room cleared', hq ? 'Get to the lift, the ship is on its way' : `+${R.secondsPerRoom} seconds`); if (!r.room.chest) { this.bankLoot(r); r.looted = true; }
+    this.hud.banner(hq ? 'Base cleared' : 'Room cleared', hq ? 'The ship is coming for the haul' : `+${R.secondsPerRoom} seconds`); if (!r.room.chest) { this.bankLoot(r); r.looted = true; }
     for (const s of this.slots) if (s) s.reserve = Math.min(s.w.magazine * P.reserveMagazines, s.reserve + s.w.magazine);
   }
   private get scaleXp() { return 1 + 0.5 * (this.spec.level - 1); }
@@ -321,10 +322,11 @@ export class Raid {
     if (this.state === 'play') {
       this.updatePlayer(dt); this.clock -= dt; const c = Math.ceil(this.clock); if (c <= 10 && c !== this.lastTick && c >= 0) { this.lastTick = c; sound.play('tick'); } if (this.clock <= 0) { this.hud.toast('Out of time', 'warn'); this.end(false); }
     } else if (this.state === 'dead') { p.vx = p.vz = 0; if (this.stateTime > 3) { if (this.lives >= 0) this.revive(); else this.end(false); } }
-    else if (this.state === 'lift') { const l = this.room.room.lift!; p.x = damp(p.x, l.x, 6, dt); p.z = damp(p.z, l.z, 6, dt); p.vx = p.vz = 0; this.rig.root.position.y += dt * 2; if (this.stateTime > 1.7) this.end(true); }
+    else if (this.state === 'haul') { // the hero stays on the ground and watches it go
+      const h = this.room.room.haul!, by = Math.atan2(h.x - p.x, h.z - p.z) - p.yaw, t = this.stateTime; p.vx = damp(p.vx, 0, 12, dt); p.vz = damp(p.vz, 0, 12, dt); p.sprint = p.aim = p.crouch = 0; p.yaw += Math.atan2(Math.sin(by), Math.cos(by)) * (1 - Math.exp(-dt * 5)); p.pitch = damp(p.pitch, 0.16, 3, dt); if (t >= 1.5 && t - dt < 1.5) this.hud.fade(true, 0.7); if (t > 2.25) this.end(true); }
     p.throwing = Math.max(0, p.throwing - dt * 2.4);
     this.updateRooms(dt); for (const e of this.enemies) e.update(dt); this.enemies = this.enemies.filter(e => { if (e.dead && e.rig.fallTime > 8) { this.scene.remove(e.rig.root); e.rig.dispose(); return false; } return true; });
-    const s = Math.sin(p.yaw), c = Math.cos(p.yaw); if (p.alive) { const y = this.state === 'lift' ? this.rig.root.position.y : 0; this.rig.root.position.set(p.x, y, p.z); const to = p.dodge > 0 && p.roll ? Math.atan2(p.ddx, p.ddz) - p.yaw : 0; this.twist = damp(this.twist, Math.atan2(Math.sin(to), Math.cos(to)), p.dodge > 0 ? 26 : 13, dt); this.rig.root.rotation.y = p.yaw + this.twist; }
+    const s = Math.sin(p.yaw), c = Math.cos(p.yaw); if (p.alive) { this.rig.root.position.set(p.x, 0, p.z); const to = p.dodge > 0 && p.roll ? Math.atan2(p.ddx, p.ddz) - p.yaw : 0; this.twist = damp(this.twist, Math.atan2(Math.sin(to), Math.cos(to)), p.dodge > 0 ? 26 : 13, dt); this.rig.root.rotation.y = p.yaw + this.twist; }
     this.rig.update({ vx: p.dodge > 0 ? 0 : p.vx * c - p.vz * s, vz: p.dodge > 0 ? 0 : p.vx * s + p.vz * c, crouch: p.crouch, pitch: -p.pitch, aim: Math.max(p.aim, this.input.buttons.has(0) ? 0.6 : 0), sprint: p.sprint, reload: p.reload > 0 ? p.reload : 0, roll: p.dodge > 0 && p.roll ? 1 - p.dodge : 0, dash: p.dodge > 0 && !p.roll ? 1 - p.dodge : 0, dashX: p.ddx * c - p.ddz * s, dashZ: p.ddx * s + p.ddz * c, throwing: p.throwing, dt });
     this.updateGadgets(dt); this.updateShots(dt); this.updateLoot(dt); this.fx.update(dt); this.updateCamera(dt); this.updateLight(dt, this.time < 0.1); this.hud.update(dt);
   }

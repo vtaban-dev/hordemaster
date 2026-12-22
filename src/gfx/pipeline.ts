@@ -86,7 +86,7 @@ export class Pipeline {
   private bloom = new Bloom(); private depthful = new Depthful();
   private quadScene = new THREE.Scene();
   private quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  private scale = 1;
+  private scale = 1; private fine = false;
   private slow = 0;
   private quality: 'high' | 'low' = 'high';
   readonly look: THREE.ShaderMaterial;
@@ -131,7 +131,7 @@ export class Pipeline {
           vec4 c = texture2D(tColor, vUv), g = texture2D(tInfo, vUv);
           vec2 screen = vUv / uPx;
           // a pen that presses harder on near things and is never quite steady
-          float w = uLine * (0.75 + 0.7 * noise(screen * 0.018)) * clamp(9.0 / max(g.w, 0.5), 0.75, 1.9);
+          float w = uClear > 0.5 ? uLine : uLine * (0.75 + 0.7 * noise(screen * 0.018)) * clamp(9.0 / max(g.w, 0.5), 0.75, 1.9);
           vec2 o = uPx * w;
           vec4 a = texture2D(tInfo, vUv + o), b = texture2D(tInfo, vUv - o);
           vec4 d = texture2D(tInfo, vUv + vec2(o.x, -o.y)), e = texture2D(tInfo, vUv + vec2(-o.x, o.y));
@@ -141,7 +141,7 @@ export class Pipeline {
           float edge = smoothstep(0.035, 0.10, dz);
           float dn = max(1.0 - dot(normalize(a.xyz + 1e-5), normalize(b.xyz + 1e-5)), 1.0 - dot(normalize(d.xyz + 1e-5), normalize(e.xyz + 1e-5)));
           if (g.w > 0.01) edge = max(edge, smoothstep(0.35, 0.75, dn) * 0.85 * (1.0 - smoothstep(25.0, 70.0, g.w)));
-          float near = g.w > 0.01 ? g.w : 1e3;
+          float near = g.w > 0.01 ? g.w : uClear > 0.5 ? 0.0 : 1e3; // a picture's outline is solid ink, with no sky behind it to show through
           vec3 col = c.rgb;
           if (g.w <= 0.01) {
             vec3 sky = skyAt(normalize(uCam * vec3((vUv * 2.0 - 1.0) * uTan, -1.0)));
@@ -189,9 +189,12 @@ export class Pipeline {
 
   setQuality(q: 'high' | 'low') { if (q !== this.quality) { this.quality = q; this.scale = 1; this.resize(); } }
 
+  /** Full sharpness for a scene that is mostly one figure close up. */
+  close(on: boolean) { if (on !== this.fine) { this.fine = on; this.resize(); } }
+
   resize() {
     const cap = this.quality === 'high' ? 2 : 1;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, cap) * this.scale);
+    this.renderer.setPixelRatio(this.fine ? 2 : Math.min(devicePixelRatio, cap) * this.scale);
     this.renderer.setSize(innerWidth, innerHeight, false);
     const s = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     this.target.dispose();
@@ -224,14 +227,14 @@ export class Pipeline {
     r.render(this.quadScene, this.quadCam);
   }
 
-  /** Renders a small transparent picture of one object, in the same ink. */
-  picture(scene: THREE.Scene, camera: THREE.Camera, w: number, h: number): string {
+  /** Renders a small transparent picture of one object, in the same ink: drawn at twice the size of the result and shrunk, so every edge is smooth. `sharp` is pixels of the result per unit. */
+  picture(scene: THREE.Scene, camera: THREE.Camera, w: number, h: number, sharp = 2): string {
     const old = this.target, u = this.look.uniforms, keep = { line: u.uLine.value, fog: u.uFogMax.value };
-    const k = 2;
+    const k = sharp * 2;
     this.target = this.makeTarget(w * k, h * k);
     const out = new THREE.WebGLRenderTarget(w * k, h * k);
     this.bloom.setSize(w * k, h * k);
-    u.uClear.value = 1; u.uLine.value = 2; u.uFogMax.value = 0;
+    u.uClear.value = 1; u.uLine.value = k * 0.55; u.uFogMax.value = 0;
     this.render(scene, camera, 0, out);
     const px = new Uint8Array(w * h * k * k * 4);
     this.renderer.readRenderTargetPixels(out, 0, 0, w * k, h * k, px);
@@ -244,6 +247,6 @@ export class Pipeline {
     this.target = old;
     u.uClear.value = 0; u.uLine.value = keep.line; u.uFogMax.value = keep.fog;
     this.bloom.setSize(old.width, old.height);
-    return el.toDataURL();
+    const small = document.createElement('canvas'); small.width = w * sharp; small.height = h * sharp; const s = small.getContext('2d')!; s.imageSmoothingQuality = 'high'; s.drawImage(el, 0, 0, small.width, small.height); return small.toDataURL();
   }
 }

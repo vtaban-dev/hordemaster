@@ -7,14 +7,14 @@ import type { Pipeline } from './pipeline';
 import { buildRoom } from './rooms';
 
 /** Where the camera looks for each slot: height, picture height in metres, and the turn that shows the piece best. */
-const SHOT: Record<PartSlot | 'gun' | 'all', [y: number, h: number, turn: number]> = { all: [1.0, 2.75, 0.45], gun: [1.05, 2.5, 0.75], helmet: [1.62, 1.25, 0.5], chest: [1.3, 1.7, 0.3], arms: [1.2, 1.8, 0.9], legs: [0.6, 1.75, 0.5] };
+const SHOT: Record<PartSlot | 'gun' | 'all', [y: number, h: number, turn: number]> = { all: [0.72, 2.95, 0.45], gun: [0.72, 2.95, 0.75], helmet: [1.3, 1.9, 0.5], chest: [0.72, 2.95, 0.3], arms: [0.72, 2.95, 0.9], legs: [0.45, 2.3, 0.5] };
 
 /** The loadout's live hero: stands in the armory and wears whatever is picked. Drag to turn. */
 export class Locker {
   private scene = new THREE.Scene(); private cam = new THREE.PerspectiveCamera(24, 1, 0.1, 200); private rig: Rig | null = null; private worn = ''; private gun = ''; private t = 0; private air = motes(90);
   private turn = 0.45; private want = 0.45; private y = 1; private h = 2.75; private focus: keyof typeof SHOT = 'all'; private pop = 0;
   constructor(private pipe: Pipeline) {
-    const room = buildRoom({ type: 'armory', q: 0, r: 0, links: [], waves: [], loot: {} }, 0, 11), k = new Kit(), key = new THREE.DirectionalLight('#fff0dc', 3.1), rim = new THREE.DirectionalLight('#6fb4ff', 1.6);
+    const room = buildRoom({ type: 'armory', q: 0, r: 0, links: [], waves: [], loot: {} }, 0, 11, undefined, 5), k = new Kit(), key = new THREE.DirectionalLight('#fff0dc', 3.1), rim = new THREE.DirectionalLight('#6fb4ff', 1.6);
     k.cyl(1.25, 0.16, { color: '#262c42', gloss: 0.9, at: [0, 0.08, 0] }, 6); k.cyl(1.1, 0.05, { color: '#566080', panel: 1, gloss: 0.9, at: [0, 0.18, 0] }, 6); k.tube([[0.15, 1.2, 1.2], [0.175, 1.2, 1.2]], { color: '#ffb000', glow: 1.3 }, 6, false);
     const stand = new THREE.Mesh(k.build(), inkMaterial(true)); stand.receiveShadow = true;
     key.position.set(3.5, 6, 6); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 20 }); key.shadow.normalBias = 0.02; rim.position.set(-4, 4, -5);

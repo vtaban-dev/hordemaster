@@ -79,3 +79,12 @@ test('an old save with armor on the workbench gets that armor', () => {
 test('every desert has room for the whole base', () => {
   for (let seed = 1; seed < 60; seed++) { const s = eco.newGame(0, seed * 7919); rich(s); upgradeTo(s, 'hq', 5); for (const t of Object.keys(BUILDINGS) as BuildingType[]) build(s, t); }
 });
+
+test('gold ends a wait, or as much of it as it can pay for', () => {
+  const s = eco.newGame(0), job = (min: number) => { s.jobs.build = { kind: 'build', target: '3', label: 'x', start: 0, end: min * 60000 }; };
+  job(20); s.res.gold = 60;
+  expect(eco.speedUp(s, 'build', 0)).toBeNull(); expect(s.res.gold).toBe(40); expect(eco.tick(s, 0)).toHaveLength(1);
+  job(180);
+  expect(eco.speedUp(s, 'build', 0)).toBeNull(); expect(s.res.gold).toBe(0); expect(s.jobs.build!.end).toBe(140 * 60000);
+  expect(eco.speedUp(s, 'build', 0)).toMatch(/No gold/); expect(s.jobs.build!.end).toBe(140 * 60000);
+});

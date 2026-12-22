@@ -126,14 +126,19 @@ export function tick(s: GameState, now: number): Job[] {
   return done;
 }
 export const speedUpCost = (j: Job, now: number) => Math.max(1, Math.ceil((j.end - now) / 60000 * T.economy.goldPerMinute));
+/** What the gold at hand buys: `gold` to pay and the milliseconds it saves. Short of gold, it pays for part of the wait. */
+export function speedUpOffer(s: GameState, j: Job, now: number): { gold: number; saves: number; ends: boolean } {
+  const full = speedUpCost(j, now), gold = Math.min(full, Math.floor(s.res.gold)), ends = gold >= full;
+  return { gold, ends, saves: ends ? Math.max(0, j.end - now) : gold / T.economy.goldPerMinute * 60000 };
+}
 export function speedUp(s: GameState, kind: JobKind, now: number): string | null {
   const j = s.jobs[kind];
   if (!j) return 'Nothing to speed up';
-  const cost = { gold: speedUpCost(j, now) };
-  const no = missing(s, cost);
-  if (no) return no;
-  pay(s, cost);
-  j.end = now;
+  const o = speedUpOffer(s, j, now);
+  if (!o.gold) return 'No gold left. Every raid you win brings some';
+  pay(s, { gold: o.gold });
+  j.start -= o.saves;
+  j.end -= o.saves;
   return null;
 }
 

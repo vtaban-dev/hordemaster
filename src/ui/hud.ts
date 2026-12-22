@@ -62,7 +62,7 @@ export class Hud {
     if (r.near !== this.lastNear) { this.lastNear = r.near; const n = this.$.near; if (r.near) { const it = r.near.item, d = dps(it) / Math.max(0.01, dps(r.gun.item)) - 1; n.innerHTML = `<img src="${weaponPicture(it.alias, it.rarity)}" alt=""><div><strong style="color:${rarityColor(it.rarity)}">${esc(itemName(it))}</strong><span class="${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(d * 100))}% damage</span></div><kbd>F</kbd>`; n.className = 'near on'; } else n.className = 'near'; }
     this.drawOver(dt); this.drawMap();
   }
-  private goal() { const r = this.raid!, hq = r.rooms.find(x => x.room.spec.type === 'hq'); if (hq?.state === 'clear' && !r.rooms.some(x => x.state === 'idle')) return 'Get to the lift'; if (r.room.state === 'clear' && r.cur && !r.room.looted) return 'Open the chest'; return 'Find the next door'; }
+  private goal() { const r = this.raid!, hq = r.rooms.find(x => x.room.spec.type === 'hq'); if (hq?.state === 'clear' && !r.rooms.some(x => x.state === 'idle')) return r.room === hq && !hq.looted ? 'Open the chest' : 'Get to the haul'; if (r.room.state === 'clear' && r.cur && !r.room.looted) return 'Open the chest'; return 'Find the next door'; }
 
   private drawOver(dt: number) {
     const r = this.raid!, c = this.over, k = Math.min(2, devicePixelRatio), W = innerWidth, H = innerHeight, v = new THREE.Vector3(); if (c.canvas.width !== Math.round(W * k) || c.canvas.height !== Math.round(H * k)) { c.canvas.width = Math.round(W * k); c.canvas.height = Math.round(H * k); } c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, W, H); c.textAlign = 'center'; c.lineJoin = 'round';
@@ -74,12 +74,12 @@ export class Hud {
     // where to go next
     const go = this.target(); if (go && r.room.state !== 'fight' && p.alive) { const s = at(new THREE.Vector3(go.x, 2.6, go.z)), d = Math.hypot(go.x - p.x, go.z - p.z); let x = s?.x ?? W / 2, y = s?.y ?? H - 180; if (!s) { const side = -(go.x - p.x) * Math.cos(p.yaw) + (go.z - p.z) * Math.sin(p.yaw); x = side > 0 ? W - 90 : 90; y = H / 2; } x = Math.max(90, Math.min(W - 90, x)); y = Math.max(150, Math.min(H - 200, y)); c.save(); c.translate(x, y); c.rotate(Math.PI / 4); c.fillStyle = '#0b0d16'; c.fillRect(-11, -11, 22, 22); c.fillStyle = '#ffb000'; c.fillRect(-7, -7, 14, 14); c.restore(); c.font = '600 15px "Barlow Condensed"'; c.lineWidth = 4; c.strokeStyle = '#0b0d16'; c.strokeText(`${Math.round(d)} m`, x, y + 30); c.fillStyle = '#fff'; c.fillText(`${Math.round(d)} m`, x, y + 30); }
   }
-  private target() { const r = this.raid!, room = r.room; if (room.state === 'clear' && r.cur && !room.looted && room.room.chest) return room.room.chest; if (room.room.lift && room.state === 'clear' && !r.rooms.some(x => x.state === 'idle')) return room.room.lift; return this.wayOut(); }
-  /** The door to take from here: towards the nearest room still to fight, or else the lift. */
+  private target() { const r = this.raid!, room = r.room; if (room.state === 'clear' && r.cur && !room.looted && room.room.chest) return room.room.chest; if (room.room.haul && room.state === 'clear' && !r.rooms.some(x => x.state === 'idle')) return room.room.haul; return this.wayOut(); }
+  /** The door to take from here: towards the nearest room still to fight, or else the haul. */
   private wayOut() {
     const r = this.raid!, more = r.rooms.some(x => x.state === 'idle'), seen = new Set([r.cur]), queue: { room: number; door: Raid['doors'][number] | null }[] = [{ room: r.cur, door: null }];
     for (const at of queue) {
-      const x = r.rooms[at.room]; if (at.door && (more ? x.state === 'idle' : x.room.lift)) return at.door;
+      const x = r.rooms[at.room]; if (at.door && (more ? x.state === 'idle' : x.room.haul)) return at.door;
       for (const d of r.doors) { const to = d.a === at.room ? d.b : d.b === at.room ? d.a : -1; if (to >= 0 && !seen.has(to)) { seen.add(to); queue.push({ room: to, door: at.door ?? d }); } }
     }
     return null;

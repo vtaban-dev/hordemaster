@@ -62,10 +62,10 @@ export class Bot {
     const { raid } = this, p = raid.player, r = raid.room, near = (e: { x: number; z: number }) => Math.hypot(e.x - p.x, e.z - p.z), g = raid.gun;
     if (r.state === 'fight') { const e = [...foes].sort((a, b) => near(a) - near(b))[0]; return e ? this.walk(e) : null; }
     if (g.ammo < g.w.magazine * 0.6) this.key('KeyR'); const c = r.room.chest; if (c && !r.looted && raid.cur) return this.walk(c);
-    const lift = raid.rooms.find(x => x.room.lift && x.state === 'clear'), next = raid.rooms.findIndex(x => x.state === 'idle');
-    if (next < 0 && lift === r) return this.walk(r.room.lift!);
+    const haul = raid.rooms.find(x => x.room.haul && x.state === 'clear'), next = raid.rooms.findIndex(x => x.state === 'idle');
+    if (next < 0 && haul === r) return this.walk(r.room.haul!);
     // a tree of rooms: the door that leads towards the goal
-    const goal = next < 0 ? raid.rooms.indexOf(lift!) : next, way = this.route(raid.cur, goal), d = raid.doors.find(x => (x.a === way && x.b === raid.cur) || (x.b === way && x.a === raid.cur)); if (!d) return null;
+    const goal = next < 0 ? raid.rooms.indexOf(haul!) : next, way = this.route(raid.cur, goal), d = raid.doors.find(x => (x.a === way && x.b === raid.cur) || (x.b === way && x.a === raid.cur)); if (!d) return null;
     if (near(d) > 3.4 && r.room.nav.free(p.x, p.z)) { const back = 2.6 / Math.hypot(d.x - r.room.x, d.z - r.room.z); return this.walk({ x: d.x + (r.room.x - d.x) * back, z: d.z + (r.room.z - d.z) * back }); }
     const o = raid.rooms[way].room, l = Math.hypot(o.x - p.x, o.z - p.z), dx = (o.x - r.room.x), dz = (o.z - r.room.z), L = Math.hypot(dx, dz), side = (p.x - r.room.x) * dz / L - (p.z - r.room.z) * dx / L; return { x: p.x + (o.x - p.x) / l * 3 - dz / L * side, z: p.z + (o.z - p.z) / l * 3 + dx / L * side };
   }
@@ -117,4 +117,13 @@ export function peek(types: RaidSpec['rooms'][number]['type'][], hm: Dev, factio
     const shot = (x: number, y: number, z: number, tx: number, ty: number, tz: number) => { const c = raid.camera, a = turnBy; const spin = (px: number, pz: number) => [px * Math.cos(a) - pz * Math.sin(a), px * Math.sin(a) + pz * Math.cos(a)]; const [cx, cz] = spin(x, z), [lx, lz] = spin(tx, tz); c.fov = 72; c.updateProjectionMatrix(); c.position.set(r.x + cx, y, r.z + cz); c.lookAt(r.x + lx, ty, r.z + lz); c.updateMatrixWorld(); hm.pipe.render(raid.scene, c, 1 / 60); return canvas.toDataURL('image/jpeg', 0.85); };
     const out = [shot(-14, 2.2, 0, 2, 2, 0), shot(-12, 7, 7, 2, 0.5, -1)]; raid.dispose(); return out;
   });
+}
+
+/** Plays the open raid to the end and keeps a picture of every `gap` seconds from the moment the haul goes up. */
+export async function exit(hm: Dev & { raid: Raid | null; step(n: number, dt: number): void }, gap = 0.55) {
+  const raid = hm.raid!, bot = new Bot(raid, hm.input), canvas = document.querySelector('canvas')!, out: string[] = [], log: string[] = []; let was = '', next = 0, t = 0; raid.skip();
+  for (let i = 0; i < 30 * 600 && raid.state !== 'over'; i++) {
+    if (raid.state !== was) log.push(`${was = raid.state} ${(i / 30).toFixed(1)}`); if (raid.state === 'play') { bot.step(1 / 30); raid.update(1 / 30); hm.input.endFrame(); continue; }
+    if (raid.state === 'dead') { raid.update(1 / 30); continue; } hm.step(1, 1 / 30); t += 1 / 30; if (t >= next) { next += gap; out.push(canvas.toDataURL('image/jpeg', 0.8)); }
+  } return { log, out };
 }

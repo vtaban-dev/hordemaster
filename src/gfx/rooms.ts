@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import { BUILDING_INFO, type BuildingType } from '../rules/data';
+import { BUILDING_INFO, RES, type BuildingType } from '../rules/data';
 import type { RoomSpec } from '../rules/raidspec';
 import { rng, type Rng } from '../rules/rng';
 import { boxSolid, cylSolid, NavGrid, type Solid } from '../raid/world';
 import { arrows, blot, emblem, graffiti, hazard, label, screen } from './decals';
-import { beamMaterial, inkMaterial, shaftMaterial } from './ink';
+import { Haul } from './haul';
+import { inkMaterial, shaftMaterial } from './ink';
 import { Kit } from './kit';
 import { FACTIONS, type Faction, type FactionId } from './factions';
 import { clutter, dressCeiling, dressFloor, dressGate, dressPad, dressWall, feature, gantry, hoist, litter, scrawl, trade } from './dress';
@@ -35,7 +36,7 @@ export interface Cover { x: number; z: number; low: boolean }
 export interface Door { solid: Solid; group: THREE.Group; leaves: THREE.Mesh[]; lamp: THREE.MeshBasicMaterial | THREE.ShaderMaterial; a: number; b: number; open: number; want: boolean; x: number; z: number; lampMesh: THREE.Mesh }
 export interface Room {
   spec: RoomSpec; index: number; x: number; z: number; group: THREE.Group; solids: Solid[]; nav: NavGrid; spawns: Spawn[]; covers: Cover[];
-  chest: { x: number; z: number; lid: THREE.Object3D } | null; lift: { x: number; z: number; beam: THREE.Mesh; platform: THREE.Mesh } | null; theme: Theme;
+  chest: { x: number; z: number; lid: THREE.Object3D } | null; /** What the raid is after, stacked for the ship. */ haul: { x: number; z: number; load: Haul } | null; theme: Theme;
   /** the pad only: the ship, and what it blocks while it is parked */
   ship: Ship | null; berth: Solid[];
 }
@@ -208,7 +209,7 @@ function themed(type: BuildingType, f: Faction): Theme {
   const t = THEMES[type]; if (f.id === 'home') return t; if (type === 'pad') return { ...t, floor: f.floor, wall: f.wall, paint: f.paint, trim: f.trim, accent: f.accent, light: f.light, fog: f.land.fog };
   const mix = (a: string, b: string, k: number) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString(); return { ...t, floor: mix(t.floor, f.floor, 0.5), wall: mix(t.wall, f.wall, 0.6), trim: f.trim, paint: f.paint, light: mix(t.light, f.light, 0.5) };
 }
-export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Faction = FACTIONS.home): Room {
+export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Faction = FACTIONS.home, stage?: number): Room {
   const t = themed(spec.type, owner), rand = rng(seed * 31 + index * 977), b = new Builder(spec.type, t, rand, owner.id), { shell, kit } = b, open = spec.type === 'pad';
   const { x, z } = roomCenter(spec.q, spec.r), walls: Solid[] = [], group = new THREE.Group(); group.position.set(x, 0, z);
   // flat side k faces 60k degrees; a 6-sided cylinder has its first corner on +Z, so turn it by zero to get corners at 30 + 60k
@@ -246,6 +247,7 @@ export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Fa
     } else { shell.box(SIDE - (link ? 0 : 1), 0.25, 1.3, { color: t.trim, at: [n.x * (APOTHEM + 0.5), link ? -0.1 : 2.25, n.z * (APOTHEM + 0.5)], rot: [0, rot, 0] }, 0.06); }
     if (link) b.reserve(n.x * (APOTHEM - 1), n.z * (APOTHEM - 1), 4.6);
   }
+  if (stage !== undefined) b.reserve(sideDir(stage).x * 8, sideDir(stage).z * 8, 4.6); // somebody stands at this wall to be looked at: nothing in the way
   const spawns: Spawn[] = [], pick = <T>(a: T[]) => a[Math.floor(rand() * a.length)];
   let dock: ReturnType<typeof dropship> | null = null;
   if (open) {
@@ -267,16 +269,16 @@ export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Fa
     for (let i = 0; i < 3; i++) { const a = rand() * 6.283, R = 11 + rand() * 3; group.add(lay(blot(1.2 + rand() * 1.4, i % 3 ? '#141726' : pick([t.paint, t.accent, '#dfe5f2']), i), Math.cos(a) * R, Math.sin(a) * R, rand() * 6, 0.045 + i * 0.001)); }
   }
   for (const l of spec.links) { const n = sideDir(l.side), a = -l.side * Math.PI / 3 - Math.PI / 2; group.add(lay(arrows(1.5, 3, t.accent, 0.9), n.x * 11.6, n.z * 11.6, a), lay(hazard(GATE, 0.5), n.x * (APOTHEM - 1.4), n.z * (APOTHEM - 1.4), a)); }
-  let chest: Room['chest'] = null, lift: Room['lift'] = null;
+  let chest: Room['chest'] = null, haul: Room['haul'] = null;
   const find = (R0: number, R1: number, r: number) => { for (let i = 0; i < 80; i++) { const a = rand() * 6.283, R = R0 + rand() * (R1 - R0), px = Math.cos(a) * R, pz = Math.sin(a) * R; if (Math.max(...[0, 1, 2, 3, 4, 5].map(k => px * sideDir(k).x + pz * sideDir(k).z)) < APOTHEM - r - 0.5 && b.clear(px, pz, r + 0.9)) return { x: px, z: pz, a }; } return null; };
   // closed walls opposite the way in come first: that is where the prize belongs
   const inward = spec.links[0]?.side ?? 0, spot = (R: number, r: number) => { for (const d of [3, 2, 4, 1, 5]) { const k = (inward + d) % 6, n = sideDir(k); if (!spec.links.some(l => l.side === k) && b.clear(n.x * R, n.z * R, r)) { b.reserve(n.x * 9.6, n.z * 9.6, 1.2); return { x: n.x * R, z: n.z * R, a: k * Math.PI / 3 }; } } return null; };
   if (!open) {
     if (spec.type === 'hq') {
-      const p = spot(10.2, 1.8) ?? find(8, 12, 1.8) ?? { x: 0, z: 9, a: 0 }; b.reserve(p.x, p.z, 2.6);
+      const p = spot(10.2, 1.8) ?? find(8, 12, 1.8) ?? { x: 0, z: 9, a: 0 }; b.column(p.x, p.z, 1.1, 1.6); b.reserve(p.x, p.z, 2.6);
       const pk = new Kit(); pk.cyl(1.8, 0.16, { color: '#2b3350', panel: 0.6 }, 6); pk.cyl(1.4, 0.18, { color: '#ffb02e', glow: 1.4 }, 6); pk.cyl(1.25, 0.2, { color: '#2b3350' }, 6);
-      const platform = new THREE.Mesh(pk.build(), inkWorld()); platform.position.set(p.x, 0.05, p.z); const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 9, 24, 1, true), beamMaterial('#ffb02e')); beam.position.set(p.x, 4.5, p.z); beam.visible = false; group.add(platform, beam);
-      lift = { x: x + p.x, z: z + p.z, beam, platform };
+      const platform = new THREE.Mesh(pk.build(), inkWorld()); platform.position.set(p.x, 0.05, p.z); const kinds = RES.filter(r => spec.loot[r]), load = new Haul(kinds.length ? kinds : ['metal'], 9); load.group.position.set(p.x, 0.15, p.z); group.add(platform, load.group);
+      haul = { x: x + p.x, z: z + p.z, load };
     }
     const c = spot(12.6, 0.9) ?? find(7, 13.5, 0.9);
     if (c) {
@@ -306,7 +308,7 @@ export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Fa
   const mesh = (k: Kit, cast: boolean) => { const m = new THREE.Mesh(k.build(), inkWorld()); m.castShadow = cast; m.receiveShadow = true; group.add(m); };
   mesh(shell, false); mesh(kit, true);
   if (open) { group.add(lay(emblem(owner.id, 5, t.accent, 0.8), 6, 0, -Math.PI / 2), lay(label(owner.sign, owner.id === 'home' ? 1.6 : 1.1, '#eef2fb', 0.8), 2.2, 11, 0)); }
-  return { spec, index, x, z, group, solids, nav, spawns, theme: t, chest, lift, ship: dock?.ship ?? null, berth: dock?.berth.map(move) ?? [], covers: b.covers.map(c => ({ ...c, x: c.x + x, z: c.z + z })).filter(c => nav.free(c.x, c.z)) };
+  return { spec, index, x, z, group, solids, nav, spawns, theme: t, chest, haul, ship: dock?.ship ?? null, berth: dock?.berth.map(move) ?? [], covers: b.covers.map(c => ({ ...c, x: c.x + x, z: c.z + z })).filter(c => nav.free(c.x, c.z)) };
 }
 
 /** Corridor between two rooms with a sliding door in the middle. */

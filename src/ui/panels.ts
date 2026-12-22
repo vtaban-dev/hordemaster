@@ -1,6 +1,6 @@
 import { ARMORS, BUILDINGS, BUILDING_INFO, clock, GUARD_ROLES, guardCapacity, levelOf, MUTANTS, mutant, NPC_BASES, QUESTS, RES, SKILL_IDS, SKILL_INFO, SKILLS, short, TECHS, WEAPONS, type BuildingType, type Cost } from '../rules/data';
 import { MAX_PART_LEVEL, markOf, PART_NAME, PART_SLOTS, partCost, partName, partScrap, partStats, partUpgrade, type ArmorPart, type Look, type PartSlot } from '../rules/armor';
-import { bagSize, canBuild, defence, gear, guardLoad, lookOf, partBag, partBlock, wornPart, levelOfType, maxHealth, maxStamina, missing, mutantBlock, playerLevel, produceBlock, questDone, questProgress, scrapValue, seconds, skillBlock, speedUpCost, storageCap, stored, techBlock, upgradeBlock, weaponSlots, type Building, type GameState, type JobKind, type RaidOutcome, type RaidResult } from '../rules/economy';
+import { bagSize, canBuild, defence, gear, guardLoad, lookOf, partBag, partBlock, wornPart, levelOfType, maxHealth, maxStamina, missing, mutantBlock, playerLevel, produceBlock, questDone, questProgress, scrapValue, seconds, skillBlock, speedUpCost, speedUpOffer, storageCap, stored, techBlock, upgradeBlock, weaponSlots, type Building, type GameState, type JobKind, type RaidOutcome, type RaidResult } from '../rules/economy';
 import { dps, itemName, rarityColor, stats, type WeaponItem } from '../rules/loot';
 import { baseSpec, rivalBases, totalLoot } from '../rules/raidspec';
 import { T } from '../rules/data';
@@ -14,7 +14,7 @@ export const price = (c: Cost, s?: GameState) => [...RES, 'gold'].filter(k => c[
 const time = (dataSec: number) => `<span class="cost">${icon('clock')}${clock(seconds(dataSec))}</span>`;
 const timer = (end: number) => `<b data-end="${end}"></b>`;
 const why = (t: string | null) => t ? `<p class="why">${icon('lock')}${esc(t)}</p>` : '';
-export const jobRow = (s: GameState, kind: JobKind, now: number) => { const j = s.jobs[kind]; return j ? `<div class="job"><div class="fill" data-from="${j.start}" data-to="${j.end}"></div><span>${esc(j.label)}</span>${timer(j.end)}${btn('speed', `${icon('gold')}${speedUpCost(j, now)} Finish`, { arg: kind, cls: 'small gold' })}</div>` : ''; };
+export const jobRow = (s: GameState, kind: JobKind, now: number) => { const j = s.jobs[kind]; if (!j) return ''; const o = speedUpOffer(s, j, now); return `<div class="job"><div class="fill" data-from="${j.start}" data-to="${j.end}"></div><span>${esc(j.label)}</span>${timer(j.end)}${btn('speed', `${icon('gold')}${o.gold || speedUpCost(j, now)} <span>${o.ends || !o.gold ? 'Finish' : `Save ${Math.round(o.saves / 60000)}m`}</span>`, { arg: kind, cls: 'small gold', off: o.gold ? null : 'No gold left. Every raid you win brings some' })}</div>`; };
 const sheet = (title: string, sub: string, body: string, side = '') => `<section class="sheet" data-key="${title}"><header><div><h2>${title}</h2><p>${sub}</p></div>${side}<button class="x" data-act="close" aria-label="Close">${icon('close')}</button></header><div class="body">${body}</div></section>`;
 
 export function topbar(s: GameState) {
