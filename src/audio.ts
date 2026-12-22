@@ -29,13 +29,15 @@ class Sound {
   /** Browsers only allow sound after a click or key. */
   unlock() {
     if (this.ctx) { if (this.ctx.state !== 'running') void this.ctx.resume(); return; }
-    document.addEventListener('visibilitychange', () => { void (document.hidden ? this.ctx!.suspend() : this.ctx!.resume()); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.rest(true); });
     const c = this.ctx = new AudioContext({ latencyHint: 'interactive' }), gain = (v: number, to: AudioNode) => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g; }, squeeze = (threshold: number, ratio: number, attack: number, release: number, to: AudioNode) => { const n = c.createDynamicsCompressor(); n.threshold.value = threshold; n.ratio.value = ratio; n.knee.value = 6; n.attack.value = attack; n.release.value = release; n.connect(to); return n; };
     const limit = squeeze(-3, 20, 0.001, 0.08, c.destination); this.bus = gain(this.sfx, squeeze(-12, 3, 0.004, 0.16, limit)); this.tune = gain(this.level, limit); this.duck = gain(1, this.tune);
     const hall = (sec: number, bright: number, early: number, level: number) => { const n = c.createConvolver(), b = c.createBuffer(2, sec * c.sampleRate, c.sampleRate); for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); let y = 0; for (let i = 0; i < d.length; i++) { const t = i / c.sampleRate, k = bright * Math.exp(-t * 2.2 / sec) + 0.03; y += (Math.random() * 2 - 1 - y) * k; d[i] = y * Math.exp(-t * 6 / sec) * Math.min(1, t / early); } for (let i = 0; i < 7; i++) d[Math.floor((early * 0.4 + Math.random() * early * 2.2) * c.sampleRate)] += (Math.random() - 0.5) * 0.9; } n.buffer = b; n.connect(this.bus); return gain(level, n); };
     this.tone = c.createBiquadFilter(); this.tone.type = 'lowpass'; this.tone.Q.value = 0.4; this.tone.frequency.value = 20000; this.tone.connect(this.duck);
     this.echo = { room: hall(1.5, 0.55, 0.012, 1), open: hall(2.6, 0.22, 0.09, 0.7) }; this.mood();
   }
+  /** Silence while nobody is at the game. */
+  rest(on: boolean) { const c = this.ctx; if (c && (c.state === 'running') === on) void (on ? c.suspend() : c.resume()); }
   private get level() { return this.music * 0.8; }
   volumes(music: number, sfx: number) { this.music = music; this.sfx = sfx; if (this.ctx) { this.tune.gain.value = this.level; this.bus.gain.value = sfx; } }
 
