@@ -4,7 +4,8 @@ import { DIRS, key, links } from './layout';
 import { hash, pick, rng } from './rng';
 
 export interface RoomSpec { type: BuildingType; q: number; r: number; links: { side: number; to: number }[]; waves: WaveUnit[][]; loot: Cost; /** What has to be done here besides fighting. `overload`: break the parts that keep the big machine in the middle calm, and it takes the room with it. */ goal?: 'overload' }
-export interface RaidSpec { name: string; faction: string; level: number; rooms: RoomSpec[]; seed: number; drill: boolean; rival: boolean }
+export interface RaidSpec { name: string; faction: string; level: number; rooms: RoomSpec[]; seed: number; drill: boolean; rival: boolean; /** Somebody attacks the player's base; the hero stays and holds it. */ defend?: boolean }
+export const atHome = (s: RaidSpec) => s.drill || !!s.defend;
 
 function roomLoot(type: BuildingType, level: number): Cost {
   const x = Math.round(T.raid.lootPerRoomBase * Math.pow(T.raid.lootLevelGrowth, level - 1));
@@ -73,6 +74,14 @@ export function playerSpec(s: GameState): RaidSpec {
       };
     }),
   };
+}
+
+/** A rival horde master at the player's own HQ, with the best of the crew that guards their rooms. */
+export function revengeSpec(b: NpcBase, seed: number): RaidSpec {
+  const waves = baseSpec(b, true).rooms.flatMap(r => r.waves).slice(-Math.min(5, 3 + Math.floor(b.level / 4)));
+  return { name: b.name, faction: 'Defend your base', level: b.level, seed, drill: false, rival: false, defend: true, rooms: [
+    { type: 'pad', q: 0, r: 0, links: [{ side: 0, to: 1 }], waves: [], loot: {} }, { type: 'hq', q: DIRS[0][0], r: DIRS[0][1], links: [{ side: 3, to: 0 }], waves, loot: roomLoot('hq', b.level) },
+  ] };
 }
 
 const NAMES = ['Rustjaw', 'Lady Bolt', 'Old Smelter', 'Kessel', 'Doc Marrow', 'The Accountant', 'Grin', 'Mother Clamp', 'Pike', 'Vulture', 'Sister Diesel', 'Moss'];

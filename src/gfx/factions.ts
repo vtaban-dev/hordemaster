@@ -21,7 +21,7 @@ export const FACTIONS: Record<FactionId, Faction> = {
   // another horde master: ash, bone and blood red
   rival: { id: 'rival', sign: 'KEEP OUT', paint: '#e6d8b8', wall: '#5e3038', trim: '#1e1216', floor: '#5c4a50', accent: '#ff2a3a', light: '#ffd8b8', land: { ground: '#57464e', rock: ['#58363e', '#3e272f', '#70464a'], soft: '#251820', dune: ['#46363e', '#6a565c'], hill: ['#38222e', '#452a36'], plant: ['#2e2224', '#a83428'], skyTop: '#3c1030', skyLow: '#f0583c', fog: '#94484a', bounce: '#5c2428', dust: ['#8a7074', '#5a464c'] } },
 };
-export function factionOf(s: RaidSpec): Faction { return FACTIONS[s.drill ? 'home' : s.rival ? 'rival' : s.faction.startsWith('Mecha') ? 'mecha' : s.faction.startsWith('Plasma') ? 'plasma' : 'miners']; }
+export function factionOf(s: RaidSpec): Faction { return FACTIONS[s.drill || s.defend ? 'home' : s.rival ? 'rival' : s.faction.startsWith('Mecha') ? 'mecha' : s.faction.startsWith('Plasma') ? 'plasma' : 'miners']; }
 
 const H = Math.PI / 2, STEEL = '#8792b0', BONE = '#e6d8b8';
 /** What a visitor sees behind the pad: the gatehouse and the landmark of whoever lives there. The gate is on +X. */

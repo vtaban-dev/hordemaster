@@ -81,14 +81,14 @@ export class Bot {
 }
 const turn = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a)), gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(6.283 * Math.random());
 
-export interface Run extends RaidResult { deaths: number; taken: number; clockLeft: number; rounds: number; stuck: boolean }
+export interface Run extends RaidResult { taken: number; clockLeft: number; rounds: number; stuck: boolean }
 interface Dev { s: GameState; pipe: ConstructorParameters<typeof Raid>[2]; input: Input; hud: ConstructorParameters<typeof Raid>[4] }
 /** One raid without pictures, as fast as the machine allows. */
 export function play(spec: RaidSpec, s: GameState, hm: Dev, hand?: ConstructorParameters<typeof Bot>[2]): Run {
   for (const k of ['play', 'engine', 'playMusic', 'heat', 'space'] as const) (sound as unknown as Record<string, () => void>)[k] = () => undefined;
   let out: RaidResult | null = null; const raid = new Raid(spec, s, hm.pipe, hm.input, hm.hud), bot = new Bot(raid, hm.input, hand); raid.onEnd = r => { out = r; }; raid.skip(); const dt = 1 / 30; let n = 0, taken = 0, hp = raid.player.hp, clock = raid.clock;
   for (; n < 30 * 900 && !out; n++) { bot.step(dt); raid.update(dt); hm.input.endFrame(); if (raid.ride) { clock = raid.clock; raid.skip(); } taken += Math.max(0, hp - raid.player.hp); hp = raid.player.hp; }
-  const r: Run = { ...(out ?? { name: spec.name, win: false, drill: false, rival: false, xp: 0, loot: {}, weapons: [], kills: raid.kills, headshots: raid.headshots, streak: raid.streak.best, seconds: n / 30, rooms: raid.cleared }), deaths: T.raid.resurrections - raid.lives, taken: taken / raid.player.maxHp, clockLeft: clock, rounds: n, stuck: !out };
+  const r: Run = { ...(out ?? { name: spec.name, win: false, drill: false, rival: false, xp: 0, loot: {}, weapons: [], kills: raid.kills, headshots: raid.headshots, streak: raid.streak.best, seconds: n / 30, rooms: raid.cleared, deaths: 0 }), deaths: T.raid.resurrections - raid.lives, taken: taken / raid.player.maxHp, clockLeft: clock, rounds: n, stuck: !out };
   raid.dispose(); return r;
 }
 

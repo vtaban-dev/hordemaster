@@ -16,14 +16,14 @@ import { APOTHEM, buildDoor, buildRoom, sideDir, type Door, type Room } from '..
 import { weaponMesh } from '../gfx/weapons';
 import { SKILL_KEYS, type Input } from '../input';
 import { damageTaken, playerDR } from '../rules/combat';
-import { BOSSES, isKin, mutant, RES, SKILLS, SKILL_IDS, T, type Cost, type Res, type Role, type SkillId, type WeaponClass } from '../rules/data';
+import { BOSSES, GUARD_ROLES, isKin, mutant, RES, SKILLS, SKILL_IDS, T, type Cost, type Res, type Role, type SkillId, type WeaponClass } from '../rules/data';
 import type { Gear } from '../rules/armor';
 import { gear, lookOf, maxHealth, maxStamina, playerLevel, VIEWS, type GameState, type RaidResult, type View } from '../rules/economy';
 import { itemName, POWERS, prizes, rarityColor, rollWeapon, stats, type WeaponItem } from '../rules/loot';
-import type { RaidSpec } from '../rules/raidspec';
+import { atHome, type RaidSpec } from '../rules/raidspec';
 import { count, offer, STREAK, streakStep, type Boost, type BoostId } from '../rules/boosts';
 import type { Hud } from '../ui/hud';
-import { Enemy } from './enemy';
+import { Enemy, type Foe } from './enemy';
 import { DROP, Flight, LIFTOFF } from './flight';
 import { Mine, Shield } from './gadgets';
 import { char, jobOf, Prop } from './props';
@@ -37,7 +37,7 @@ const GUN_SFX: Record<WeaponClass, Sfx> = { Pistol: 'pistol', SMG: 'smg', Shotgu
 const damp = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 - Math.exp(-dt * k));
 
 export interface Shot { at: THREE.Vector3; dir: THREE.Vector3; speed: number; damage: number; meta: number; color: string; size: number; splash: number; gravity: number }
-interface Live extends Shot { age: number; kind: 'enemy' | 'grenade' | 'fire'; mesh?: THREE.Object3D }
+interface Live extends Shot { age: number; kind: 'enemy' | 'ally' | 'grenade' | 'fire'; mesh?: THREE.Object3D }
 export interface Slot { item: WeaponItem; w: ReturnType<typeof stats>; ammo: number; reserve: number; /** Thrown away, and the next one is not out yet. */ thrown?: boolean }
 interface Orb { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; res: Res | 'gold' | 'ammo'; amount: number; home: boolean }
 export interface Drop { item: WeaponItem; x: number; z: number; group: THREE.Group; beam: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; age: number }
@@ -92,7 +92,7 @@ export class Raid {
     const ok = new Kit(); ok.geo(new THREE.OctahedronGeometry(0.13), { color: '#fff', glow: 1.5 }, true); this.orbMesh = new THREE.InstancedMesh(ok.build(), inkMaterial(false), 260); this.orbMesh.setColorAt(0, new THREE.Color()); this.orbMesh.frustumCulled = false; this.scene.add(this.bolts, this.orbMesh);
     this.enterRoom(0, true); this.updateCamera(1, true); hud.start(this); sound.playMusic('raid');
     // a drill starts at home, next to the parked ship; every other raid is flown in
-    if (spec.drill) { this.doorSolids.push(...pad.berth); this.begin(); } else this.board('arrive');
+    if (atHome(spec)) { this.doorSolids.push(...pad.berth); this.begin(); } else this.board('arrive');
   }
 
   /** Hands the scene to the ship. */
@@ -100,7 +100,30 @@ export class Raid {
     const pad = this.rooms[0].room, p = this.player; this.state = 'ride'; this.stateTime = 0; this.cur = 0; p.x = pad.x - 2; p.z = pad.z; p.vx = p.vz = p.aim = p.crouch = p.dodge = p.reload = p.rage = p.feet = p.vy = 0; this.rooms.forEach(r => { r.room.group.visible = true; }); this.doors.forEach(d => { d.group.visible = true; }); this.outside.visible = true;
     for (const x of this.shots) if (x.mesh) this.scene.remove(x.mesh); this.shots = []; this.bolts.count = 0; const kinds = RES.filter(k => this.loot[k]), haul = kind === 'pickup' && kinds.length ? new Haul(kinds, 6.4) : null; if (haul) pad.group.add(haul.group); this.ride = new Flight(kind, pad.ship!, this.rig, this.fx, this.camera, pad, this.owner.land, haul); this.ride.update(0); this.updateLight(1, true); this.onRide();
   }
-  private begin() { const p = this.player, pad = this.rooms[0].room; if (this.ride) { p.x = pad.x + DROP - 6.5; p.z = pad.z; this.ride = null; } this.state = 'play'; this.began = this.time; this.rig.root.visible = true; this.rig.root.position.set(p.x, 0, p.z); this.updateCamera(1, true); this.hud.banner(this.spec.name, this.spec.drill ? 'Break into your own base' : this.spec.faction); if (this.level > 1) this.offerIn = 1.6; this.onRide(); }
+  private begin() { const p = this.player, pad = this.rooms[0].room; if (this.ride) { p.x = pad.x + DROP - 6.5; p.z = pad.z; this.ride = null; } if (this.spec.defend) this.standGuard(); this.state = 'play'; this.began = this.time; this.rig.root.visible = true; this.rig.root.position.set(p.x, 0, p.z); this.updateCamera(1, true); this.hud.banner(this.spec.defend ? `${this.spec.name} is here` : this.spec.name, this.spec.drill ? 'Break into your own base' : this.spec.faction); if (this.level > 1) this.offerIn = 1.6; this.onRide(); }
+  /* ---------- the player's own base under attack ---------- */
+  /** Guards from the player's rooms, on the player's side. */ allies: Enemy[] = [];
+  /** What the attackers came for. When none is left, they have won. */ stock: (Foe & { left: number; hitAt: number }) | null = null; private thieves = 0;
+  get bodies() { return this.allies.length ? [...this.enemies, ...this.allies] : this.enemies; }
+  private standGuard() {
+    const p = this.player, r = this.rooms[1].room, h = r.haul!, l = Math.hypot(r.x - h.x, r.z - h.z) || 1, ux = (r.x - h.x) / l, uz = (r.z - h.z) / l; this.stock = { x: h.x, z: h.z, vx: 0, vz: 0, feet: 0.9, crouch: 0, alive: true, left: 1, hitAt: -9 };
+    p.x = h.x + ux * 3; p.z = h.z + uz * 3; p.yaw = Math.atan2(ux, uz); this.solids = r.solids; this.push(p, 0.45);
+    const crew = this.s.buildings.flatMap(b => GUARD_ROLES.flatMap(role => Array.from({ length: b.guards[role] ?? 0 }, () => ({ role, level: this.s.mutants[role] ?? 1 })))).sort((a, b) => b.level - a.level).slice(0, T.raid.defend.guards);
+    crew.forEach((g, i) => { const a = Math.atan2(uz, ux) + (i - (crew.length - 1) / 2) * 0.5, at = { x: h.x + Math.cos(a) * 5.4, z: h.z + Math.sin(a) * 5.4 }; this.push(at, 0.5); const e = new Enemy(this, g.role, g.level, r, r.spawns[0], true).place(at.x, at.z, p.yaw), k = new Kit(); k.geo(new THREE.TorusGeometry(0.62, 0.045, 6, 28).rotateX(Math.PI / 2), { color: '#4cc3ff', glow: 1.7 }, true); const ring = new THREE.Mesh(k.build(), inkMaterial(false)); ring.position.y = 0.06; e.rig.root.add(ring); this.allies.push(e); });
+    this.enterRoom(1); this.room.next = 3;
+  }
+  /** Who a mutant should go for: guards the nearest attacker, attackers whoever is nearest, thieves the goods. */
+  foeOf(e: Enemy): Foe | null {
+    const near = (all: Foe[]) => { let best: Foe | null = null, d = Infinity; for (const f of all) { const l = Math.hypot(f.x - e.x, f.z - e.z) * (f === this.player ? 0.7 : 1); if (f.alive && l < d) { d = l; best = f; } } return best; };
+    return e.guard ? near(this.enemies) : !this.stock ? this.player : e.greedy ? this.stock : near([this.player, ...this.allies]) ?? this.stock;
+  }
+  /** A blow with the fist lands on whatever the mutant is after. */
+  blow(e: Enemy, damage: number, meta: number) { const f = e.foe; if (f === this.player) this.hurtPlayer(damage, meta, e.x, e.z); else if (f === this.stock) this.rob(T.raid.defend.grab); else (f as Enemy).hurt(damage, { x: f.x - e.x, z: f.z - e.z }, false, false, e.guard); }
+  private rob(share: number) {
+    const k = this.stock; if (!k || this.state === 'over' || this.room.state !== 'fight') return; if (this.time - k.hitAt > 6) { this.hud.toast('They are at your stock', 'warn'); sound.play('alarm'); } k.hitAt = this.time; k.left = Math.max(0, k.left - share); this.hear('slam', k.x, k.z); this.debris.burst({ x: k.x, y: 1, z: k.z }, 3, ['#ff9a3c', '#3f4c74', '#ffd23c'], 4);
+    if (!k.left) { this.hud.toast('They took it all', 'warn'); this.end(false); }
+  }
+  onGuardDown(e: Enemy, dir: { x: number; z: number }) { const ring = e.rig.root.children.at(-1); if (ring) ring.visible = false; this.debris.burst({ x: e.x, y: e.height * 0.6, z: e.z }, 6, PLATES[e.role], 4, { x: dir.x * 0.4, z: dir.z * 0.4 }); this.fx.stain(e.x, e.z, 0.7 * e.scale, '#1d6b34'); this.hear('kill', e.x, e.z); this.hud.toast(`Your ${e.name} is down`, 'warn'); }
   /** Any key ends the ride early. */
   skip() { if (!this.ride) return; if (this.ride.kind === 'arrive') { this.away = 99; this.begin(); } else this.land(); }
   private land() { this.ride = null; this.finish(this.won); }
@@ -114,10 +137,11 @@ export class Raid {
   get room() { return this.rooms[this.cur]; }
   get scoped() { return this.player.aim > 0.8 && this.gun.w.cls === 'Rifle' && this.player.reload <= 0; }
   get props() { return this.room.props; }
-  /** Everything this room asks for, in order, and which of it is up now: the top of the screen spells it out. */
   /** Who runs this faction. */
   get boss() { return BOSSES[this.spec.faction] ?? BOSSES['Miners Guild']; }
+  /** Everything this room asks for, in order, and which of it is up now: the top of the screen spells it out. */
   get step(): Step {
+    if (this.stock) { const r = this.room, all = r.room.spec.waves.length; return { id: 'defend', verb: 'Defend', text: `Hold off wave ${r.wave} of ${all}`, count: `${this.alive + r.queue.length} left`, how: 'Keep them away from your stock', at: r.wave - 1, of: all }; }
     const r = this.room, { part, core } = this.job, parts = r.props.filter(x => x.kind === 'cooler'), up = parts.filter(x => !x.dead).length, boss = this.enemies.find(e => e.role === 'Boss' && !e.dead);
     const last = !!r.room.haul && !this.rooms.some(x => x.state === 'idle'), chest = !!r.room.chest && !!this.cur, plan = [...(parts.length ? ['shoot', 'run'] : []), ...(this.cur ? ['clear'] : []), ...(chest ? ['chest'] : []), last ? 'haul' : 'door'];
     const now = r.state === 'fight' ? !r.done ? r.overload >= 0 ? 'run' : 'shoot' : 'clear' : r.state === 'clear' && this.cur && !r.looted ? 'chest' : last ? 'haul' : 'door', rooms = this.rooms.length - 1, done = this.rooms.slice(1).filter(x => x.state === 'clear').length;
@@ -178,7 +202,8 @@ export class Raid {
   /** The two halves of a Two-for-One go on alone. */
   split(e: Enemy) { for (const s of [-1, 1]) { const at = { x: e.x + Math.cos(e.yaw) * s * 0.7, z: e.z - Math.sin(e.yaw) * s * 0.7 }; this.push(at, 0.4); this.enemies.push(new Enemy(this, 'Imp', e.level, e.room, e.room.spawns[0]).place(at.x, at.z, e.yaw)); } this.hear('spawn', e.x, e.z); }
   /** A Short Fuse goes off: bad for everybody around, other mutants first. */
-  bang(e: Enemy) { const at = new THREE.Vector3(e.x, 1.1, e.z), M = T.mutants; e.rig.root.visible = false; this.fx.explode(at, M.bangRadius * 0.85, '#ffb02e'); this.fx.shell(at, 0.4, M.bangRadius, 0.35, '#ffd23c', 2.2); this.debris.burst(at, 9, PLATES.Bomber, 6); this.shake(0.6); this.hear('boom', at.x, at.z); this.wreck(at, M.bangRadius, 1.1, null, M.bangShare); }
+  bang(e: Enemy) { const at = new THREE.Vector3(e.x, 1.1, e.z), M = T.mutants; e.rig.root.visible = false; this.fx.explode(at, M.bangRadius * 0.85, '#ffb02e'); this.fx.shell(at, 0.4, M.bangRadius, 0.35, '#ffd23c', 2.2); this.debris.burst(at, 9, PLATES.Bomber, 6); this.shake(0.6); this.hear('boom', at.x, at.z); this.wreck(at, M.bangRadius, 1.1, null, M.bangShare);
+    for (const a of this.allies) if (!a.dead && Math.hypot(a.x - at.x, a.z - at.z) < M.bangRadius) a.hurt(a.maxHp * 0.6 / (1 - a.dr), { x: a.x - at.x, z: a.z - at.z }, false, true); if (this.stock && Math.hypot(this.stock.x - at.x, this.stock.z - at.z) < M.bangRadius) this.rob(T.raid.defend.bang); }
   /** Something comes down on a marked spot after `t` seconds: a rocket or lightning. */
   strikeAt(x: number, z: number, r: number, t: number, damage: number, meta: number, kind: 'rocket' | 'bolt') { this.strikes.push({ x, z, r, t, damage, meta, kind }); this.telegraph(x, z, r, t); }
   private strikes: { x: number; z: number; r: number; t: number; damage: number; meta: number; kind: 'rocket' | 'bolt' }[] = [];
@@ -192,8 +217,8 @@ export class Raid {
     });
   }
   /** Only a few mutants may shoot in the same moment, however many are alive. */
-  token(e: Enemy) { if (e.role === 'Boss' || this.tokens > 0) { this.tokens--; return true; } return false; }
-  shoot(s: Shot) { this.shots.push({ ...s, age: 0, kind: 'enemy' }); }
+  token(e: Enemy) { if (e.guard) return true; if (e.role === 'Boss' || this.tokens > 0) { this.tokens--; return true; } return false; }
+  shoot(s: Shot, ally = false) { this.shots.push({ ...s, age: 0, kind: ally ? 'ally' : 'enemy' }); }
   telegraph(x: number, z: number, r: number, t: number) { const at = { x, y: 0.07, z }; this.fx.add({ at, size: r * 1.18, life: t, sprite: 'ring', color: '#ff2a1e', glow: 1.7, flat: true }); this.fx.add({ at, size: 0.3, end: r * 1.18, life: t, sprite: 'soft', color: '#ff5a1e', glow: 0.9, flat: true, add: true }); }
 
   /* ---------- rooms ---------- */
@@ -215,11 +240,11 @@ export class Raid {
       r.next -= dt;
       if (r.queue.length && r.next <= 0 && this.alive < R.maxAlive) {
         const far = r.room.spawns.filter(s => s.open <= 0.05).sort((a, b) => Math.hypot(b.ox - p.x, b.oz - p.z) - Math.hypot(a.ox - p.x, a.oz - p.z)), s = far[Math.floor(Math.random() * Math.min(3, far.length))] ?? r.room.spawns[0], u = r.queue.shift()!;
-        s.open = 1; r.next = 0.38; this.enemies.push(new Enemy(this, u.role, u.level, r.room, s)); this.hear('spawn', s.x, s.z); for (let i = 0; i < 6; i++) this.fx.add({ at: { x: s.ox, y: 0.3, z: s.oz }, vel: { x: Math.random() * 3 - 1.5, y: 0.8, z: Math.random() * 3 - 1.5 }, drag: 2, size: 0.3, end: 0.9, life: 0.8, sprite: 'puff', color: '#cfe8d8' });
+        s.open = 1; r.next = this.stock ? 0.8 : 0.38; const e = new Enemy(this, u.role, u.level, r.room, s); if (this.stock && (u.role === 'Grunt' || u.role === 'Bomber')) e.greedy = this.thieves++ % 2 === 0; this.enemies.push(e); this.hear('spawn', s.x, s.z); for (let i = 0; i < 6; i++) this.fx.add({ at: { x: s.ox, y: 0.3, z: s.oz }, vel: { x: Math.random() * 3 - 1.5, y: 0.8, z: Math.random() * 3 - 1.5 }, drag: 2, size: 0.3, end: 0.9, life: 0.8, sprite: 'puff', color: '#cfe8d8' });
         if (isKin(u.role) && T.mutants.kin[u.role].tip && !this.s.met?.includes(u.role)) { (this.s.met ??= []).push(u.role); this.hud.toast(T.mutants.kin[u.role].tip, 'warn', 4.5); }
         if (u.role === 'Boss') { this.hud.banner(this.boss.name, this.boss.line); this.shake(0.6); sound.play('roar'); }
       }
-      if (!r.queue.length && r.wave < r.room.spec.waves.length && this.alive <= R.nextWaveAt) { this.queueWave(r); r.next = 1; this.hud.toast(`Wave ${r.wave} of ${r.room.spec.waves.length}`, 'warn'); }
+      if (!r.queue.length && r.wave < r.room.spec.waves.length && this.alive <= (this.stock ? 0 : R.nextWaveAt)) { this.queueWave(r); r.next = 1; if (this.stock) { r.next = 2.5; this.offerIn = 0.8; } this.hud.toast(`Wave ${r.wave} of ${r.room.spec.waves.length}`, 'warn'); }
       if (!r.done && r.overload < 0 && !r.queue.length && r.help > 0 && this.alive < 4) { r.help--; r.queue.push({ role: 'Grunt', level: r.room.spec.waves[0][0].level }); r.next = 2.4; }
       if (r.done && !this.last && !r.queue.length && !this.alive && r.wave >= r.room.spec.waves.length) this.clearRoom(r);
     }
@@ -237,10 +262,11 @@ export class Raid {
     if (r.state === 'clear' && !r.looted && this.cur && c && Math.hypot(c.x - p.x, c.z - p.z) < 2.6 && p.alive) this.openChest(r);
     if (c && r.looted) c.lid.rotation.x = damp(c.lid.rotation.x, -1.9, 9, dt);
     const h = r.room.haul;
-    if (h) { h.load.update(this.state === 'haul' ? this.stateTime : -1, this.time, r.state === 'clear' && r.looted && this.stateTime < Haul.TIME + 0.25 || undefined); if (r.state === 'clear' && r.looted && this.state === 'play' && p.alive && Math.hypot(h.x - p.x, h.z - p.z) < 2.3) { this.state = 'haul'; this.stateTime = 0; sound.play('beam'); } }
+    if (h) { h.load.update(this.state === 'haul' && !this.stock ? this.stateTime : -1, this.time, !this.stock && r.state === 'clear' && r.looted && this.stateTime < Haul.TIME + 0.25 || undefined); if (!this.stock && r.state === 'clear' && r.looted && this.state === 'play' && p.alive && Math.hypot(h.x - p.x, h.z - p.z) < 2.3) { this.state = 'haul'; this.stateTime = 0; sound.play('beam'); } }
   }
   private clearRoom(r: RoomState) {
     r.state = 'clear'; this.cleared++; this.clock += R.secondsPerRoom; this.xp += R.xpPerRoom * this.scaleXp; this.shots = this.shots.filter(s => s.kind !== 'enemy'); this.strikes = []; sound.play('clear'); this.hud.fight(false); const hq = r.room.spec.type === 'hq';
+    if (this.stock) { this.bankLoot(r); r.looted = true; this.hud.banner('Base defended', `${this.spec.name} runs for the hills`); this.state = 'haul'; this.stateTime = -1; return; }
     this.hud.banner(hq ? 'Base cleared' : 'Room cleared', hq ? 'The ship is coming for the haul' : `+${R.secondsPerRoom} seconds`); if (!r.room.chest) { this.bankLoot(r); r.looted = true; } if (this.rooms.some(x => x.state === 'idle')) this.offerIn = 1.1;
     for (const s of this.slots) if (s) s.reserve = Math.min(s.w.magazine * P.reserveMagazines, s.reserve + s.w.magazine);
   }
@@ -312,10 +338,11 @@ export class Raid {
     if (r.overload > 0) return; r.overload = -1; r.done = true; const at = new THREE.Vector3(c.x, 2.2, c.z); char(c.core!, blast); this.fx.explode(at, 7, blast); for (let i = 0; i < 6; i++) this.fx.explode(new THREE.Vector3(c.x + Math.cos(i * 1.047) * 4.5, 0.8, c.z + Math.sin(i * 1.047) * 4.5), 2.6, blast);
     this.fx.shell(at, 1, 17, 0.8, blast, 2.4); this.debris.burst(at, 26, [this.owner.trim, blast, '#8792b0'], 10); this.shake(1.4); this.hold(0.12); sound.play('boom'); sound.play('slam'); this.wreck(at, BLAST.furnace, 1.5, null); for (const e of this.enemies) if (!e.dead) { const dx = e.x - c.x, dz = e.z - c.z, l = Math.hypot(dx, dz) || 1; e.hurt(1e6, { x: dx / l * 2.4, z: dz / l * 2.4 }, false); }
   }
-  onKill(e: Enemy, head: boolean, iced = false, dir = { x: 0, z: 0 }) {
-    const p = this.player, mid = { x: e.x, y: e.height * 0.65, z: e.z }; this.hold(head || e.role === 'Boss' ? 0.08 : 0.045); if (head) this.fovNow -= 3; const r = this.room, dive = p.dive > 0 && this.skills.find(k => k.id === 'dive'); if (dive) dive.ready -= 3;
+  onKill(e: Enemy, head: boolean, iced = false, dir = { x: 0, z: 0 }, byGuard = false) {
+    const p = this.player, mid = { x: e.x, y: e.height * 0.65, z: e.z }; if (!byGuard) this.hold(head || e.role === 'Boss' ? 0.08 : 0.045); if (head) this.fovNow -= 3; const r = this.room, dive = p.dive > 0 && this.skills.find(k => k.id === 'dive'); if (dive) dive.ready -= 3;
     if (p.alive && this.state === 'play' && !this.last && r.state === 'fight' && r.done && !r.queue.length && r.wave >= r.room.spec.waves.length && !this.alive) this.endFight(e);
     if (iced) { this.debris.burst(mid, 14, ['#9fe6ff', '#dff7ff', '#4ab4ea'], 5); this.fx.shell(mid, 0.3, 3, 0.4, '#8fe8ff', 2); sound.play('frost'); this.blast(new THREE.Vector3(mid.x, mid.y, mid.z), 3, e.maxHp * 0.8, e); } else this.debris.burst(mid, e.role === 'Boss' ? 20 : 6, PLATES[e.role], 4.2, { x: dir.x * 0.4, z: dir.z * 0.4 });
+    if (byGuard) { this.xp += R.xpPerKill[e.role] * 0.5; this.hear('kill', e.x, e.z); this.fx.stain(e.x, e.z, 0.7 * e.scale, '#1d6b34'); return; }
     this.kills++; this.relief = 1.25; if (head) this.headshots++; this.chain(R.xpPerKill[e.role] * (1 + 0.5 * (e.level - 1))); this.hear('kill', e.x, e.z);
     if (this.has('drain') && p.alive) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.06 * this.has('drain')); if (this.has('chill') && this.kills % 10 === 0) this.freezeAll(9, 2.6, 0);
     if (head && this.has('pop')) { this.fx.explode(new THREE.Vector3(mid.x, mid.y, mid.z), 2.4, '#ffb02e'); this.hear('boom', e.x, e.z); this.blast(new THREE.Vector3(mid.x, mid.y, mid.z), 3.6, e.maxHp * 1.1 / (1 - e.dr), e); } this.hud.mark('kill'); this.hud.kill(e.name, head); const h = new THREE.Vector3(e.x, e.height * 0.7, e.z); this.fx.blood(h, new THREE.Vector3(0, 0, 0), 12, '#3dbb52'); this.fx.stain(e.x, e.z, 0.7 * e.scale, '#1d6b34');
@@ -465,14 +492,15 @@ export class Raid {
     const p = this.player, low = p.feet + p.lift * p.lay, top = p.feet + THREE.MathUtils.lerp((1.8 - p.crouch * 0.55) * (p.dodge > 0 ? 0.6 : 1), p.lift + 0.5, p.lay), before = this.shots;
     this.shots = before.filter(s => {
       s.age += dt; const v = s.dir.clone().multiplyScalar(s.speed); if (s.gravity) v.y -= s.gravity * dt; s.speed = v.length(); s.dir.copy(v).divideScalar(s.speed || 1); const step = s.speed * dt, wall = rayWorld(s.at, s.dir, step, this.solids);
-      let hit = wall < step ? wall : -1, me = false;
-      if (s.kind === 'enemy') { if (p.alive && !s.splash) { const t = rayCapsule(s.at, s.dir, p.x, p.z, low, top, 0.4); if (t < (hit < 0 ? step : hit)) { hit = t; me = true; } } } else { const h = this.hitEnemy(s.at, s.dir, hit < 0 ? step : hit); if (h.e) hit = h.dist; }
+      let hit = wall < step ? wall : -1, me = false, who: Enemy | null = null;
+      if (s.kind === 'enemy') { if (p.alive && !s.splash) { const t = rayCapsule(s.at, s.dir, p.x, p.z, low, top, 0.4); if (t < (hit < 0 ? step : hit)) { hit = t; me = true; } } if (!s.splash) for (const a of this.allies) { if (a.dead) continue; const t = rayCapsule(s.at, s.dir, a.x, a.z, 0, a.top, a.radius); if (t < (hit < 0 ? step : hit)) { hit = t; me = false; who = a; } } } else { const h = this.hitEnemy(s.at, s.dir, hit < 0 ? step : hit); if (h.e) { hit = h.dist; who = h.e; } }
       if (s.kind === 'enemy' && this.shield) { const t = this.shield.stops(s.at, s.dir, hit < 0 ? step : hit); if (t < Infinity) { const at = s.at.addScaledVector(s.dir, t); this.shield.ripple(at); this.hear('ping', at.x, at.z); this.fx.add({ at, size: 0.25, end: 0.7, life: 0.18, sprite: 'star', color: '#8affe0', glow: 2 }); if (s.splash) { this.fx.explode(at, s.splash * 0.8); this.hear('boom', at.x, at.z); } return false; } }
-      if (hit < 0) { s.at.addScaledVector(s.dir, step); if (s.kind !== 'enemy' || s.splash) this.fx.add({ at: s.at, size: s.kind === 'fire' ? 0.45 : 0.16, end: 0.04, life: 0.35, sprite: 'puff', color: s.kind === 'grenade' ? '#d8d2c8' : '#ff8a1f', glow: s.kind === 'grenade' ? 0.8 : 1.8 }); return s.age < 6; }
+      if (hit < 0) { s.at.addScaledVector(s.dir, step); if ((s.kind !== 'enemy' && s.kind !== 'ally') || s.splash) this.fx.add({ at: s.at, size: s.kind === 'fire' ? 0.45 : 0.16, end: 0.04, life: 0.35, sprite: 'puff', color: s.kind === 'grenade' ? '#d8d2c8' : '#ff8a1f', glow: s.kind === 'grenade' ? 0.8 : 1.8 }); return s.age < 6; }
       s.at.addScaledVector(s.dir, Math.max(0, hit - 0.05));
       if (me) this.hurtPlayer(s.damage, s.meta, p.x - s.dir.x * 9, p.z - s.dir.z * 9);
       else if (s.splash) { this.fx.explode(s.at, s.splash * 0.8, s.kind === 'fire' ? '#ff4a14' : '#ff8a1f'); const d = Math.hypot(s.at.x - p.x, s.at.z - p.z); this.shake(1.1 / (1 + d * 0.12)); this.hear('boom', s.at.x, s.at.z);
         if (s.kind === 'enemy') { if (d < s.splash && p.dodge <= 0 && !(this.shield?.covers(p) && !this.shield.covers(s.at))) this.hurtPlayer(s.damage, s.meta, s.at.x, s.at.z); } else { this.blast(s.at, s.splash, s.damage * (s.kind === 'fire' ? 1.5 : 1)); if (s.kind === 'fire') for (const e of this.enemies) if (!e.dead && Math.hypot(e.x - s.at.x, e.z - s.at.z) < s.splash + e.radius) { e.burn = s.meta; e.burnDps = damageTaken(s.damage * 0.6, e.dr); } } }
+      else if (who && (who as Enemy).hurt(s.damage, s.dir, false, false, s.kind === 'ally')) this.fx.blood(s.at, s.dir, 3, '#3dbb52');
       else this.fx.spark(s.at, s.color);
       return false;
     });
@@ -480,10 +508,10 @@ export class Raid {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), z = new THREE.Vector3(0, 0, 1), col = new THREE.Color(); let n = 0;
     const put = (at: THREE.Vector3, d: THREE.Vector3, len: number, wide: number, color: string, k: number) => { if (n >= 160) return; m.compose(at, q.setFromUnitVectors(z, d), new THREE.Vector3(wide, wide, len)); this.bolts.setMatrixAt(n, m); this.bolts.setColorAt(n++, col.set(color).multiplyScalar(k)); };
     for (const s of this.shots) put(s.at, s.dir, s.splash ? 0.4 * s.size * 0.4 : 1.25 * Math.sqrt(s.size), 0.085 * s.size, s.kind === 'enemy' && this.dying > 0.4 ? '#ff0408' : s.color, 3);
-    for (const e of this.enemies) if (!e.dead) {
+    for (const e of this.bodies) if (!e.dead) {
       const line = (a: THREE.Vector3, b: THREE.Vector3, w: number, c: string, k: number) => { const d = b.clone().sub(a), l = d.length(); put(a.clone().addScaledVector(d, 0.5), d.divideScalar(l || 1), l, w, c, k); };
       if (e.healing) line(e.rig.muzzleWorld(new THREE.Vector3()), new THREE.Vector3(e.healing.x, e.healing.height * 0.6, e.healing.z), 0.07 + Math.sin(this.time * 25) * 0.02, '#4dff2e', 1.6);
-      if (e.role === 'Sniper' && e.windup > 0) { const a = e.rig.muzzleWorld(new THREE.Vector3()), b = new THREE.Vector3(p.x, p.feet + 1.25 - p.crouch * 0.45, p.z); line(a, b, 0.02 + e.windup * 0.05, '#ff1a2e', 0.8 + e.windup * 2 * (e.windup > 0.7 && Math.sin(this.time * 50) > 0 ? 1.6 : 1)); }
+      if (e.role === 'Sniper' && e.windup > 0) { const a = e.rig.muzzleWorld(new THREE.Vector3()), b = new THREE.Vector3(e.foe.x, e.foe.feet + 1.25 - e.foe.crouch * 0.45, e.foe.z); line(a, b, 0.02 + e.windup * 0.05, e.guard ? '#4cc3ff' : '#ff1a2e', 0.8 + e.windup * 2 * (e.windup > 0.7 && Math.sin(this.time * 50) > 0 ? 1.6 : 1)); }
     }
     this.bolts.count = n; this.bolts.instanceMatrix.needsUpdate = true; this.bolts.instanceColor!.needsUpdate = true;
   }
@@ -530,12 +558,12 @@ export class Raid {
     if (this.away >= 0) { this.away += dt; const s = this.rooms[0].room.ship!, g = s.group.position; s.leave(this.away, this.time); if (this.away < 5) sound.engine(s.power, Math.hypot(this.rooms[0].room.x + g.x - this.camera.position.x, g.y, this.rooms[0].room.z + g.z - this.camera.position.z)); if (this.away > 7) this.away = -1; }
     this.time += dt; this.stateTime += dt; const p = this.player; this.tokens = Math.min(3, this.tokens + dt * (R.shotsPerSec + R.shotsPerLevel * this.spec.level));
     if (this.state === 'play') {
-      if (this.last) this.updateFinale(real); else this.updatePlayer(dt, real); this.clock -= dt; const c = Math.ceil(this.clock); if (c <= 10 && c !== this.lastTick && c >= 0) { this.lastTick = c; sound.play('tick'); } if (this.clock <= 0) { this.hud.toast('Out of time', 'warn'); this.end(false); }
+      if (this.last) this.updateFinale(real); else this.updatePlayer(dt, real); if (!this.stock) this.clock -= dt; const c = Math.ceil(this.clock); if (c <= 10 && c !== this.lastTick && c >= 0) { this.lastTick = c; sound.play('tick'); } if (this.clock <= 0) { this.hud.toast('Out of time', 'warn'); this.end(false); }
     } else if (this.state === 'dead') { p.vx = p.vz = 0; if (this.stateTime > 3) { if (this.lives >= 0) this.revive(); else this.end(false); } }
     else if (this.state === 'haul') { // the hero stays on the ground and watches it go
       const h = this.room.room.haul!, by = Math.atan2(h.x - p.x, h.z - p.z) - p.yaw, t = this.stateTime; p.vx = damp(p.vx, 0, 12, dt); p.vz = damp(p.vz, 0, 12, dt); p.sprint = p.aim = p.crouch = 0; p.yaw += Math.atan2(Math.sin(by), Math.cos(by)) * (1 - Math.exp(-dt * 5)); p.pitch = damp(p.pitch, 0.16, 3, dt); if (t >= 1.5 && t - dt < 1.5) this.hud.fade(true, 0.7); if (t > 2.25) this.end(true); }
     this.updateDive(dt); this.updateFeet(dt); p.throwing = Math.max(0, p.throwing - dt * 2.4);
-    this.updateRooms(dt); for (const e of this.enemies) e.update(dt); this.enemies = this.enemies.filter(e => { if (e.dead && e.rig.fallTime > 8) { this.scene.remove(e.rig.root); e.rig.dispose(); return false; } return true; });
+    this.updateRooms(dt); for (const e of this.bodies) e.update(dt); const stays = (e: Enemy) => { if (e.dead && e.rig.fallTime > 8) { this.scene.remove(e.rig.root); e.rig.dispose(); return false; } return true; }; this.enemies = this.enemies.filter(stays); this.allies = this.allies.filter(stays);
     const s = Math.sin(p.yaw), c = Math.cos(p.yaw); if (p.alive) { this.rig.root.position.set(p.x, p.feet, p.z); const to = p.dodge > 0 && p.roll ? Math.atan2(p.ddx, p.ddz) - p.yaw : 0; this.twist = damp(this.twist, Math.atan2(Math.sin(to), Math.cos(to)), p.dodge > 0 ? 26 : 13, dt); this.rig.root.rotation.y = p.yaw + this.twist; }
     this.pose = { vx: p.dodge > 0 || p.lay > 0.5 ? 0 : p.vx * c - p.vz * s, vz: p.dodge > 0 || p.lay > 0.5 ? 0 : p.vx * s + p.vz * c, crouch: Math.max(p.crouch, p.land * 0.7) * (1 - p.lay), lay: p.lay, layX: p.ddx * c - p.ddz * s, layZ: p.ddx * s + p.ddz * c, lift: p.lift, pitch: -p.pitch, aim: Math.max(p.aim, this.input.buttons.has(0) ? 0.6 : 0), sprint: p.sprint, reload: p.reload > 0 ? p.reload : 0, roll: p.dodge > 0 && p.roll ? 1 - p.dodge : 0, dash: p.dodge > 0 && !p.roll ? 1 - p.dodge : 0, dashX: p.ddx * c - p.ddz * s, dashZ: p.ddx * s + p.ddz * c, throwing: p.throwing, jump: p.air ? 1 : 0, rise: p.vy, dt }; this.rig.update(this.pose);
     this.updateGadgets(dt); this.updateProps(dt); this.debris.update(dt); this.updateShots(dt); this.updateStrikes(dt); this.updateLoot(dt); this.fx.update(dt); this.updateCamera(real); this.updateDying(real); this.updateLight(dt, this.time < 0.1); this.hud.update(real);
@@ -544,12 +572,12 @@ export class Raid {
 
   /** The raid is decided. Whoever is still standing gets a ride home first. */
   end(win: boolean) {
-    if (this.state === 'over' || this.state === 'ride') return; this.won = win; this.seconds = this.time - this.began; if (this.spec.drill || !this.player.alive) this.finish(win); else { this.hud.fade(false, 0.1); this.board('pickup'); }
+    if (this.state === 'over' || this.state === 'ride') return; this.won = win; this.seconds = this.time - this.began; if (atHome(this.spec) || !this.player.alive) this.finish(win); else { this.hud.fade(false, 0.1); this.board('pickup'); }
   }
   private finish(win: boolean) {
-    this.state = 'over'; const keep = win ? 1 : R.retreatKeep, loot: Cost = {}; if (win) { for (const d of this.drops) this.found.push(d.item); this.xp += R.xpWin * this.scaleXp; if (!this.spec.drill) this.loot.gold = (this.loot.gold ?? 0) + T.economy.goldPerRaid * (this.spec.rival ? 2 : 1); }
+    this.state = 'over'; const keep = win ? 1 : R.retreatKeep, loot: Cost = {}; if (win) { for (const d of this.drops) this.found.push(d.item); this.xp += R.xpWin * this.scaleXp; if (!this.spec.drill) this.loot.gold = (this.loot.gold ?? 0) + T.economy.goldPerRaid * (this.spec.rival || this.spec.defend ? 2 : 1); }
     for (const [k, v] of Object.entries(this.loot)) loot[k as Res] = Math.round(v! * keep);
-    this.result = { name: this.spec.name, win, drill: this.spec.drill, rival: this.spec.rival, xp: Math.round(this.xp), loot, weapons: this.found, kills: this.kills, headshots: this.headshots, streak: this.streak.best, seconds: Math.round(this.seconds), rooms: this.cleared }; this.onEnd(this.result);
+    this.result = { name: this.spec.name, win, drill: this.spec.drill, rival: this.spec.rival, defend: this.spec.defend, deaths: R.resurrections - this.lives, xp: Math.round(this.xp), loot, weapons: this.found, kills: this.kills, headshots: this.headshots, streak: this.streak.best, seconds: Math.round(this.seconds), rooms: this.cleared }; this.onEnd(this.result);
   }
   dispose() {
     sound.slow(1); sound.dull(0); this.hud.stop(); this.fx.clear(); const u = this.pipe.look.uniforms; u.uDying.value = u.uBeat.value = u.uHurt.value = u.uRage.value = u.uGrey.value = u.uFrost.value = 0; release(this.scene);

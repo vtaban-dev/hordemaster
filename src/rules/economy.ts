@@ -1,11 +1,13 @@
 import {
   armor, BUILDINGS, BUILDING_INFO, GUARD_ROLES, guardCapacity, healthAt, levelOf, MUTANTS, mutant, QUESTS, RES, SKILLS, SKILL_INFO,
-  staminaAt, T, TECHS, weapon, type BuildingType, type Cost, type GuardRole, type Res, type SkillId, isBossBase,
+  staminaAt, T, TECHS, weapon, type BuildingType, type Cost, type GuardRole, type Res, type SkillId, isBossBase, NPC_BASES, type NpcBase,
 } from './data';
 import { gearOf, MAX_PART_LEVEL, PART_NAME, PART_SLOTS, partCost, partName, partScrap, partUpgrade, rollPart, type ArmorPart, type Look, type PartSlot } from './armor';
 import { fits, makeTerrain, type Placed } from './layout';
 import { makeWeapon, stats, type WeaponItem } from './loot';
+import { rivalBases } from './raidspec';
 import { rng } from './rng';
+import { earned, starCount } from './stars';
 
 export interface Building extends Placed { level: number; since: number; guards: Partial<Record<GuardRole, number>> }
 export type JobKind = 'build' | 'research' | 'workshop' | 'mutant';
@@ -23,7 +25,7 @@ export interface GameState {
   skills: Partial<Record<SkillId, number>>;
   techs: string[]; mutants: Partial<Record<GuardRole, number>>;
   jobs: Partial<Record<JobKind, Job>>;
-  quest: number; progress: number; cleared: Record<string, number>; rivalSeed: number; /** Special mutants already met, so each is introduced once. */ met?: string[];
+  quest: number; progress: number; cleared: Record<string, number>; rivalSeed: number; /** Special mutants already met, so each is introduced once. */ met?: string[]; /** A horde master on the way to the player's base. */ revenge?: NpcBase; /** Stars won, one bit each, by base. */ stars?: Record<string, number>;
   settings: { music: number; sfx: number; sensitivity: number; quality: 'high' | 'low'; view?: View; /** Phones: pull the aim to the nearest mutant (on unless switched off), and shoot by itself when it is there. */ aimAssist?: boolean; autoFire?: boolean };
 }
 
@@ -305,10 +307,15 @@ export function setGuards(s: GameState, b: Building, role: GuardRole, count: num
 }
 
 /* ---------- raids and quests ---------- */
-export interface RaidResult { name: string; win: boolean; drill: boolean; rival: boolean; xp: number; loot: Cost; weapons: WeaponItem[]; kills: number; headshots: number; /** Most kills in a row. */ streak: number; seconds: number; rooms: number }
-export interface RaidOutcome { levelBefore: number; levelAfter: number; scrapped: number; parts: ArmorPart[] }
+export interface RaidResult { name: string; win: boolean; drill: boolean; rival: boolean; xp: number; loot: Cost; weapons: WeaponItem[]; kills: number; headshots: number; /** Most kills in a row. */ streak: number; seconds: number; rooms: number; deaths: number; defend?: boolean }
+export interface RaidOutcome { levelBefore: number; levelAfter: number; scrapped: number; parts: ArmorPart[]; /** What the attackers got away with. */ lost?: Cost; /** Stars of this base now, and the ones that are new. */ stars?: { now: number; fresh: number } }
+/** Gold for every new star. */
+export const STAR_GOLD = 25;
+export const starsOf = (s: GameState, name: string) => s.stars?.[name] ?? (s.cleared[name] ? 1 : 0);
+/** Attackers who win, or are paid off, take a share of everything but gold. */
+export function plunder(s: GameState): Cost { const out: Cost = {}; delete s.revenge; for (const k of RES) { const n = Math.floor(s.res[k] * T.raid.defend.plunder); if (n) { s.res[k] -= n; out[k] = n; } } return out; }
 export function applyRaid(s: GameState, r: RaidResult): RaidOutcome {
-  const levelBefore = playerLevel(s);
+  const levelBefore = playerLevel(s), first = !s.cleared[r.name], at = NPC_BASES.findIndex(b => b.name === r.name);
   let scrapped = 0; const parts: ArmorPart[] = [];
   if (!r.drill) {
     s.xp += Math.round(r.xp);
@@ -319,15 +326,23 @@ export function applyRaid(s: GameState, r: RaidResult): RaidOutcome {
       else { s.res.machinery += scrapValue(item); scrapped++; }
     }
     // a base taken for the first time and every rival hold a piece of armor; the rest only sometimes
-    const sure = r.rival || !s.cleared[r.name], dice = rng(s.seed + s.nextId * 104729 + s.xp);
+    const sure = r.rival || r.defend || !s.cleared[r.name], dice = rng(s.seed + s.nextId * 104729 + s.xp);
     if (r.win && (sure || dice() < T.armor.dropChance)) {
       const p = rollPart(dice, s.nextId++, playerLevel(s), isBossBase(r.name) ? 2 : 1);
       if (s.parts.length < partBag(s)) { s.parts.push(p); parts.push(p); } else { s.res.machinery += partScrap(p); scrapped++; }
     }
+    // a beaten rival comes to visit, and so does somebody after every third base of the road
+    if (r.win && !r.defend && !s.revenge && (r.rival || (first && at % 3 === 2))) { const all = rivalBases(levelBefore, s.rivalSeed); s.revenge = all.find(b => b.name === r.name) ?? all[1]; }
     if (r.win && r.rival) s.rivalSeed++;
   }
+  if (r.defend) { const lost = r.win ? undefined : plunder(s); delete s.revenge; return { levelBefore, levelAfter: playerLevel(s), scrapped, parts, lost }; }
+  let stars: RaidOutcome['stars'];
+  if (r.win && !r.rival && at >= 0) {
+    const had = starsOf(s, r.name), now = had | earned(r), fresh = now & ~had; (s.stars ??= {})[r.name] = now; stars = { now, fresh }; s.res.gold += starCount(fresh) * STAR_GOLD;
+    if (now === 7 && fresh) { const p = rollPart(rng(s.seed + s.nextId * 7919), s.nextId++, playerLevel(s), 2); if (s.parts.length < partBag(s)) { s.parts.push(p); parts.push(p); } else { s.res.machinery += partScrap(p); scrapped++; } }
+  }
   if (r.win) s.cleared[r.name] = (s.cleared[r.name] ?? 0) + 1;
-  return { levelBefore, levelAfter: playerLevel(s), scrapped, parts };
+  return { levelBefore, levelAfter: playerLevel(s), scrapped, parts, stars };
 }
 
 export function notify(s: GameState, type: 'collect' | 'produce', target: string) {
