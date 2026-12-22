@@ -177,8 +177,8 @@ export const staminaAt = (level: number) => T.player.staminaBase + T.player.stam
 
 /* ---------- computer bases ---------- */
 export interface WaveUnit { role: Role; level: number; count: number }
-/** What a room asks of the player. Without one it is an arena: the doors lock and the mutants come in waves. In the others the doors stay open and the crew knows nothing yet: `patrol` indoors, `yard` under the open sky. In `quiet` there is nobody. */
-export type Mood = 'patrol' | 'yard' | 'quiet';
+/** What a room asks of the player. Without one it is an arena: the doors lock and the mutants come in waves. In the others the doors stay open and the crew knows nothing yet: `patrol` indoors, `maze` in corridors, `yard` under the open sky. In `quiet` there is nobody. */
+export type Mood = 'patrol' | 'maze' | 'yard' | 'quiet';
 export interface NpcRoom { type: BuildingType; waves: WaveUnit[][]; mood?: Mood; /** Something to read, left behind by the crew. */ note?: string }
 export interface NpcBase { name: string; faction: string; level: number; rooms: NpcRoom[]; blurb: string }
 
@@ -218,10 +218,11 @@ export const isBossBase = (name: string) => Object.values(BOSSES).some(b => b.na
     const entries = [...rooms.get(base.name)!].map(([k, waves]): NpcRoom => ({ type: ROOM_TYPE(k), waves: waves.filter(Boolean) }));
     base.rooms = [...entries.filter(e => e.type !== 'hq'), ...entries.filter(e => e.type === 'hq')];
   }
-  // The first base with ups and downs: slip in, one fight behind locked doors, a breather, the yard, the finale.
+  // The first base with ups and downs: slip in, clear the corridors, one fight behind locked doors, a breather, the yard, the finale.
   const paced = NPC_BASES.find(b => b.name === 'Miners 2')!, [forge, hq] = paced.rooms, g = (role: Role, count: number): WaveUnit => ({ role, level: 1, count });
   paced.rooms = [
-    { type: 'junk', mood: 'patrol', waves: [[g('Grunt', 3)]] }, forge,
+    { type: 'junk', mood: 'patrol', waves: [[g('Grunt', 3)]] },
+    { type: 'workshop', mood: 'maze', waves: [[g('Grunt', 5)]] }, forge,
     { type: 'armory', mood: 'quiet', waves: [], note: 'Day 212. The Foreman says the drill is safe. The Foreman says it from the other side of the yard. Snipers get the good chairs now. Whoever took my mug: I know where you sleep.' },
     { type: 'silo', mood: 'yard', waves: [[g('Grunt', 2), g('Sniper', 2)]] }, hq,
   ];

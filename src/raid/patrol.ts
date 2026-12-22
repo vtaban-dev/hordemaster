@@ -35,15 +35,15 @@ export function post(raid: Raid, r: RoomState) {
   const cells = room.nav.freeCells.filter(c => off(c, gate) > 12), taken: { x: number; z: number }[] = [], reach = (c: { x: number; z: number }) => room.nav.path(c.x, c.z, gate.x, gate.z).length > 0;
   const choose = (ok: (c: { x: number; z: number }) => boolean, score: (c: { x: number; z: number }) => number) => { let best = null as { x: number; z: number } | null, top = -Infinity; for (let i = 0; i < 60; i++) { const c = cells[Math.floor(Math.random() * cells.length)], s = score(c); if (s > top && ok(c) && reach(c)) { best = c; top = s; } } return best; };
   for (const u of room.spec.waves.flat()) for (let i = 0; i < u.count; i++) {
-    const still = u.role === 'Sniper', at = choose(c => taken.every(t => off(t, c) > 7), c => still ? off(c, gate) + rnd(0, 5) : rnd(0, 1)) ?? cells[0]; taken.push(at);
+    const still = u.role === 'Sniper', at = choose(c => taken.every(t => off(t, c) > 7), c => still ? off(c, gate) + rnd(0, 5) : rnd(0, 1)) ?? cells.find(reach) ?? gate; taken.push(at);
     const points = [at]; if (!still) for (let k = 0; k < 2; k++) { const c = choose(q => points.every(t => off(t, q) > 4 && off(t, q) < 13), () => Math.random()); if (c) points.push(c); }
     const yaw = still ? Math.atan2(gate.x - at.x, gate.z - at.z) : rnd(-Math.PI, Math.PI), e = new Enemy(raid, u.role, u.level, room, { x: at.x, z: at.z, ox: at.x, oz: at.z }).place(at.x, at.z, yaw); e.beat = { points, yaw }; e.settle(); raid.enemies.push(e);
   }
 }
 
 const unaware = (raid: Raid) => raid.enemies.filter(e => e.watch && !e.dead);
-/** A bang that can be heard as far as `r`. */
-export function noise(raid: Raid, x: number, z: number, r: number) { for (const e of unaware(raid)) if (Math.hypot(e.x - x, e.z - z) < r) e.watch!.rouse(rnd(0.2, 0.6)); }
+/** A bang that can be heard as far as `r`; partitions swallow some of it. */
+export function noise(raid: Raid, x: number, z: number, r: number) { for (const e of unaware(raid)) if (Math.hypot(e.x - x, e.z - z) < r * (e.room.spec.mood === 'maze' ? 0.6 : 1)) e.watch!.rouse(rnd(0.2, 0.6)); }
 /** One goes down. Whoever stands near and looks that way sees it. */
 export function witness(raid: Raid, dead: Enemy) {
   for (const e of unaware(raid)) { const dx = dead.x - e.x, dz = dead.z - e.z, d = Math.hypot(dx, dz); if (e !== dead && e.room === dead.room && d < Q.witness && turned(e.yaw, Math.atan2(dx, dz)) < Q.cone && sees(e.eye, { x: dead.x, y: 1, z: dead.z }, e.room.solids)) e.watch!.rouse(rnd(0.5, 1)); }

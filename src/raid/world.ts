@@ -99,10 +99,9 @@ export function raySphere(o: Vec, d: Vec, c: Vec, r: number): number {
 
 /** One walkable grid per room, one-metre cells, searched with A*. */
 export class NavGrid {
-  static readonly N = 40;
-  private blocked = new Uint8Array(NavGrid.N * NavGrid.N);
-  constructor(private cx: number, private cz: number, solids: Solid[], apothem: number, radius = 0.55) {
-    const N = NavGrid.N;
+  private n: number; private blocked: Uint8Array;
+  constructor(private cx: number, private cz: number, solids: Solid[], apothem: number, radius = 0.55, /** Metres per cell. */ private step = 1) {
+    const N = this.n = Math.round(40 / step); this.blocked = new Uint8Array(N * N);
     for (let i = 0; i < N * N; i++) {
       const p = this.at(i), dx = p.x - cx, dz = p.z - cz;
       for (let k = 0; k < 6; k++) if (dx * Math.cos(k * Math.PI / 3) + dz * Math.sin(k * Math.PI / 3) > apothem - radius - 0.3) this.blocked[i] = 1;
@@ -111,17 +110,17 @@ export class NavGrid {
       if (Math.hypot(q.x - p.x, q.z - p.z) > 0.12) this.blocked[i] = 1;
     }
   }
-  private at(i: number) { const N = NavGrid.N; return { x: this.cx + (i % N) - N / 2 + 0.5, z: this.cz + Math.floor(i / N) - N / 2 + 0.5 }; }
+  private at(i: number) { const N = this.n; return { x: this.cx + ((i % N) - N / 2 + 0.5) * this.step, z: this.cz + (Math.floor(i / N) - N / 2 + 0.5) * this.step }; }
   private cell(x: number, z: number) {
-    const N = NavGrid.N, c = Math.max(0, Math.min(N - 1, Math.floor(x - this.cx + N / 2))), r = Math.max(0, Math.min(N - 1, Math.floor(z - this.cz + N / 2)));
+    const N = this.n, c = Math.max(0, Math.min(N - 1, Math.floor((x - this.cx) / this.step + N / 2))), r = Math.max(0, Math.min(N - 1, Math.floor((z - this.cz) / this.step + N / 2)));
     return r * N + c;
   }
   free(x: number, z: number) { return !this.blocked[this.cell(x, z)]; }
   /** Nearest walkable cell to a point. */
   private snap(i: number): number {
     if (!this.blocked[i]) return i;
-    const N = NavGrid.N, c = i % N, r = Math.floor(i / N);
-    for (let R = 1; R < 8; R++) for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) {
+    const N = this.n, c = i % N, r = Math.floor(i / N);
+    for (let R = 1; R < 8 / this.step; R++) for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) {
       if (Math.max(Math.abs(x), Math.abs(y)) !== R) continue;
       const cc = c + x, rr = r + y;
       if (cc >= 0 && rr >= 0 && cc < N && rr < N && !this.blocked[rr * N + cc]) return rr * N + cc;
@@ -131,7 +130,7 @@ export class NavGrid {
   get freeCells() { const out: { x: number; z: number }[] = []; for (let i = 0; i < this.blocked.length; i++) if (!this.blocked[i]) out.push(this.at(i)); return out; }
 
   path(ax: number, az: number, bx: number, bz: number): { x: number; z: number }[] {
-    const N = NavGrid.N, start = this.snap(this.cell(ax, az)), goal = this.snap(this.cell(bx, bz));
+    const N = this.n, start = this.snap(this.cell(ax, az)), goal = this.snap(this.cell(bx, bz));
     if (start === goal) return [{ x: bx, z: bz }];
     const g = new Float32Array(N * N).fill(Infinity), from = new Int32Array(N * N).fill(-1), heap: [number, number][] = [[0, start]];
     const gx = goal % N, gz = Math.floor(goal / N);

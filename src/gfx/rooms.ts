@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CELL, maze, type Edge } from '../rules/maze';
 import { BUILDING_INFO, RES, type BuildingType } from '../rules/data';
 import type { RoomSpec } from '../rules/raidspec';
 import { rng, type Rng } from '../rules/rng';
@@ -87,6 +88,31 @@ class Builder {
     kit.pop(); this.block(x, z, rot, 2.95, 1.55, tall ? 2.3 : 1.2);
   }
   feature(x: number, z: number, rot: number) { this.kit.push([x, 0, z], [0, rot, 0]); const h = feature(this.kit, { ...this.t, type: this.type }, this.rand); this.kit.pop(); this.block(x, z, rot, 2.8, 1.5, h); }
+  /** Corridors between steel partitions, taller than anybody but well below the roof. */
+  maze(from: number, to: number) {
+    const { kit, t, rand } = this, m = maze(rand, from, to), L = CELL * 2 / Math.sqrt(3), H = 3.9; let n = 0;
+    const frame = (e: Edge, f: () => void) => { kit.push([e.x, 0, e.z], [0, -e.side * Math.PI / 3 - Math.PI / 2, 0]); f(); kit.pop(); };
+    for (const e of m.walls) { const look = n++ % 4; frame(e, () => {
+      kit.box(L + 0.1, 0.45, 0.62, { color: t.trim, panel: 0.6, at: [0, 0.22, 0] }, 0.08); kit.box(L, H - 0.6, 0.36, { color: t.wall, panel: 1, at: [0, H / 2, 0] }, 0.05); kit.box(L + 0.1, 0.3, 0.6, { color: t.trim, at: [0, H - 0.12, 0] }, 0.08); kit.pipe([-L / 2, H + 0.16, 0], [L / 2, H + 0.16, 0], 0.1, { color: t.paint, gloss: 1 });
+      for (const f of [-1, 1]) { kit.box(L - 0.5, 0.5, 0.08, { color: t.paint, panel: 0.6, at: [0, 1.05, f * 0.2] }, 0.03); kit.box(L - 0.7, 0.07, 0.08, { color: t.accent, glow: 1.6, at: [0, 3.3, f * 0.2] }, 0.02);
+        if (look === 0) { kit.box(1.5, 1, 0.14, { color: '#dfe5f2', panel: 0.6, at: [0, 2.2, f * 0.22] }, 0.08); for (let i = 0; i < 4; i++) kit.box(1.1, 0.08, 0.1, { color: t.trim, at: [0, 1.9 + i * 0.2, f * 0.3], rot: [f * 0.5, 0, 0] }, 0.02); }
+        else if (look === 1) for (const y of [1.75, 2.1, 2.45]) kit.pipe([-L / 2 + 0.2, y, f * 0.3], [L / 2 - 0.2, y, f * 0.3], 0.09, { color: ['#aab4ce', t.paint, '#ffb000'][Math.round((y - 1.75) / 0.35)], gloss: 1 });
+        else if (look === 2) { kit.box(0.9, 1.3, 0.24, { color: '#56628a', panel: 0.7, at: [-0.7, 2.15, f * 0.26] }, 0.06); for (let i = 0; i < 3; i++) kit.box(0.12, 0.12, 0.06, { color: ['#ff4a3c', '#ffc83c', '#4fe08a'][i], glow: 1.6, at: [-0.95 + i * 0.25, 2.55, f * 0.4] }, 0.02); kit.box(1, 0.6, 0.1, { color: '#ffb000', at: [0.9, 2.3, f * 0.22] }, 0.03); } }
+      }); this.solids.push(boxSolid(e.x, e.z, -e.side * Math.PI / 3 - Math.PI / 2, L / 2 + 0.05, 0.3, H + 0.2)); }
+    for (const e of [...m.walls, ...m.gaps]) for (const s of [-1, 1]) { // posts where the partitions meet
+      const a = e.side * Math.PI / 3, x = e.x - Math.sin(a) * s * L / 2, z = e.z + Math.cos(a) * s * L / 2; if (!this.posts.every(p => Math.hypot(p.x - x, p.z - z) > 0.3)) continue; this.posts.push({ x, z });
+      kit.cyl(0.42, H + 0.5, { color: t.trim, panel: 0.5, at: [x, (H + 0.5) / 2, z] }, 6); kit.cyl(0.47, 0.3, { color: '#ffb000', at: [x, 0.75, z] }, 6); kit.cyl(0.3, 0.1, { color: t.accent, glow: 1.8, at: [x, H + 0.55, z] }, 6); this.solids.push(cylSolid(x, z, 0.42, H + 0.5));
+    }
+    for (const e of m.gaps) frame(e, () => { kit.box(L, 0.55, 0.6, { color: t.trim, panel: 0.6, at: [0, H - 0.25, 0] }, 0.1); kit.box(1.5, 0.2, 0.66, { color: '#5affc8', glow: 1.7, at: [0, H - 0.25, 0] }, 0.04); });
+    // a small hex holds gear against one partition or a barrier in the middle, never both: that would close it
+    m.cells.forEach((c, i) => {
+      const u = rand(), k = c.shut[Math.floor(rand() * c.shut.length)], turn = Math.floor(rand() * 3) * Math.PI / 3; if (i === m.nook || !c.far || c.far === m.way) return;
+      if (u < 0.4 && k !== undefined) { const d = sideDir(k), r = -k * Math.PI / 3 - Math.PI / 2, x = c.x + d.x * 2.45, z = c.z + d.z * 2.45; kit.push([x, 0, z], [0, r, 0]); clutter(kit, { ...t, type: this.type }, rand); kit.pop(); this.block(x, z, r, 1.9, 1.16, 1.5); }
+      else if (u < 0.7) this.barrier(c.x, c.z, turn, 2);
+    });
+    this.reserve(0, 0, APOTHEM); const end = m.cells[m.nook], k = end.shut[end.shut.length >> 1], d = sideDir(k); return { x: end.x + d.x * 2.3, z: end.z + d.z * 2.3, a: k * Math.PI / 3 };
+  }
+  private posts: { x: number; z: number }[] = [];
   /** A long steel box, dropped where the crane felt like it. */
   container(x: number, z: number, rot: number, color: string) {
     const { kit, t } = this; kit.push([x, 0, z], [0, rot, 0]); kit.box(6.2, 2.5, 2.4, { color, panel: 0.7, at: [0, 1.4, 0] }, 0.08); kit.box(6.3, 0.2, 2.5, { color: t.trim, at: [0, 0.12, 0] }, 0.05);
@@ -241,7 +267,7 @@ const MOOD: Record<Exclude<FactionId, 'home'>, { floor: string; light: string; f
   rival: { floor: '#443a42', light: '#ffb48c', fill: '#7a48d0', fog: '#3c1024' },
 };
 export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Faction = FACTIONS.home, stage?: number): Room {
-  const goal = spec.goal, enemy = owner.id !== 'home', pad = spec.type === 'pad', yard = spec.mood === 'yard', open = pad || yard, t = themed(open ? 'pad' : spec.type, owner), rand = rng(seed * 31 + index * 977), b = new Builder(spec.type, t, rand, owner.id), { shell, kit } = b;
+  const goal = spec.goal, enemy = owner.id !== 'home', pad = spec.type === 'pad', yard = spec.mood === 'yard', maze = spec.mood === 'maze', inward = spec.links[0]?.side ?? 0, open = pad || yard, t = themed(open ? 'pad' : spec.type, owner), rand = rng(seed * 31 + index * 977), b = new Builder(spec.type, t, rand, owner.id), { shell, kit } = b; let nook: { x: number; z: number; a: number } | null = null;
   const { x, z } = roomCenter(spec.q, spec.r), walls: Solid[] = [], group = new THREE.Group(); group.position.set(x, 0, z);
   // flat side k faces 60k degrees; a 6-sided cylinder has its first corner on +Z, so turn it by zero to get corners at 30 + 60k
   shell.geo(FLOOR, { color: yard ? owner.land.ground : t.floor, panel: yard ? 0.15 : enemy && !open ? 0.3 : 1, gloss: yard ? 0.15 : 0.8, at: [0, -0.2, 0] });
@@ -288,9 +314,10 @@ export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Fa
     dock = dropship(b, group); for (const [px, pz, rot, hx, hz, h] of dressPad(kit, { ...t, type: spec.type }, spec.links.map(l => l.side), rand)) b.solids.push(boxSolid(px, pz, rot, hx, hz, h));
     kit.geo(new THREE.TorusGeometry(5.2, 0.12, 4, 6), { color: t.accent, glow: 1.3, at: [-6, 0.02, 0], rot: [Math.PI / 2, 0, 0] });
   } else {
+    if (maze) nook = b.maze(inward, spec.links[1]?.side ?? (inward + 3) % 6);
     if (spec.mood === 'quiet') { const a = ((spec.links[0]?.side ?? 0) + 1.5) * Math.PI / 3; b.nook(Math.cos(a) * 7.6, Math.sin(a) * 7.6); }
     // clone tubes in the corners: where mutants come from, in the story and on the floor
-    if (spec.mood !== 'quiet') for (let i = 0; i < 6; i++) {
+    if (spec.mood !== 'quiet' && !maze) for (let i = 0; i < 6; i++) {
       const a = Math.PI / 6 + i * Math.PI / 3, R = CORNER - 2.6, sx = Math.cos(a) * R, sz = Math.sin(a) * R; if (!b.clear(sx, sz, 1.4)) continue;
       kit.push([sx, 0, sz], [0, -a - Math.PI / 2, 0]);
       kit.tube([[0, 1.5, 1.5], [0.25, 1.4, 1.4]], { color: t.trim }, 10, false); kit.box(2.3, 3.8, 0.7, { color: t.wall, panel: 0.7, at: [0, 1.9, -1] }, 0.2); kit.tube([[3.3, 1.4, 1.4], [3.9, 1.5, 1.5], [4.5, 0.8, 0.8]], { color: t.trim, panel: 0.5 }, 10, false); for (const s of [-1, 1]) { kit.pipe([s * 1.15, 0.2, 0.3], [s * 1.15, 3.4, 0.3], 0.14, { color: t.wall }); kit.pipe([s * 0.6, 4.3, 0], [s * 1.5, 6.6, -1.2], 0.18, { color: t.trim }); }
@@ -299,7 +326,7 @@ export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Fa
       const dk = new Kit(); dk.box(1.9, 3, 0.16, { color: t.trim, panel: 0.6 }, 0.06); dk.box(0.5, 1.9, 0.2, { color: '#7dff5a', glow: 0.7 }, 0.05); const door = new THREE.Mesh(dk.build(), inkWorld()); door.position.set(sx - Math.cos(a) * 1.15, 1.75, sz - Math.sin(a) * 1.15); door.rotation.y = -a - Math.PI / 2; group.add(glow, door);
       spawns.push({ x: x + sx, z: z + sz, ox: x + Math.cos(a) * (R - 2.4), oz: z + Math.sin(a) * (R - 2.4), glow, door, open: 0 });
     }
-    if (goal) { const own = new Kit(); CENTER[spec.type](Object.create(b, { kit: { value: own } }) as Builder); core = new THREE.Mesh(own.build(), inkWorld()); core.castShadow = core.receiveShadow = true; group.add(core); } else CENTER[spec.type](b); ceiling(b, group); dressCeiling(shell, { ...t, type: spec.type }, rand); litter(shell, { ...t, type: spec.type }, rand); for (let i = 0; i < 3; i++) hoist(shell, { ...t, type: spec.type }, rand, i * 2.0944 + Math.PI / 6);
+    if (goal) { const own = new Kit(); CENTER[spec.type](Object.create(b, { kit: { value: own } }) as Builder); core = new THREE.Mesh(own.build(), inkWorld()); core.castShadow = core.receiveShadow = true; group.add(core); } else if (!maze) CENTER[spec.type](b); ceiling(b, group); dressCeiling(shell, { ...t, type: spec.type }, rand); litter(shell, { ...t, type: spec.type }, rand); for (let i = 0; i < 3; i++) hoist(shell, { ...t, type: spec.type }, rand, i * 2.0944 + Math.PI / 6);
     { const a = rand() * 6.283; group.add(lay(graffiti(3.6, pick(['#ffffff', t.accent, '#ffd23c']), Math.floor(rand() * 6)), Math.cos(a) * 13, Math.sin(a) * 13, rand() * 6, 0.058)); }
     for (let i = 0; i < 3; i++) { const a = rand() * 6.283, R = 11 + rand() * 3; group.add(lay(blot(1.2 + rand() * 1.4, i % 3 ? '#141726' : pick([t.paint, t.accent, '#dfe5f2']), i), Math.cos(a) * R, Math.sin(a) * R, rand() * 6, 0.045 + i * 0.001)); }
   }
@@ -307,7 +334,7 @@ export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Fa
   const machines: Machine[] = []; let chest: Room['chest'] = null, haul: Room['haul'] = null;
   const find = (R0: number, R1: number, r: number) => { for (let i = 0; i < 80; i++) { const a = rand() * 6.283, R = R0 + rand() * (R1 - R0), px = Math.cos(a) * R, pz = Math.sin(a) * R; if (Math.max(...[0, 1, 2, 3, 4, 5].map(k => px * sideDir(k).x + pz * sideDir(k).z)) < APOTHEM - r - 0.5 && b.clear(px, pz, r + 0.9)) return { x: px, z: pz, a }; } return null; };
   // closed walls opposite the way in come first: that is where the prize belongs
-  const inward = spec.links[0]?.side ?? 0, spot = (R: number, r: number) => { for (const d of [3, 2, 4, 1, 5]) { const k = (inward + d) % 6, n = sideDir(k); if (!spec.links.some(l => l.side === k) && b.clear(n.x * R, n.z * R, r)) { b.reserve(n.x * 9.6, n.z * 9.6, 1.2); return { x: n.x * R, z: n.z * R, a: k * Math.PI / 3 }; } } return null; };
+  const spot = (R: number, r: number) => { for (const d of [3, 2, 4, 1, 5]) { const k = (inward + d) % 6, n = sideDir(k); if (!spec.links.some(l => l.side === k) && b.clear(n.x * R, n.z * R, r)) { b.reserve(n.x * 9.6, n.z * 9.6, 1.2); return { x: n.x * R, z: n.z * R, a: k * Math.PI / 3 }; } } return null; };
   if (!pad) {
     if (spec.type === 'hq') {
       const p = spot(10.2, 1.8) ?? find(8, 12, 1.8) ?? { x: 0, z: 9, a: 0 }; b.column(p.x, p.z, 1.1, 1.6); b.reserve(p.x, p.z, 2.6);
@@ -315,9 +342,9 @@ export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Fa
       const platform = new THREE.Mesh(pk.build(), inkWorld()); platform.position.set(p.x, 0.05, p.z); const kinds = RES.filter(r => spec.loot[r]), load = new Haul(kinds.length ? kinds : ['metal'], 9); load.group.position.set(p.x, 0.15, p.z); group.add(platform, load.group);
       haul = { x: x + p.x, z: z + p.z, load };
     }
-    const c = open ? null : spot(12.6, 0.9) ?? find(7, 13.5, 0.9);
+    const c = nook ?? (open ? null : spot(12.6, 0.9) ?? find(7, 13.5, 0.9));
     if (c) {
-      const face = -Math.atan2(c.z, c.x) - Math.PI / 2; kit.push([c.x, 0, c.z], [0, face, 0]); kit.box(1.6, 0.62, 0.95, { color: '#ff7a1a', panel: 0.6, at: [0, 0.31, 0] }, 0.1); kit.box(0.3, 0.3, 0.1, { color: t.accent, glow: 1.5, at: [0, 0.5, 0.47] }, 0.04); for (const s of [-1, 1]) kit.box(0.16, 0.68, 1, { color: t.trim, at: [s * 0.62, 0.33, 0] }, 0.04); kit.pop();
+      const face = -(nook ? nook.a : Math.atan2(c.z, c.x)) - Math.PI / 2; kit.push([c.x, 0, c.z], [0, face, 0]); kit.box(1.6, 0.62, 0.95, { color: '#ff7a1a', panel: 0.6, at: [0, 0.31, 0] }, 0.1); kit.box(0.3, 0.3, 0.1, { color: t.accent, glow: 1.5, at: [0, 0.5, 0.47] }, 0.04); for (const s of [-1, 1]) kit.box(0.16, 0.68, 1, { color: t.trim, at: [s * 0.62, 0.33, 0] }, 0.04); kit.pop();
       const lk = new Kit(); lk.box(1.62, 0.32, 0.97, { color: '#ff9a2a', panel: 0.6, at: [0, 0.16, 0.48] }, 0.12, [0.95, 0.8]); for (const s of [-1, 1]) lk.box(0.16, 0.34, 1, { color: t.trim, at: [s * 0.62, 0.17, 0.48] }, 0.04);
       const hinge = new THREE.Group(); hinge.position.set(c.x, 0.62, c.z); hinge.rotation.y = face; const lid = new THREE.Mesh(lk.build(), inkWorld()); lid.position.z = -0.48; lid.castShadow = true; hinge.add(lid); group.add(hinge);
       b.block(c.x, c.z, face, 1.6, 0.95, 0.95); chest = { x: x + c.x, z: z + c.z, lid };
@@ -329,6 +356,7 @@ export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Fa
         m.group.position.set(px, 0, pz); m.group.rotation.y = face; group.add(m.group); b.block(px, pz, face, 1.9, 1.2, 2.6); b.reserve(n.x * 12.4, n.z * 12.4, 1.4); machines.push({ kind, x: x + px, z: z + pz, ...m });
       }
     }
+    if (!maze) {
     // Cover follows a plan: gates look down clear lanes with a barrier on either side, each closed wall has one piece of its trade, the corners alternate.
     const ok = (px: number, pz: number, r: number) => b.clear(px, pz, r), along = (k: number) => -k * Math.PI / 3 + Math.PI / 2, shift = Math.floor(rand() * 3);
     for (let k = 0; k < 6; k++) {
@@ -343,6 +371,7 @@ export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Fa
       const link = spec.links.some(l => l.side === i); if (rand() < (link ? 0.5 : 0.25)) continue; const n = sideDir(i), d = APOTHEM - 1.35, off = s * (link ? 5.4 : 5.3), px = n.x * d - n.z * off, pz = n.z * d + n.x * off, rot = -i * Math.PI / 3 - Math.PI / 2;
       kit.push([px, 0, pz], [0, rot, 0]); clutter(kit, { ...t, type: spec.type }, rand); kit.pop(); b.solids.push(boxSolid(px, pz, rot, 0.95, 0.58, 1.5));
     }
+    }
     if (spec.type === 'hq') for (let i = 0; i < 6; i++) if (!spec.links.some(l => l.side === i)) { const n = sideDir(i), d = APOTHEM - 1.3; if (!b.clear(n.x * d, n.z * d, 1.2)) continue; kit.push([n.x * d, 0, n.z * d], [0, -i * Math.PI / 3 - Math.PI / 2, 0]); kit.box(4.6, 0.95, 1.1, { color: t.trim, panel: 0.6, at: [0, 0.48, 0] }, 0.12); kit.box(4.2, 0.08, 0.7, { color: '#8fdcff', glow: 1, at: [0, 1, 0.12], rot: [0.3, 0, 0] }, 0.02); kit.pop(); b.block(n.x * d, n.z * d, -i * Math.PI / 3 - Math.PI / 2, 4.6, 1.1, 1.1); }
   } else for (const [px, pz, r] of [[4.5, 8.5, 0.5], [5.5, -8, -0.6], [10, 6.5, 0.2]]) b.crates(px, pz, r);
 
@@ -354,7 +383,7 @@ export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Fa
     for (let i = 0; i < (goal ? 5 : 3); i++) { const p = find(7, 14, 0.4); if (!p) continue; for (const s of [-0.47, 0.47]) spots.push({ kind: 'barrel', x: p.x - Math.sin(p.a) * s, z: p.z + Math.cos(p.a) * s, r: 0.4, h: 1.15 }); b.reserve(p.x, p.z, 2.6); }
   }
   const props = spots.map((p): PropSpot => ({ kind: p.kind, solid: cylSolid(x + p.x, z + p.z, p.r, p.h) }));
-  const move = (s: Solid) => ({ ...s, x: s.x + x, z: s.z + z }), solids = [...b.solids.map(move), ...walls, ...props.map(p => p.solid)], nav = new NavGrid(x, z, solids, APOTHEM);
+  const move = (s: Solid) => ({ ...s, x: s.x + x, z: s.z + z }), solids = [...b.solids.map(move), ...walls, ...props.map(p => p.solid)], nav = new NavGrid(x, z, solids, APOTHEM, 0.55, maze ? 0.5 : 1);
   const mesh = (k: Kit, cast: boolean) => { const m = new THREE.Mesh(k.build(), inkWorld()); m.castShadow = cast; m.receiveShadow = true; group.add(m); };
   mesh(shell, false); mesh(kit, true);
   if (pad) { group.add(lay(emblem(owner.id, 5, t.accent, 0.8), 6, 0, -Math.PI / 2), lay(label(owner.sign, owner.id === 'home' ? 1.6 : 1.1, '#eef2fb', 0.8), 2.2, 11, 0)); }

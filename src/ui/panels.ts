@@ -29,7 +29,7 @@ export function topbar(s: GameState) {
 }
 const SIGN: Record<BuildingType, Icon> = { pad: 'ship', hq: 'crane', forge: 'metal', junk: 'machinery', chem: 'chemical', mineral: 'mineral', silo: 'tanks', lab: 'lab', workshop: 'gun', armory: 'shield', mutantlab: 'skull' };
 /** The name plates on the base: what it is, and how far along. */
-const MOODS = { patrol: 'on patrol', yard: 'open yard', quiet: 'empty' };
+const MOODS = { patrol: 'on patrol', maze: 'corridors', yard: 'open yard', quiet: 'empty' };
 export const signs = (s: GameState) => s.buildings.map(b => `<div class="sign" data-key="${b.id}" data-sign="${b.id}" style="--c:${HUE[b.type]}"><i>${icon(SIGN[b.type])}</i><span>${esc(BUILDING_INFO[b.type].name)}</span>${b.type === 'pad' ? '' : `<b>${b.level}</b>`}</div>`).join('');
 /** Three stars in a row, filled for the ones won. */
 const starRow = (mask: number) => `<u class="stars">${[1, 2, 4].map(b => `<i class="${mask & b ? 'on' : ''}">${icon('star')}</i>`).join('')}</u>`;
