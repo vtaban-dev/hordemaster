@@ -44,7 +44,7 @@ function hero(): [Dims, Parts] {
   const p = kits(), plate = '#6f8bb5', steel = '#3f5478', deep = '#2c3a56', suit = '#1d2f30', rib = '#2f4746', dark = '#14171f', copper = '#c4702a', yellow = '#ffb000', cyan = '#45d8ff';
   const { hips: h, chest: c, head: f, armU: u, armL: l, legU: t, legL: g, pad } = p;
   // the plates are drawn heavy, then the whole suit is drawn in to an athletic build
-  h.push([0, 0, 0], [0, 0, 0], [0.76, 1, 0.8]); c.push([0, 0, 0], [0, 0, 0], [0.8, 1, 0.79]); pad.push([-0.01, -0.008, 0], [0, 0, 0], [0.62, 0.68, 0.66]); u.push([0, 0, 0], [0, 0, 0], [0.72, 1, 0.72]); l.push([0, 0, 0], [0, 0, 0], [0.7, 1, 0.7]); t.push([0, 0, 0], [0, 0, 0], [0.73, 1, 0.75]); g.push([0, 0, 0], [0, 0, 0], [0.68, 1, 0.74]);
+  h.push([0, 0, 0], [0, 0, 0], [0.81, 1, 0.83]); c.push([0, 0, 0], [0, 0, 0], [0.8, 1, 0.79]); pad.push([-0.01, -0.008, 0], [0, 0, 0], [0.62, 0.68, 0.66]); u.push([0, 0, 0], [0, 0, 0], [0.72, 1, 0.72]); l.push([0, 0, 0], [0, 0, 0], [0.7, 1, 0.7]); t.push([0, 0, 0], [0, 0, 0], [0.73, 1, 0.75]); g.push([0, 0, 0], [0, 0, 0], [0.68, 1, 0.74]);
   // girdle and hanging hip plates
   h.tube([[-0.18, 0.15, 0.14], [-0.06, 0.2, 0.165], [0.06, 0.19, 0.155], [0.14, 0.175, 0.145]], { color: suit, gloss: 0.5 }, 18);
   for (const r of [0, Math.PI]) h.shell(sym([[0.1, 0.125], [0.2, 0.135], [0.31, 0.12], [0.31, 0.03], [0.17, 0.02], [0.08, -0.025]]), 0.032, { color: plate, rim: deep, R: 0.2, q: 0.84, rot: [0, r, 0] });
@@ -56,9 +56,9 @@ function hero(): [Dims, Parts] {
     h.box(0.1, 0.11, 0.075, { color: deep, at: [s * 0.12, 0.0, -0.205] }, 0.02); h.box(0.104, 0.035, 0.08, { color: copper, at: [s * 0.12, 0.04, -0.206] }, 0.01);
   });
   // trunk: a thick waist under a wide chest
-  c.tube([[-0.06, 0.172, 0.148], [0.05, 0.172, 0.146], [0.18, 0.218, 0.168], [0.34, 0.262, 0.18], [0.45, 0.24, 0.16], [0.55, 0.12, 0.11]], { color: suit, gloss: 0.5 }, 20);
-  c.shell(sym([[0.06, 0.055], [0.1, 0.03], [0.075, -0.03], [0.045, -0.05]]), 0.03, { color: steel, rim: dark, R: 0.178, q: 0.84 }); c.shell(sym([[0.1, 0.165], [0.135, 0.13], [0.105, 0.06], [0.06, 0.07]]), 0.034, { color: plate, rim: dark, R: 0.19, q: 0.84, flare: -0.12 });
-  for (const r of [0, Math.PI]) both(s => c.shell([[0.13, 0.03], [0.165, 0.15], [0.25, 0.2], [0.27, 0.06], [0.23, -0.04], [0.105, -0.045]], 0.024, { color: r ? steel : plate, rim: dark, R: 0.184, q: 0.86, flare: -0.18, rot: [0, r, 0], scale: [s, 1, 1] }));
+  c.tube([[-0.06, 0.196, 0.164], [0.05, 0.2, 0.164], [0.18, 0.234, 0.176], [0.34, 0.262, 0.18], [0.45, 0.24, 0.16], [0.55, 0.12, 0.11]], { color: suit, gloss: 0.5 }, 20);
+  c.shell(sym([[0.068, 0.055], [0.113, 0.03], [0.085, -0.03], [0.05, -0.05]]), 0.03, { color: steel, rim: dark, R: 0.2, q: 0.84 }); c.shell(sym([[0.112, 0.165], [0.15, 0.13], [0.118, 0.06], [0.068, 0.07]]), 0.034, { color: plate, rim: dark, R: 0.21, q: 0.84, flare: -0.12 });
+  for (const r of [0, Math.PI]) both(s => c.shell([[0.14, 0.03], [0.178, 0.15], [0.28, 0.2], [0.305, 0.06], [0.265, -0.04], [0.115, -0.045]], 0.026, { color: r ? steel : plate, rim: dark, R: 0.21, q: 0.86, flare: -0.18, rot: [0, r, 0], scale: [s, 1, 1] }));
   // breastplate: copper underlay, two heavy pectoral plates, collar blocks
   c.shell(sym([[0.29, 0.44], [0.32, 0.27], [0.2, 0.175], [0.05, 0.16]]), 0.024, { color: copper, rim: dark, R: 0.25, q: 0.8, prof: [[0.16, -0.012], [0.24, 0.018], [0.4, 0.01]] });
   both(s => {
@@ -78,7 +78,7 @@ function hero(): [Dims, Parts] {
     for (const y of [0.29, 0.36]) c.cyl(0.058, 0.02, { color: copper, at: [s * (0.117 - (y - 0.29) * 0.1), y, -0.318], rot: [0.08, 0, s * 0.1] }, 8);
   });
   c.box(0.17, 0.34, 0.15, { color: steel, gloss: 0.8, at: [0, 0.35, -0.29], rot: [0.08, 0, 0] }, 0.04, [1.2, 0.8]); c.box(0.13, 0.13, 0.05, { color: plate, gloss: 0.8, at: [0, 0.43, -0.352], rot: [0.12, 0, 0] }, 0.022, 1.15); c.box(0.085, 0.022, 0.03, { color: yellow, at: [0, 0.445, -0.372], rot: [0.12, 0, 0] }, 0.006);
-  for (let i = 0; i < 3; i++) c.box(0.075 - i * 0.008, 0.02, 0.03, { color: cyan, glow: 1.5, at: [0, 0.335 - i * 0.038, -0.362 + i * 0.002], rot: [0.08, 0, 0] }, 0.005); for (let i = 0; i < 4; i++) c.box(0.09, 0.042, 0.06, { color: i % 2 ? deep : steel, gloss: 0.8, at: [0, 0.15 - i * 0.052, -0.172 + i * 0.006] }, 0.014);
+  for (let i = 0; i < 3; i++) c.box(0.075 - i * 0.008, 0.02, 0.03, { color: cyan, glow: 1.5, at: [0, 0.335 - i * 0.038, -0.362 + i * 0.002], rot: [0.08, 0, 0] }, 0.005); for (let i = 0; i < 4; i++) c.box(0.09, 0.042, 0.06, { color: i % 2 ? deep : steel, gloss: 0.8, at: [0, 0.15 - i * 0.052, -0.186 + i * 0.004] }, 0.014);
   // yoke: ties the shoulders to the neck
   both(s => { c.box(0.24, 0.1, 0.21, { color: steel, gloss: 0.8, at: [s * 0.225, 0.5, -0.03], rot: [0, 0, s * -0.3] }, 0.034, [0.85, 0.7]); c.box(0.13, 0.03, 0.12, { color: copper, gloss: 0.8, at: [s * 0.215, 0.555, -0.035], rot: [0, 0, s * -0.3] }, 0.01); });
   // collar
