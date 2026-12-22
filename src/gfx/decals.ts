@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { INFO_OUT } from './ink';
 
-const mats = new Map<string, THREE.ShaderMaterial>();
+const mats = new Map<string, THREE.ShaderMaterial>(), /** One picture serves every colour of it. */ pictures = new Map<string, THREE.Texture>();
 const PLANE = new THREE.PlaneGeometry(1, 1);
 type Draw = (c: CanvasRenderingContext2D, w: number, h: number) => void;
 
 function material(id: string, w: number, h: number, draw: Draw, color: string, glow: number) {
   const key = `${id}|${color}|${glow}`, hit = mats.get(key); if (hit) return hit;
-  const el = document.createElement('canvas'); el.width = w; el.height = h; const c = el.getContext('2d')!; c.fillStyle = c.strokeStyle = '#fff'; draw(c, w, h);
-  const t = new THREE.CanvasTexture(el); t.anisotropy = 8; t.colorSpace = THREE.NoColorSpace;
+  let t = pictures.get(id);
+  if (!t) { const el = document.createElement('canvas'); el.width = w; el.height = h; const c = el.getContext('2d')!; c.fillStyle = c.strokeStyle = '#fff'; draw(c, w, h); t = new THREE.CanvasTexture(el); t.anisotropy = 8; t.colorSpace = THREE.NoColorSpace; pictures.set(id, t); }
   const m = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: { t: { value: t }, c: { value: new THREE.Color(color) }, g: { value: glow } },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',

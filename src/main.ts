@@ -50,18 +50,18 @@ function live() {
 
 /* ---------- screens ---------- */
 function title() { screen = 'title'; stage ??= new Stage(pipe, lookOf(s)); overlay = `<section class="title"><div class="logo"><img class="emblem" src="${import.meta.env.BASE_URL}emblem.svg" alt=""><h1><img src="${import.meta.env.BASE_URL}title.svg" alt="Hordemaster"></h1><small>Raid. Build. Raise a horde.</small></div><div class="col"><button class="btn big gold" data-act="${started ? 'continue' : 'new'}">${started ? 'Continue' : 'Start raid'}</button>${started ? '<button class="btn ghost" data-act="new">New game</button>' : ''}${canFull || viaHomeScreen ? `<button class="btn ghost" data-act="full">${icon('full')}Full screen</button>` : ''}</div></section>`; sound.playMusic('base'); draw(); }
-function home() { raid?.dispose(); raid = null; input.active = false; input.unlock(); overlay = ''; screen = 'base'; stage = null; base ??= new BaseScene(s, pipe); open = ''; paused = false; sound.playMusic('base'); save(); draw(); }
+function home() { raid?.dispose(); raid = null; input.active = false; input.unlock(); overlay = ''; screen = 'base'; stage?.dispose(); stage = null; base ??= new BaseScene(s, pipe); open = ''; paused = false; sound.playMusic('base'); save(); draw(); }
 /** Out of the gate and into the ship. A drill stays at home, so it starts at once. */
 function attack(spec: RaidSpec) {
   void input.lock(); if (spec.drill) { land(spec); return; }
-  screen = 'leave'; overlay = ''; open = ''; stage = null; started = true; save(); sound.playMusic('raid'); const w = s.weapons.find(x => s.equipped.includes(x.uid))!, d = leaving = new Departure(pipe, lookOf(s), w.alias, w.rarity);
+  screen = 'leave'; overlay = ''; open = ''; stage?.dispose(); stage = null; started = true; save(); sound.playMusic('raid'); const w = s.weapons.find(x => s.equipped.includes(x.uid))!, d = leaving = new Departure(pipe, lookOf(s), w.alias, w.rarity);
   bars('Leaving base', `Next stop: ${spec.name}`); draw();
   d.onEnd = skipped => { d.onEnd = () => undefined; cine.className = 'cine out'; setTimeout(() => { d.dispose(); leaving = null; cine.hidden = true; land(spec); if (skipped) raid!.skip(); }, 460); };
 }
 /** Letterbox for the scenes without controls. */
 function bars(name: string, sub: string) { cine.className = 'cine'; cine.innerHTML = `<i></i><h2>${name}</h2><p>${sub}</p><span>${touch ? 'Tap' : 'Any key'} to skip</span>`; cine.hidden = false; }
 function land(spec: RaidSpec) {
-  screen = 'raid'; overlay = ''; open = ''; paused = false; stage = null; started = true; save(); raid = new Raid(spec, s, pipe, input, hud);
+  screen = 'raid'; overlay = ''; open = ''; paused = false; stage?.dispose(); stage = null; started = true; save(); raid = new Raid(spec, s, pipe, input, hud);
   raid.onRide = () => { const r = raid!.ride; overlay = ''; paused = false; input.release(); input.active = !r; if (!r) cine.hidden = true; else if (r.kind === 'arrive') bars(spec.name, spec.faction); else bars('Heading home', spec.name); draw(); if (!r && !input.captured) void input.lock(); };
   raid.onRide();
   raid.onEnd = r => { cine.hidden = true; const out = applyRaid(s, r); save(); input.active = false; input.unlock(); screen = 'report'; overlay = report(r, out, s); sound.play(out.levelAfter > out.levelBefore ? 'level' : r.win ? 'clear' : 'fail'); draw(); };
@@ -123,6 +123,6 @@ function wardrobe(dt: number) {
   const free = modal.querySelector('.turn')?.getBoundingClientRect(); locker ??= new Locker(pipe); locker.dress(lookOf(s), view.part ? undefined : s.weapons.find(w => w.uid === s.equipped[view.slot])); locker.look(view.part || 'gun'); locker.frame(dt, free?.left ?? 0, free?.right ?? innerWidth);
 }
 function frame(dt: number) { pipe.close(screen === 'title' || (screen === 'base' && open === 'loadout')); if (screen === 'title') stage!.frame(dt); else if (screen === 'base') { sound.space('open'); if (open === 'loadout') wardrobe(dt); else base!.frame(dt, Date.now()); } else if (screen === 'leave') { leaving?.update(dt); leaving?.render(dt); } else if (raid) { if (!paused && screen === 'raid') { raid.update(dt); input.endFrame(); } raid.render(dt); } if ((slowT += dt) > 0.25) { slowT = 0; if (screen === 'base') { finishJobs(); draw(); } } }
-function loop() { requestAnimationFrame(loop); const n = performance.now(), dt = Math.min(0.05, (n - last) / 1000); pipe.watch((n - last) / 1000); last = n; if (!manual) frame(dt); }
+function loop() { requestAnimationFrame(loop); const n = performance.now(); if (n - last < 10.5) return; /* a 120 Hz screen would cost twice the work */ const dt = Math.min(0.05, (n - last) / 1000); pipe.watch((n - last) / 1000); last = n; if (!manual) frame(dt); }
 applySettings(); title(); loop();
 if (import.meta.env.DEV) Object.assign(window, { hm: { get s() { return s; }, get raid() { return raid; }, get base() { return base; }, get leaving() { return leaving; }, attack, input, pipe, hud, ACT, draw, set manual(v: boolean) { manual = v; }, step(n: number, dt = 1 / 60, each?: (i: number) => void) { for (let i = 0; i < n && raid && screen === 'raid'; i++) { each?.(i); raid.update(dt); input.endFrame(); } raid?.render(dt); } } });

@@ -9,6 +9,7 @@ import { Kit } from './kit';
 import { FACTIONS } from './factions';
 import { desert, rampart, tower } from './outdoors';
 import type { Pipeline } from './pipeline';
+import { release } from './release';
 import { BAY, ease, mix, RAMP_FOOT, Ship } from './ship';
 
 const R = 4.7, CY = R * Math.sin(Math.PI / 3), corner = (i: number): [number, number] => [Math.cos(i * Math.PI / 3) * R, Math.sin(i * Math.PI / 3) * R];
@@ -94,5 +95,5 @@ export class Departure {
     const out = ease(1.8, 3.6, this.t), u = this.pipe.look.uniforms; this.hemi.intensity = mix(0.5, 1.2, out); this.sun.intensity = mix(2.6, 3.4, out); this.lamp.intensity = mix(75, 0, out);
     env.uEnvAccent.value.set('#ff8a28'); env.uEnvLamp.value.set('#ffe6c4'); env.uEnvSky.value.set('#6b9eff'); env.uEnvGround.value.set('#a8522a'); u.uFog.value.set('#e8a07c'); u.uFogNear.value = 55; u.uFogFar.value = 300; u.uFogMax.value = 0.8; u.uSkyTop.value.set('#2456cc'); u.uSkyLow.value.set('#ffb98a'); this.pipe.render(this.scene, this.cam, dt);
   }
-  dispose() { this.fx.clear(); this.scene.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && m.castShadow) m.geometry.dispose(); }); }
+  dispose() { this.fx.clear(); release(this.scene); }
 }

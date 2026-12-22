@@ -8,6 +8,7 @@ import { Fx } from './fx';
 import { env, inkMaterial } from './ink';
 import { Kit } from './kit';
 import type { Pipeline } from './pipeline';
+import { release } from './release';
 import { inkWorld, sideDir, THEMES } from './rooms';
 
 const SP = 11, HEX = SP / Math.sqrt(3), H = Math.PI / 2;
@@ -80,11 +81,11 @@ export class BaseScene {
       const up = this.s.jobs.build?.target === String(b.id); if (up && Math.random() < 0.12) { const p = hexAt(b.q, b.r), a = Math.random() * 6.28; this.fx.spark(new THREE.Vector3(p.x + Math.cos(a) * 2.6, 1.5 + Math.random() * 3, p.z + Math.sin(a) * 2.6), '#ffd23c'); }
     }
     for (const [id, v] of this.views) if (!seen.has(id)) { this.drop(v); this.views.delete(id); }
-    const sign = this.s.buildings.map(b => `${b.id}${b.q},${b.r},${b.rot}`).join() + (this.ghost?.id ?? ''); if (sign === this.bridgeSign) return; this.bridgeSign = sign; this.bridges.clear(); const k = new Kit(), list = this.s.buildings.filter(b => b.id !== this.ghost?.id);
+    const sign = this.s.buildings.map(b => `${b.id}${b.q},${b.r},${b.rot}`).join() + (this.ghost?.id ?? ''); if (sign === this.bridgeSign) return; this.bridgeSign = sign; release(this.bridges); this.bridges.clear(); const k = new Kit(), list = this.s.buildings.filter(b => b.id !== this.ghost?.id);
     for (const b of list) { const p = hexAt(b.q, b.r); for (const side of gatesOf(b)) { const n = sideDir(side), linked = links(b, list).some(l => l.side === side), a = -side * Math.PI / 3; k.box(1.1, 1.3, 2, { color: linked ? WHITE : '#59627a', at: [p.x + n.x * 3.6, 0.65, p.z + n.z * 3.6], rot: [0, a, 0] }, 0.2, 0.85); k.box(0.15, 0.75, 1.2, { color: linked ? '#3dff8a' : '#ff5a3c', glow: linked ? 1.2 : 0.7, at: [p.x + n.x * 4.13, 0.55, p.z + n.z * 4.13], rot: [0, a, 0] }, 0.05); if (linked) { k.box(2.8, 0.4, 1.7, { color: STEEL, at: [p.x + n.x * 5.2, -0.05, p.z + n.z * 5.2], rot: [0, a, 0] }, 0.1); for (const s of [-1, 1]) k.box(2.8, 0.14, 0.14, { color: YELLOW, at: [p.x + n.x * 5.2 - n.z * s * 0.85, 0.42, p.z + n.z * 5.2 + n.x * s * 0.85], rot: [0, a, 0] }, 0.04); } } }
     if (!k.empty) { const m = new THREE.Mesh(k.build(), inkMaterial(true, 0.16)); m.castShadow = m.receiveShadow = true; this.bridges.add(m); }
   }
-  private drop(v: View) { this.scene.remove(v.group); for (const g of v.guards) g.dispose(); }
+  private drop(v: View) { this.scene.remove(v.group); release(v.group); for (const g of v.guards) g.dispose(); }
 
   /* ---------- placing ---------- */
   place(type: BuildingType, level: number, id = -1, rot = 0) { this.stopPlacing(); const mesh = buildingMesh(type, level), gates = new THREE.Group(); this.ghost = { type, level, rot, id, mesh, gates }; this.scene.add(mesh, gates); this.bridgeSign = ''; this.hoverGhost(); }
@@ -94,7 +95,7 @@ export class BaseScene {
   get ghostSpot() { const g = this.ghost; if (!g || !this.hover) return null; const [q, r] = this.hover.split(',').map(Number); return { q, r, rot: g.rot, id: g.id, type: g.type, ok: this.ok(q, r, g.rot) }; }
   private ok(q: number, r: number, rot: number) { const g = this.ghost!; return fits(this.s.buildings, { id: g.id, type: g.type, q, r, rot }, this.terrain) && !this.s.buildings.some(b => b.q === q && b.r === r && b.id !== g.id); }
   private hoverGhost() {
-    const g = this.ghost; if (!g) return; this.grid.clear(); g.gates.clear(); const taken = new Set(this.s.buildings.filter(b => b.id !== g.id).map(b => key(b.q, b.r)));
+    const g = this.ghost; if (!g) return; release(this.grid); release(g.gates); this.grid.clear(); g.gates.clear(); const taken = new Set(this.s.buildings.filter(b => b.id !== g.id).map(b => key(b.q, b.r)));
     for (const id of this.terrain) { if (taken.has(id)) continue; const [q, r] = id.split(',').map(Number), can = [0, 1, 2, 3, 4, 5].some(rot => this.ok(q, r, rot)), p = hexAt(q, r), k = new Kit(); k.cyl(HEX * 0.86, 0.12, { color: can ? '#3dff8a' : '#ff5a3c', glow: can ? 0.75 : 0.3, rot: [0, Math.PI / 6, 0] }, 6); k.cyl(HEX * 0.78, 0.14, { color: can ? '#2c7a56' : '#8a4a34', rot: [0, Math.PI / 6, 0] }, 6); const m = new THREE.Mesh(k.build(), inkWorld()); m.position.set(p.x, 0.02, p.z); this.grid.add(m); }
     const h = this.hover?.split(',').map(Number) ?? [0, 0], p = hexAt(h[0], h[1]); g.mesh.position.set(p.x, 0.5, p.z); const k = new Kit(); for (const side of gatesOf({ type: g.type, rot: g.rot })) { const n = sideDir(side), to = this.s.buildings.find(b => b.id !== g.id && b.q === h[0] + DIRS[side][0] && b.r === h[1] + DIRS[side][1]), good = !!to && gatesOf(to).includes((side + 3) % 6); k.box(1.4, 1.6, 2.1, { color: good ? '#3dff8a' : '#ff4a3c', glow: 1.1, at: [p.x + n.x * 4, 1.2, p.z + n.z * 4], rot: [0, -side * Math.PI / 3, 0] }, 0.25); } const m = new THREE.Mesh(k.build(), inkWorld()); g.gates.add(m);
   }

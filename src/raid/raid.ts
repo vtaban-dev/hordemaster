@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { sound, type Sfx } from '../audio';
 import { Arms } from '../gfx/arms';
+import { release } from '../gfx/release';
 import { REST, Rig, type Pose } from '../gfx/characters';
 import { Debris } from '../gfx/debris';
 import { Fx } from '../gfx/fx';
@@ -11,7 +12,7 @@ import { touch } from '../mobile';
 import { Haul } from '../gfx/haul';
 import { desert } from '../gfx/outdoors';
 import type { Pipeline } from '../gfx/pipeline';
-import { APOTHEM, buildDoor, buildRoom, inkWorld, sideDir, type Door, type Room } from '../gfx/rooms';
+import { APOTHEM, buildDoor, buildRoom, sideDir, type Door, type Room } from '../gfx/rooms';
 import { weaponMesh } from '../gfx/weapons';
 import { SKILL_KEYS, type Input } from '../input';
 import { damageTaken, playerDR } from '../rules/combat';
@@ -465,7 +466,6 @@ export class Raid {
     this.result = { name: this.spec.name, win, drill: this.spec.drill, rival: this.spec.rival, xp: Math.round(this.xp), loot, weapons: this.found, kills: this.kills, headshots: this.headshots, seconds: Math.round(this.seconds), rooms: this.cleared }; this.onEnd(this.result);
   }
   dispose() {
-    sound.slow(1); this.hud.stop(); this.fx.clear(); const u = this.pipe.look.uniforms; u.uHurt.value = u.uRage.value = u.uGrey.value = u.uFrost.value = 0; const shared = inkWorld();
-    for (const e of this.enemies) this.scene.remove(e.rig.root); this.scene.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && m.material === shared) m.geometry.dispose(); });
+    sound.slow(1); this.hud.stop(); this.fx.clear(); const u = this.pipe.look.uniforms; u.uHurt.value = u.uRage.value = u.uGrey.value = u.uFrost.value = 0; release(this.scene);
   }
 }

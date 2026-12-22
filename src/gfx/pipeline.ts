@@ -81,6 +81,9 @@ class Depthful {
   render(r: THREE.WebGLRenderer, color: THREE.Texture, info: THREE.Texture, tan: THREE.Vector2) { const u = this.mat.uniforms; u.tColor.value = color; u.tInfo.value = info; u.uTan.value.copy(tan); r.setRenderTarget(this.target); r.render(this.scene, this.cam); return this.target.texture; }
 }
 
+/** About 2400 x 1350. */
+const MOST_PIXELS = 3.2e6;
+
 /** Scene -> colour + normal/distance -> bloom -> ink lines, fog and grade -> smooth edges -> screen. */
 export class Pipeline {
   readonly renderer: THREE.WebGLRenderer;
@@ -184,10 +187,12 @@ export class Pipeline {
     const last = new THREE.Mesh(quad.geometry, this.smooth); last.frustumCulled = false; this.smoothScene.add(last);
     this.resize();
     addEventListener('resize', () => this.resize());
+    // the system takes the graphics card away from a page that overloads it: come back lighter
+    canvas.addEventListener('webglcontextrestored', () => { this.scale = 0.64; this.rich = false; this.resize(); });
   }
 
   private makeTarget(w: number, h: number) {
-    const t = new THREE.WebGLRenderTarget(w, h, { count: 2, type: THREE.HalfFloatType, samples: this.quality === 'high' ? 4 : 0, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    const t = new THREE.WebGLRenderTarget(w, h, { count: 2, type: THREE.HalfFloatType, samples: this.quality === 'high' && this.scale > 0.7 ? 4 : 0, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     t.textures[1].minFilter = t.textures[1].magFilter = THREE.NearestFilter;
     return t;
   }
@@ -200,7 +205,8 @@ export class Pipeline {
   resize() {
     // a phone's page is laid out larger than its screen, and its chip is smaller
     const high = this.quality === 'high', cap = touch ? (high ? 1.6 : 1.2) : high ? 2 : 1;
-    this.renderer.setPixelRatio(this.fine ? 2 : Math.min(devicePixelRatio, cap) * this.scale);
+    // a big Retina screen has more pixels than its chip can shade four times over
+    this.renderer.setPixelRatio(Math.min(this.fine ? 2 : Math.min(devicePixelRatio, cap), Math.sqrt(MOST_PIXELS / (innerWidth * innerHeight))) * this.scale);
     this.renderer.setSize(innerWidth, innerHeight, false);
     if (touch) this.look.uniforms.uLine.value = Math.max(0.8, this.renderer.getPixelRatio() * 0.55); // fewer pixels must not mean fatter ink
     const s = this.renderer.getDrawingBufferSize(new THREE.Vector2());
@@ -211,10 +217,9 @@ export class Pipeline {
 
   /** Takes work off a machine that cannot hold the frame rate: on phones the costly shading first, then the resolution, a step at a time. */
   watch(dt: number) {
-    if (dt > 0.09) { this.slow = 1 / 60; return; } // a loading hitch or a hidden tab, not a slow machine
-    this.slow = this.slow * 0.99 + dt * 0.01;
+    this.slow = this.slow * 0.99 + Math.min(dt, 0.15) * 0.01; // one loading hitch barely counts, a handful of very slow frames in a row does
     if (this.slow <= 1 / 42 || document.visibilityState !== 'visible') return;
-    if (touch && this.rich) { this.rich = false; this.slow = 1 / 60; } else if (this.scale > 0.75) { this.scale -= 0.12; this.slow = 1 / 60; this.resize(); }
+    if (this.rich && (touch || this.scale < 0.7)) { this.rich = false; this.slow = 1 / 60; } else if (this.scale > 0.55) { this.scale -= 0.12; this.slow = 1 / 60; this.resize(); }
   }
 
   render(scene: THREE.Scene, camera: THREE.Camera, dt: number, output: THREE.WebGLRenderTarget | null = null) {
