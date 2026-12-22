@@ -21,6 +21,7 @@ import type { Gear } from '../rules/armor';
 import { gear, lookOf, maxHealth, maxStamina, playerLevel, VIEWS, type GameState, type RaidResult, type View } from '../rules/economy';
 import { itemName, POWERS, prizes, rarityColor, rollWeapon, stats, type WeaponItem } from '../rules/loot';
 import type { RaidSpec } from '../rules/raidspec';
+import { count, offer, STREAK, streakStep, type Boost, type BoostId } from '../rules/boosts';
 import type { Hud } from '../ui/hud';
 import { Enemy } from './enemy';
 import { DROP, Flight, LIFTOFF } from './flight';
@@ -65,6 +66,12 @@ export class Raid {
   private air = motes(); private sun = new THREE.DirectionalLight('#fff', 2.4); private hemi = new THREE.HemisphereLight('#9db4ff', '#5a4030', 1); private lamp = new THREE.PointLight('#fff', 60, 40, 1.4); private flash = new THREE.PointLight('#ffb43c', 0, 14, 1.8);
   private debris = new Debris(); private stop = 0; private stopAt = -9; private shield: Shield | null = null; private mines: Mine[] = []; private twist = 0; private bolts: THREE.InstancedMesh; private orbMesh: THREE.InstancedMesh; private shakeK = 0; private kickP = 0; private bloom = 0; private camDist = 3.4; private camSide = 0.8; private fovNow = 68; private regenAt = 0; private stepT = 0; private hurtK = 0; private held = false; private tokens = 0; private lastTick = 99;
 
+  /** Powers taken in this raid, and the three on the table. While there is a choice the world stands still. */
+  readonly boosts: BoostId[] = []; choice: { cards: Boost[]; on: number; t: number; x: number } | null = null; private offerIn = -1; private grit = false; private spikeAt = -9;
+  has(id: BoostId) { return count(this.boosts, id); }
+  /** Kills in a row, the seconds left to go on, and the longest row. */
+  streak = { n: 0, t: 0, best: 0 };
+
   constructor(readonly spec: RaidSpec, private s: GameState, private pipe: Pipeline, private input: Input, readonly hud: Hud) {
     this.rig = new Rig('hero', lookOf(s)); this.arms = new Arms(lookOf(s)); this.suit = gear(s); this.level = playerLevel(s); const hp = maxHealth(s), sta = maxStamina(s);
     this.owner = factionOf(spec); this.rooms = spec.rooms.map((r, i) => ({ room: buildRoom(r, i, spec.seed, this.owner), state: r.waves.length ? 'idle' : 'clear', wave: 0, queue: [], next: 0, looted: false, seen: i === 0, props: [], done: !r.goal, overload: -1, help: 9 }));
@@ -93,7 +100,7 @@ export class Raid {
     const pad = this.rooms[0].room, p = this.player; this.state = 'ride'; this.stateTime = 0; this.cur = 0; p.x = pad.x - 2; p.z = pad.z; p.vx = p.vz = p.aim = p.crouch = p.dodge = p.reload = p.rage = p.feet = p.vy = 0; this.rooms.forEach(r => { r.room.group.visible = true; }); this.doors.forEach(d => { d.group.visible = true; }); this.outside.visible = true;
     for (const x of this.shots) if (x.mesh) this.scene.remove(x.mesh); this.shots = []; this.bolts.count = 0; const kinds = RES.filter(k => this.loot[k]), haul = kind === 'pickup' && kinds.length ? new Haul(kinds, 6.4) : null; if (haul) pad.group.add(haul.group); this.ride = new Flight(kind, pad.ship!, this.rig, this.fx, this.camera, pad, this.owner.land, haul); this.ride.update(0); this.updateLight(1, true); this.onRide();
   }
-  private begin() { const p = this.player, pad = this.rooms[0].room; if (this.ride) { p.x = pad.x + DROP - 6.5; p.z = pad.z; this.ride = null; } this.state = 'play'; this.began = this.time; this.rig.root.visible = true; this.rig.root.position.set(p.x, 0, p.z); this.updateCamera(1, true); this.hud.banner(this.spec.name, this.spec.drill ? 'Break into your own base' : this.spec.faction); this.onRide(); }
+  private begin() { const p = this.player, pad = this.rooms[0].room; if (this.ride) { p.x = pad.x + DROP - 6.5; p.z = pad.z; this.ride = null; } this.state = 'play'; this.began = this.time; this.rig.root.visible = true; this.rig.root.position.set(p.x, 0, p.z); this.updateCamera(1, true); this.hud.banner(this.spec.name, this.spec.drill ? 'Break into your own base' : this.spec.faction); if (this.level > 1) this.offerIn = 1.6; this.onRide(); }
   /** Any key ends the ride early. */
   skip() { if (!this.ride) return; if (this.ride.kind === 'arrive') { this.away = 99; this.begin(); } else this.land(); }
   private land() { this.ride = null; this.finish(this.won); }
@@ -172,7 +179,7 @@ export class Raid {
 
   /* ---------- rooms ---------- */
   private enterRoom(i: number, first = false) {
-    this.cur = i; const r = this.rooms[i]; r.seen = true;
+    this.cur = i; const r = this.rooms[i]; r.seen = true; this.grit = !!this.has('grit');
     if (r.state === 'idle') { r.state = 'fight'; r.wave = 0; this.queueWave(r); this.hud.fight(true); sound.play('alarm'); sound.play('lock'); }
     else if (!first) this.hud.fight(false);
   }
@@ -214,8 +221,27 @@ export class Raid {
   }
   private clearRoom(r: RoomState) {
     r.state = 'clear'; this.cleared++; this.clock += R.secondsPerRoom; this.xp += R.xpPerRoom * this.scaleXp; this.shots = this.shots.filter(s => s.kind !== 'enemy'); sound.play('clear'); this.hud.fight(false); const hq = r.room.spec.type === 'hq';
-    this.hud.banner(hq ? 'Base cleared' : 'Room cleared', hq ? 'The ship is coming for the haul' : `+${R.secondsPerRoom} seconds`); if (!r.room.chest) { this.bankLoot(r); r.looted = true; }
+    this.hud.banner(hq ? 'Base cleared' : 'Room cleared', hq ? 'The ship is coming for the haul' : `+${R.secondsPerRoom} seconds`); if (!r.room.chest) { this.bankLoot(r); r.looted = true; } if (this.rooms.some(x => x.state === 'idle')) this.offerIn = 1.1;
     for (const s of this.slots) if (s) s.reserve = Math.min(s.w.magazine * P.reserveMagazines, s.reserve + s.w.magazine);
+  }
+  /* ---------- powers between rooms ---------- */
+  private updateChoice(real: number) {
+    const c = this.choice!, i = this.input; c.t += real; c.x += i.dx; if (Math.abs(c.x) > 70) { c.on = THREE.MathUtils.clamp(c.on + Math.sign(c.x), 0, c.cards.length - 1); c.x = 0; }
+    if (c.t < 0.45) return; // the trigger finger is still busy
+    const key = c.cards.findIndex((_, n) => i.pressed.has(`Digit${n + 1}`)); if (key >= 0) this.pickBoost(key); else if (!touch && (i.clicked.has(0) || i.pressed.has('Enter'))) this.pickBoost(c.on);
+  }
+  pickBoost(n: number) {
+    const b = this.choice?.cards[n], p = this.player; if (!b) return; this.boosts.push(b.id); this.choice = null; this.hud.choose(null); this.input.release(); sound.play('level'); this.hud.toast(`${b.name}: ${b.text}`, 'good'); this.fx.shell({ x: p.x, y: 1, z: p.z }, 0.3, 4, 0.5, b.color, 2);
+    if (b.id === 'tough') { p.maxHp = Math.round(p.maxHp * 1.3); p.hp = p.maxHp; } if (b.id === 'mind') for (const k of this.skills) { k.cooldown *= 0.65; k.ready = Math.min(k.ready, this.time + k.cooldown); } if (b.id === 'grit') this.grit = true;
+  }
+  /** One more kill in the row: every step pays gold and more experience. */
+  private chain(xp: number) {
+    const s = this.streak, before = streakStep(s.n); s.n++; s.t = STREAK.gap; s.best = Math.max(s.best, s.n); const at = streakStep(s.n), p = this.player; this.xp += xp * (1 + at * STREAK.xp);
+    if (at > before) { this.hud.streak(at); sound.play('rage', 0, 0, 1 + at * 0.08); if (!this.spec.drill) for (let i = 0; i < at; i++) this.orb(p.x, 2.4, p.z, 'gold', 1, true); }
+  }
+  private freezeAll(r: number, seconds: number, damage: number) {
+    const p = this.player, at = { x: p.x, y: 1, z: p.z }; sound.play('frost'); this.shake(0.3); this.fx.shell(at, 0.5, r, 0.7, '#5fd4ff', 2.2); for (let i = 0; i < 26; i++) { const a = i / 26 * 6.28; this.fx.add({ at, vel: { x: Math.cos(a) * 13, y: 1, z: Math.sin(a) * 13 }, drag: 1.2, g: 3, size: 0.16, end: 0.03, life: 0.8, sprite: 'shard', color: '#bff0ff', glow: 1.5, spin: 5 }); }
+    for (const e of this.enemies) if (!e.dead && Math.hypot(e.x - p.x, e.z - p.z) < r) { e.freeze = seconds * (e.role === 'Boss' ? 0.4 : 1); if (damage) this.report(e, e.hurt(damage, { x: 0, z: 0 }, false), false); }
   }
   private get scaleXp() { return 1 + 0.5 * (this.spec.level - 1); }
   private bankLoot(r: RoomState) { for (const k of RES) if (r.room.spec.loot[k]) this.loot[k] = (this.loot[k] ?? 0) + r.room.spec.loot[k]!; }
@@ -262,7 +288,9 @@ export class Raid {
     const p = this.player, mid = { x: e.x, y: e.height * 0.65, z: e.z }; this.hold(head || e.role === 'Boss' ? 0.08 : 0.045); if (head) this.fovNow -= 3; const r = this.room, dive = p.dive > 0 && this.skills.find(k => k.id === 'dive'); if (dive) dive.ready -= 3;
     if (p.alive && this.state === 'play' && !this.last && r.state === 'fight' && r.done && !r.queue.length && r.wave >= r.room.spec.waves.length && !this.alive) this.endFight(e);
     if (iced) { this.debris.burst(mid, 14, ['#9fe6ff', '#dff7ff', '#4ab4ea'], 5); this.fx.shell(mid, 0.3, 3, 0.4, '#8fe8ff', 2); sound.play('frost'); this.blast(new THREE.Vector3(mid.x, mid.y, mid.z), 3, e.maxHp * 0.8, e); } else this.debris.burst(mid, e.role === 'Boss' ? 20 : 6, PLATES[e.role], 4.2, { x: dir.x * 0.4, z: dir.z * 0.4 });
-    this.kills++; if (head) this.headshots++; this.xp += R.xpPerKill[e.role] * (1 + 0.5 * (e.level - 1)); this.hear('kill', e.x, e.z); this.hud.mark('kill'); this.hud.kill(e.name, head); const h = new THREE.Vector3(e.x, e.height * 0.7, e.z); this.fx.blood(h, new THREE.Vector3(0, 0, 0), 12, '#3dbb52'); this.fx.stain(e.x, e.z, 0.7 * e.scale, '#1d6b34');
+    this.kills++; if (head) this.headshots++; this.chain(R.xpPerKill[e.role] * (1 + 0.5 * (e.level - 1))); this.hear('kill', e.x, e.z);
+    if (this.has('drain') && p.alive) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.06 * this.has('drain')); if (this.has('chill') && this.kills % 10 === 0) this.freezeAll(9, 2.6, 0);
+    if (head && this.has('pop')) { this.fx.explode(new THREE.Vector3(mid.x, mid.y, mid.z), 2.4, '#ffb02e'); this.hear('boom', e.x, e.z); this.blast(new THREE.Vector3(mid.x, mid.y, mid.z), 3.6, e.maxHp * 1.1 / (1 - e.dr), e); } this.hud.mark('kill'); this.hud.kill(e.name, head); const h = new THREE.Vector3(e.x, e.height * 0.7, e.z); this.fx.blood(h, new THREE.Vector3(0, 0, 0), 12, '#3dbb52'); this.fx.stain(e.x, e.z, 0.7 * e.scale, '#1d6b34');
     if (head) { this.fx.blood(new THREE.Vector3(e.x, e.height, e.z), new THREE.Vector3(0, 0.4, 0), 9, '#5fe07a'); sound.play('head'); }
     if (Math.random() < R.ammoDropChance) this.orb(e.x, 1, e.z, 'ammo', 0.4, false); if (!this.spec.drill && Math.random() < 0.06) this.orb(e.x, 1, e.z, 'gold', 1, false);
     if (!this.spec.drill && Math.random() < R.dropChance[e.role]) this.drop(e.x, e.z, e.role === 'Boss' ? 2 : 0); if (e.role === 'Boss') { this.shake(1); this.fx.explode(h, 4); sound.play('boom'); this.room.queue.length = 0; for (const o of this.enemies) if (!o.dead) o.hurt(1e6, { x: 0, z: 1 }, false); }
@@ -272,7 +300,9 @@ export class Raid {
   hurtPlayer(raw: number, meta: number, fromX: number, fromZ: number) {
     const p = this.player; if (this.last || this.time < p.safe || !p.alive || this.state !== 'play' || p.dodge > 0.25) return;
     p.hp -= damageTaken(raw, playerDR(this.suit.defense, meta)); this.regenAt = this.time + P.regenDelay; this.hurtK = 1; this.rig.hit(); this.shake(0.22); sound.play('hurt'); this.hud.hurtFrom(fromX, fromZ);
-    if (p.hp > 0) return; p.hp = 0; p.alive = false; this.state = 'dead'; this.stateTime = 0; this.lives--; this.rig.die(new THREE.Vector3((p.x - fromX) * 0.3, 2, (p.z - fromZ) * 0.3).clampLength(1, 3.5), false); this.hud.died(this.lives);
+    if (this.has('spikes') && this.time - this.spikeAt > 1.2) { this.spikeAt = this.time; const at = new THREE.Vector3(p.x, 1, p.z); this.fx.shell(at, 0.4, 5, 0.35, '#c98cff', 2.2); this.hear('ping', p.x, p.z); this.blast(at, 5, 14 * (1 + S.damagePerPlayerLevel * (this.level - 1))); }
+    if (p.hp <= 0 && this.grit) { this.grit = false; p.hp = p.maxHp * 0.25; p.safe = this.time + 1.8; this.hud.toast('Not today', 'good'); this.fx.shell({ x: p.x, y: 1, z: p.z }, 0.3, 5, 0.5, '#fff0a0', 2.4); sound.play('shield'); }
+    if (p.hp > 0) return; p.hp = 0; this.streak.n = 0; p.alive = false; this.state = 'dead'; this.stateTime = 0; this.lives--; this.rig.die(new THREE.Vector3((p.x - fromX) * 0.3, 2, (p.z - fromZ) * 0.3).clampLength(1, 3.5), false); this.hud.died(this.lives);
   }
   private revive() {
     const p = this.player, d = this.doors.find(x => x.b === this.cur) ?? this.doors.find(x => x.a === this.cur), r = this.room.room;
@@ -302,9 +332,9 @@ export class Raid {
     if (i.pressed.has('KeyV')) { this.nextView(); }
     if (i.pressed.has('Space') && !down && p.dodge <= 0.2) p.hop = 0.14;
     const aiming = i.buttons.has(2) && p.reload <= 0, sprint = !down && k.has('ShiftLeft') && mz > 0.3 && !aiming && !i.buttons.has(0) && p.reload <= 0; if (sprint) p.wantCrouch = false;
-    p.dodgeCd -= dt; if (i.pressed.has('AltLeft') && p.dodgeCd <= 0 && !down && !p.air) { p.dodge = 1; p.dodgeCd = P.dodgeCooldown; const n = Math.hypot(wx, wz); p.ddx = moving ? wx / n : -s; p.ddz = moving ? wz / n : -c; p.roll = p.ddx * s + p.ddz * c > 0.3; p.wantCrouch = false; p.reload = 0; if (this.gun.thrown) this.draw(); sound.play('dodge'); }
+    p.dodgeCd -= dt; if (i.pressed.has('AltLeft') && p.dodgeCd <= 0 && !down && !p.air) { p.dodge = 1; p.dodgeCd = P.dodgeCooldown * (this.has('runner') ? 0.5 : 1); if (this.has('roll') && g.ammo < w.magazine && g.reserve > 0 && g.item.power !== 'toss') { const n = Math.min(w.magazine - g.ammo, g.reserve); g.ammo += n; g.reserve -= n; sound.play('loaded'); this.hud.weapon(); } const n = Math.hypot(wx, wz); p.ddx = moving ? wx / n : -s; p.ddz = moving ? wz / n : -c; p.roll = p.ddx * s + p.ddz * c > 0.3; p.wantCrouch = false; p.reload = 0; if (this.gun.thrown) this.draw(); sound.play('dodge'); }
     p.crouch = damp(p.crouch, p.wantCrouch || down ? 1 : 0, 12, dt); p.aim = damp(p.aim, aiming ? 1 : 0, 15, real); p.sprint = damp(p.sprint, sprint && moving ? 1 : 0, 10, dt);
-    if (!down) { let sp = aiming ? P.aimSpeed : p.wantCrouch ? P.crouchSpeed : sprint ? P.sprint : P.walk; if (p.dodge > 0) { p.dodge -= dt / P.dodgeTime; sp = P.dodgeSpeed * (0.62 + 0.76 * Math.max(0, p.dodge)); p.vx = p.ddx * sp; p.vz = p.ddz * sp; } else { const grip = p.air ? 3.5 : 13; p.vx = damp(p.vx, wx * sp * +moving, grip, dt); p.vz = damp(p.vz, wz * sp * +moving, grip, dt); }
+    if (!down) { let sp = aiming ? P.aimSpeed : p.wantCrouch ? P.crouchSpeed : sprint ? P.sprint : P.walk; if (this.has('runner')) sp *= 1.15; if (p.dodge > 0) { p.dodge -= dt / P.dodgeTime; sp = P.dodgeSpeed * (0.62 + 0.76 * Math.max(0, p.dodge)); p.vx = p.ddx * sp; p.vz = p.ddz * sp; } else { const grip = p.air ? 3.5 : 13; p.vx = damp(p.vx, wx * sp * +moving, grip, dt); p.vz = damp(p.vz, wz * sp * +moving, grip, dt); }
     p.x += p.vx * dt; p.z += p.vz * dt; this.push(p, 0.42); }
     const v = Math.hypot(p.vx, p.vz); if (v > 1 && p.dodge <= 0 && !down && !p.air && (this.stepT -= dt * v) < 0) { this.stepT = 2.3; sound.play('step'); if (p.sprint > 0.5) this.fx.add({ at: { x: p.x, y: p.feet + 0.1, z: p.z }, vel: { x: 0, y: 0.5, z: 0 }, size: 0.12, end: 0.35, life: 0.4, sprite: 'puff', color: '#9aa3b4' }); }
     // health and stamina
@@ -316,11 +346,11 @@ export class Raid {
     // a thumb has better things to do than reload: a lull tops the magazine up (not the gun that is thrown to reload)
     const lull = touch && p.cool < -1.4 && g.ammo < w.magazine * 0.7 && g.item.power !== 'toss';
     if ((i.pressed.has('KeyR') || lull || (g.ammo === 0 && p.burst === 0)) && p.reload <= 0 && g.ammo < w.magazine && g.reserve > 0 && p.dodge <= 0) { p.reload = 1; p.burst = 0; if (g.item.power === 'toss' && !g.thrown) this.toss(); else sound.play('reload'); }
-    if (p.reload > 0) { p.reload -= hands / w.reload; if (p.reload <= 0) { const n = Math.min(w.magazine - g.ammo, g.reserve); g.ammo += n; g.reserve -= n; p.reload = 0; if (g.thrown) { g.thrown = false; this.draw(); } sound.play('loaded'); } }
+    if (p.reload > 0) { p.reload -= hands / w.reload * (1 + 0.65 * this.has('hands')); if (p.reload <= 0) { const n = Math.min(w.magazine - g.ammo, g.reserve); g.ammo += n; g.reserve -= n; p.reload = 0; if (g.thrown) { g.thrown = false; this.draw(); } sound.play('loaded'); } }
     p.cool -= hands; p.burstT -= hands; const auto = touch && !!this.s.settings.autoFire && this.sure && !sprint, trig = w.auto ? i.buttons.has(0) || i.clicked.has(0) || auto : i.clicked.has(0) || ((i.buttons.has(0) || auto) && p.cool < -0.12);
     // every gun dry in a locked room would be the end of the raid: the ship sends more
     if (this.slots.every(s => !s || !s.ammo && !s.reserve) && !this.orbs.some(o => o.res === 'ammo' && o.home)) { for (let n = 0; n < 3; n++) this.orb(p.x, 6, p.z, 'ammo', 0.5, true); this.hud.toast('Ammo from the ship', 'good'); }
-    if (trig && p.cool <= 0 && p.reload <= 0 && p.dodge <= 0 && !p.burst) { if (g.ammo) { p.burst = Math.min(w.burst, g.ammo); p.burstT = 0; p.cool = 1 / w.rate; } else if (i.clicked.has(0)) { sound.play('empty'); this.hud.toast('Out of ammo. Switch weapon.', 'warn'); } }
+    if (trig && p.cool <= 0 && p.reload <= 0 && p.dodge <= 0 && !p.burst) { if (g.ammo) { p.burst = Math.min(w.burst, g.ammo); p.burstT = 0; p.cool = 1 / (w.rate * (1 + 0.25 * this.has('rapid'))); } else if (i.clicked.has(0)) { sound.play('empty'); this.hud.toast('Out of ammo. Switch weapon.', 'warn'); } }
     if (p.burst > 0 && p.burstT <= 0) { p.burst--; p.burstT = 0.065; this.fire(); }
     if (i.pressed.has('KeyE') && this.near) this.take(this.near);
     for (const id of SKILL_IDS) if (i.pressed.has(SKILL_KEYS[id])) this.useSkill(id);
@@ -351,12 +381,12 @@ export class Raid {
   private fire() {
     const p = this.player, g = this.gun, w = g.w, o = this.eye(), to = this.aimPoint().at.sub(o).normalize(), close = this.hands !== this.rig, muzzle = this.hands.muzzleWorld(new THREE.Vector3()); g.ammo--;
     const move = Math.min(1, Math.hypot(p.vx, p.vz) / 6), spread = ((1 - w.accuracy) * P.spreadScale * (w.pellets > 1 ? 1.5 : 1) + this.bloom * 0.02) * (1 - p.aim * 0.55) * (1 + move * 0.4) * (1 - p.crouch * 0.2), rage = p.rage > 0, sum = new Map<Enemy, { d: number; head: boolean }>(), hits = new Map<Prop, number>(), power = g.item.power;
-    const mul = (1 + this.suit.gunDamage) * (rage ? 2 + SKILLS.rage[(this.s.skills.rage ?? 1) - 1].value / 100 : 1);
+    const mul = (1 + this.suit.gunDamage) * (1 + 0.3 * this.has('heavy')) * (this.has('fury') && p.hp < p.maxHp * 0.4 ? 1.7 : 1) * (rage ? 2 + SKILLS.rage[(this.s.skills.rage ?? 1) - 1].value / 100 : 1);
     for (let n = 0; n < w.pellets; n++) {
       const a = Math.random() * 6.28, q = Math.sqrt(Math.random()) * spread, side = new THREE.Vector3(-Math.cos(p.yaw), 0, Math.sin(p.yaw)), up = new THREE.Vector3().crossVectors(side, to), d = to.clone().addScaledVector(side, Math.cos(a) * q).addScaledVector(up, Math.sin(a) * q).normalize();
       const wall = rayWorld(o, d, 90, this.solids), q0 = this.propAt(o, d, wall + 0.2), h = this.hitEnemy(o, d, q0?.t ?? wall), at = o.clone().addScaledVector(d, h.dist); this.fx.tracer(muzzle, at, rage ? '#ff5a1e' : power ? POWERS[power].color : '#ffd88a', w.cls === 'Rifle' ? 0.07 : 0.035);
-      if (h.e) { const x = sum.get(h.e) ?? { d: 0, head: false }; x.d += h.e.hurt(w.damage * mul, { x: d.x, z: d.z }, h.head); x.head ||= h.head; sum.set(h.e, x); this.fx.blood(at, d, h.head ? 6 : 3, h.e.role === 'Flusher' ? '#c9303c' : '#3dbb52'); if (power === 'cryo' && !h.e.dead && h.e.freeze <= 0 && (h.e.chill += 0.12) >= 1) { h.e.chill = 0; h.e.freeze = h.e.role === 'Boss' ? 0.7 : 2.4; this.fx.shell(at, 0.2, 1.4, 0.35, '#8fe8ff', 2); sound.play('frost'); } } else if (q0) { hits.set(q0.q, (hits.get(q0.q) ?? 0) + w.damage * mul); this.fx.spark(at, q0.q.kind === 'cooler' ? q0.q.glow : '#ffc46a'); } else if (h.dist < 89) this.fx.spark(at, power ? POWERS[power].color : undefined);
-      if (power === 'bounce' && !q0 && h.dist < 89) { const from = at.clone().addScaledVector(d, -0.12), b = this.bounce(from, h.e); if (b) { this.fx.tracer(from, b.at, POWERS.bounce.color, 0.05); const x = sum.get(b.e) ?? { d: 0, head: false }, v = b.at.clone().sub(from).normalize(); x.d += b.e.hurt(w.damage * mul * 0.8, { x: v.x, z: v.z }, false); sum.set(b.e, x); this.fx.blood(b.at, v, 3, '#3dbb52'); this.hear('ping', from.x, from.z); } }
+      if (h.e) { const x = sum.get(h.e) ?? { d: 0, head: false }; x.d += h.e.hurt(w.damage * mul, { x: d.x, z: d.z }, h.head); x.head ||= h.head; sum.set(h.e, x); this.fx.blood(at, d, h.head ? 6 : 3, h.e.role === 'Flusher' ? '#c9303c' : '#3dbb52'); if (this.has('burn') && !h.e.dead && Math.random() < 0.22 / Math.sqrt(w.pellets)) { h.e.burn = 3; h.e.burnDps = h.e.maxHp * (h.e.role === 'Boss' ? 0.008 : 0.14); } if (power === 'cryo' && !h.e.dead && h.e.freeze <= 0 && (h.e.chill += 0.12) >= 1) { h.e.chill = 0; h.e.freeze = h.e.role === 'Boss' ? 0.7 : 2.4; this.fx.shell(at, 0.2, 1.4, 0.35, '#8fe8ff', 2); sound.play('frost'); } } else if (q0) { hits.set(q0.q, (hits.get(q0.q) ?? 0) + w.damage * mul); this.fx.spark(at, q0.q.kind === 'cooler' ? q0.q.glow : '#ffc46a'); } else if (h.dist < 89) this.fx.spark(at, power ? POWERS[power].color : undefined);
+      if ((power === 'bounce' || Math.random() < 0.34 * this.has('bounce')) && !q0 && h.dist < 89) { const from = at.clone().addScaledVector(d, -0.12), b = this.bounce(from, h.e); if (b) { this.fx.tracer(from, b.at, POWERS.bounce.color, 0.05); const x = sum.get(b.e) ?? { d: 0, head: false }, v = b.at.clone().sub(from).normalize(); x.d += b.e.hurt(w.damage * mul * 0.8, { x: v.x, z: v.z }, false); sum.set(b.e, x); this.fx.blood(b.at, v, 3, '#3dbb52'); this.hear('ping', from.x, from.z); } }
       if (rage && n === 0) { this.fx.explode(at, 1.1); this.blast(at, S.rageSplashRadius, w.damage * mul * S.rageSplashShare, h.e); }
     }
     for (const [e, x] of sum) this.report(e, x.d, x.head); for (const [q, d] of hits) this.strike(q, d);
@@ -375,7 +405,7 @@ export class Raid {
       const i = this.input, mx = +i.down.has('KeyD') - +i.down.has('KeyA') + i.stick.x, mz = +i.down.has('KeyW') - +i.down.has('KeyS') + i.stick.y, n = Math.hypot(mx, mz), sin = Math.sin(p.yaw), cos = Math.cos(p.yaw), x = n > 0.1 ? mx / n : 0, z = n > 0.1 ? mz / n : 1, g = this.gun; p.ddx = sin * z - cos * x; p.ddz = cos * z + sin * x; p.dive = 0.001; p.prone = -1; p.dodge = 0; p.wantCrouch = false; p.reload = p.burst = p.cool = 0;
       const fill = Math.min(g.w.magazine - g.ammo, g.reserve); g.ammo += fill; g.reserve -= fill; if (g.thrown) { g.thrown = false; this.draw(); } this.hud.weapon(); sound.play('whoosh', 0, 0, 1.3); }
     if (id === 'heal') { p.hp = Math.min(p.maxHp, p.hp + p.maxHp * l.value / 100); sound.play('heal'); this.fx.shell(at, 0.4, 2.4, 0.6, '#5fe07a', 1.8); for (let i = 0; i < 14; i++) this.fx.add({ at: { x: p.x + Math.random() * 1.4 - 0.7, y: 0.3 + Math.random(), z: p.z + Math.random() * 1.4 - 0.7 }, vel: { x: 0, y: 1.6, z: 0 }, size: 0.1, end: 0.02, life: 0.9, sprite: 'plus', color: '#5fe07a', glow: 1.8 }); }
-    if (id === 'frost') { sound.play('frost'); this.shake(0.3); this.fx.shell(at, 0.5, S.frostRadius, 0.7, '#5fd4ff', 2.2); for (let i = 0; i < 26; i++) { const a = i / 26 * 6.28; this.fx.add({ at, vel: { x: Math.cos(a) * 13, y: 1, z: Math.sin(a) * 13 }, drag: 1.2, g: 3, size: 0.16, end: 0.03, life: 0.8, sprite: 'shard', color: '#bff0ff', glow: 1.5, spin: 5 }); } for (const e of this.enemies) if (!e.dead && Math.hypot(e.x - p.x, e.z - p.z) < S.frostRadius) { e.freeze = l.duration * (e.role === 'Boss' ? 0.4 : 1); this.report(e, e.hurt(4 * grow, { x: 0, z: 0 }, false), false); } }
+    if (id === 'frost') this.freezeAll(S.frostRadius, l.duration, 4 * grow);
     if (id === 'rage') { p.rage = l.duration; sound.play('rage'); this.shake(0.5); this.fx.shell(at, 0.4, 4, 0.5, '#ff5a1e', 2.4); this.hud.toast('Rage: double damage, explosive rounds', 'good'); }
     if (id === 'shield') { if (this.shield) this.scene.remove(this.shield.group); this.shield = new Shield(p.x + Math.sin(p.yaw) * 0.9, p.z + Math.cos(p.yaw) * 0.9, S.shieldRadius, l.duration); this.scene.add(this.shield.group); p.throwing = 1; sound.play('shield'); this.shake(0.2); }
     if (id === 'mine') { p.throwing = 1; sound.play('throw'); const from = this.eye(); for (let n = 0; n < S.mineCount; n++) { const a = p.yaw + (n - (S.mineCount - 1) / 2) * 0.32, r = 4.6 + (n % 2) * 1.7, to = { x: p.x + Math.sin(a) * r, z: p.z + Math.cos(a) * r }, d = new THREE.Vector3(to.x - from.x, 0, to.z - from.z), len = d.length(), free = rayWorld({ ...from, y: 0.6 }, d.divideScalar(len), len, this.solids) - 0.35; if (free < len) { to.x = from.x + d.x * free; to.z = from.z + d.z * free; } this.push(to, 0.3); const m = new Mine(from.clone(), to, l.duration, l.value * S.mineScale * grow); this.mines.push(m); this.scene.add(m.mesh); } }
@@ -458,9 +488,11 @@ export class Raid {
   }
 
   update(dt: number) {
-    sound.space(this.cur ? 'room' : 'open'); sound.heat(!this.ride && this.room.state === 'fight' && this.state !== 'over');
+    sound.space(this.cur ? 'room' : 'open'); sound.heat(!this.ride && this.room.state === 'fight' && this.state !== 'over', streakStep(this.streak.n) / STREAK.steps.length);
     if (this.ride) { this.time += dt; const done = this.ride.update(dt); this.fx.update(dt); this.updateLight(dt); if (done) { if (this.ride.kind === 'arrive') { this.away = this.ride.t - LIFTOFF; this.begin(); } else this.land(); } return; }
-    const real = dt; dt = this.pace(real); if (this.stop > 0) { this.stop -= real; dt *= 0.1; }
+    if (this.choice) { this.updateChoice(dt); this.hud.choosing(); return; }
+    if (this.offerIn >= 0 && this.state === 'play' && !this.last && (this.offerIn -= dt) < 0) { this.choice = { cards: offer(Math.random, this.boosts), on: 1, t: 0, x: 0 }; this.input.release(); this.hud.choose(this.choice.cards); sound.play('chest'); return; }
+    const real = dt; dt = this.pace(real); if (this.streak.n && this.state === 'play' && this.room.state === 'fight' && !this.last && (this.streak.t -= dt) <= 0) this.streak.n = 0; if (this.stop > 0) { this.stop -= real; dt *= 0.1; }
     if (this.away >= 0) { this.away += dt; const s = this.rooms[0].room.ship!, g = s.group.position; s.leave(this.away, this.time); if (this.away < 5) sound.engine(s.power, Math.hypot(this.rooms[0].room.x + g.x - this.camera.position.x, g.y, this.rooms[0].room.z + g.z - this.camera.position.z)); if (this.away > 7) this.away = -1; }
     this.time += dt; this.stateTime += dt; const p = this.player; this.tokens = Math.min(3, this.tokens + dt * (R.shotsPerSec + R.shotsPerLevel * this.spec.level));
     if (this.state === 'play') {
@@ -483,7 +515,7 @@ export class Raid {
   private finish(win: boolean) {
     this.state = 'over'; const keep = win ? 1 : R.retreatKeep, loot: Cost = {}; if (win) { for (const d of this.drops) this.found.push(d.item); this.xp += R.xpWin * this.scaleXp; if (!this.spec.drill) this.loot.gold = (this.loot.gold ?? 0) + T.economy.goldPerRaid * (this.spec.rival ? 2 : 1); }
     for (const [k, v] of Object.entries(this.loot)) loot[k as Res] = Math.round(v! * keep);
-    this.result = { name: this.spec.name, win, drill: this.spec.drill, rival: this.spec.rival, xp: Math.round(this.xp), loot, weapons: this.found, kills: this.kills, headshots: this.headshots, seconds: Math.round(this.seconds), rooms: this.cleared }; this.onEnd(this.result);
+    this.result = { name: this.spec.name, win, drill: this.spec.drill, rival: this.spec.rival, xp: Math.round(this.xp), loot, weapons: this.found, kills: this.kills, headshots: this.headshots, streak: this.streak.best, seconds: Math.round(this.seconds), rooms: this.cleared }; this.onEnd(this.result);
   }
   dispose() {
     sound.slow(1); this.hud.stop(); this.fx.clear(); const u = this.pipe.look.uniforms; u.uHurt.value = u.uRage.value = u.uGrey.value = u.uFrost.value = 0; release(this.scene);

@@ -11,7 +11,7 @@ const file = (name: string) => `${import.meta.env.BASE_URL}audio/${name}.mp3`;
 class Sound {
   private ctx: AudioContext | null = null; private bus!: GainNode; private tune!: GainNode; private duck!: GainNode; private echo!: Record<Place, GainNode>; private tone!: BiquadFilterNode;
   private bank = new Map<Sfx, { takes: AudioBuffer[]; next: number }>(); private loops = new Map<Loop, AudioBuffer>(); private running = new Map<Loop, Running>(); private last = new Map<Sfx, number>();
-  private song: Song | '' = ''; private place: Place = 'open'; private hot = false; private ship = { d: 0, t: 0, pitch: 1 };
+  private song: Song | '' = ''; private place: Place = 'open'; private hot = false; private rush = 0; private ship = { d: 0, t: 0, pitch: 1 };
   music = 0.5; sfx = 0.8;
   /** 1 is normal time. In slow motion everything already playing and everything new drags with it. */
   private drag = 1;
@@ -43,13 +43,13 @@ class Sound {
 
   /* ---------- things that keep going ---------- */
   playMusic(name: Song) { if (name === this.song) return; this.song = name; this.hot = false; this.mood(); }
-  /** A fight opens the raid music up; between fights it plays muffled and lower. */
-  heat(on: boolean) { if (on === this.hot) return; this.hot = on; this.mood(); }
+  /** A fight opens the raid music up, and a row of kills (`rush`, 0 to 1) pushes it further; between fights it plays muffled and lower. */
+  heat(on: boolean, rush = 0) { if (on === this.hot && rush === this.rush) return; this.hot = on; this.rush = rush; this.mood(); }
   /** Where the listener is: under the sky or inside. */
   space(p: Place) { if (p === this.place) return; this.place = p; this.mood(); }
   private mood() {
     const c = this.ctx; if (!c) return; const t = c.currentTime;
-    const raid = this.song === 'raid', open = !raid || this.hot, want: [Loop, number, number][] = [['music-base', this.song === 'base' ? 1.6 : 0, 0.4], ['music-raid', raid ? (this.hot ? 1 : 0.6) : 0, this.hot ? 0.05 : 0.45], ['wind', this.place === 'open' ? 0.3 : 0, 0.17], ['room', this.place === 'room' ? 0.32 : 0, 0.17]];
+    const raid = this.song === 'raid', open = !raid || this.hot, want: [Loop, number, number][] = [['music-base', this.song === 'base' ? 1.6 : 0, 0.4], ['music-raid', raid ? (this.hot ? 1 + this.rush * 0.45 : 0.6) : 0, this.hot ? 0.05 : 0.45], ['wind', this.place === 'open' ? 0.3 : 0, 0.17], ['room', this.place === 'room' ? 0.32 : 0, 0.17]];
     for (const [name, v, tau] of want) {
       const music = name.startsWith('music'); if (!this.running.has(name) && v > 0) this.start(name, music ? this.tone : this.bus); const r = this.running.get(name); if (!r) continue;
       r.gain.gain.setTargetAtTime(v, t, tau); if (music && !v) { this.running.delete(name); r.src.stop(t + 3); }

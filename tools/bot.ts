@@ -22,7 +22,7 @@ export class Bot {
   private key(code: string) { this.input.down.add(code); this.input.pressed.add(code); }
 
   step(dt: number) {
-    const { raid, input } = this, p = raid.player; input.down.clear(); input.buttons.clear(); if (raid.state !== 'play') { this.path = []; return; }
+    const { raid, input } = this, p = raid.player; if (raid.choice) { raid.pickBoost(Math.floor(Math.random() * raid.choice.cards.length)); return; } input.down.clear(); input.buttons.clear(); if (raid.state !== 'play') { this.path = []; return; }
     const h = this.hand, k = Math.exp(-dt * 2.2), s = Math.sqrt(1 - k * k) * h.shake; this.nx = this.nx * k + gauss() * s; this.ny = this.ny * k + gauss() * s; this.since += dt; this.strafeT -= dt; this.repath -= dt; this.press -= dt;
     const eye = { x: p.x, y: 1.5, z: p.z }, foes = raid.enemies.filter(e => !e.dead), seen = foes.filter(e => sees(eye, { x: e.x, y: e.height * 0.6, z: e.z }, raid.solids)), near = (e: { x: number; z: number }) => Math.hypot(e.x - p.x, e.z - p.z);
     seen.sort((a, b) => near(a) - near(b)); if (!this.target || this.target.dead || !seen.includes(this.target)) { const t = seen[0] ?? null; if (t !== this.target) this.since = 0; this.target = t; }
@@ -88,7 +88,7 @@ export function play(spec: RaidSpec, s: GameState, hm: Dev, hand?: ConstructorPa
   for (const k of ['play', 'engine', 'playMusic', 'heat', 'space'] as const) (sound as unknown as Record<string, () => void>)[k] = () => undefined;
   let out: RaidResult | null = null; const raid = new Raid(spec, s, hm.pipe, hm.input, hm.hud), bot = new Bot(raid, hm.input, hand); raid.onEnd = r => { out = r; }; raid.skip(); const dt = 1 / 30; let n = 0, taken = 0, hp = raid.player.hp, clock = raid.clock;
   for (; n < 30 * 900 && !out; n++) { bot.step(dt); raid.update(dt); hm.input.endFrame(); if (raid.ride) { clock = raid.clock; raid.skip(); } taken += Math.max(0, hp - raid.player.hp); hp = raid.player.hp; }
-  const r: Run = { ...(out ?? { name: spec.name, win: false, drill: false, rival: false, xp: 0, loot: {}, weapons: [], kills: raid.kills, headshots: raid.headshots, seconds: n / 30, rooms: raid.cleared }), deaths: T.raid.resurrections - raid.lives, taken: taken / raid.player.maxHp, clockLeft: clock, rounds: n, stuck: !out };
+  const r: Run = { ...(out ?? { name: spec.name, win: false, drill: false, rival: false, xp: 0, loot: {}, weapons: [], kills: raid.kills, headshots: raid.headshots, streak: raid.streak.best, seconds: n / 30, rooms: raid.cleared }), deaths: T.raid.resurrections - raid.lives, taken: taken / raid.player.maxHp, clockLeft: clock, rounds: n, stuck: !out };
   raid.dispose(); return r;
 }
 

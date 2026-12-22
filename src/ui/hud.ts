@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SKILL_KEYS } from '../input';
 import { RES, SKILL_IDS, SKILL_INFO, short, clock, BUILDING_INFO, type Res } from '../rules/data';
+import { boost, count, STREAK, streakStep, type Boost } from '../rules/boosts';
 import { dps, itemName, POWERS, rarityColor } from '../rules/loot';
 import { RES_COLOR, type Raid } from '../raid/raid';
 import { sideDir } from '../gfx/rooms';
@@ -19,12 +20,12 @@ export class Hud {
     this.el.innerHTML = `<canvas class="over"></canvas><div class="scope"></div>
       <div class="cross"><i></i><i></i><i></i><i></i><b></b></div><div class="mark"><i></i><i></i><i></i><i></i></div>
       <div class="top"><div class="clock">${icon('clock')}<span data-k="clock"></span></div><div class="step"><div class="pips" data-k="pips"></div><strong data-k="left"></strong><small data-k="how"></small></div></div>
-      <div class="corner"><canvas class="map" width="380" height="380"></canvas><div class="lives" data-k="lives"></div></div>
+      <div class="corner"><canvas class="map" width="380" height="380"></canvas><div class="lives" data-k="lives"></div></div><div class="perks" data-k="perks"></div><div class="streak" data-k="streak"><b></b><strong></strong><i></i></div>
       <div class="tally" data-k="tally"></div><div class="feed" data-k="feed"></div>
       <div class="vitals"><div class="skills" data-k="skills"></div><div class="bar hp"><i data-k="hpLag"></i><b data-k="hp"></b><span data-k="hpText"></span></div><div class="bar sta"><b data-k="sta"></b><span data-k="staText"></span></div></div>
       <div class="arms"><div class="gun" data-k="gun"></div><div class="ammo"><b data-k="ammo"></b><span data-k="reserve"></span></div><div class="racks" data-k="racks"></div></div>
       <div class="banner" data-k="banner"><h2></h2><p></p></div><div class="toast" data-k="toast"></div><div class="near" data-k="near"></div>
-      <div class="death" data-k="death"><h1>You're down</h1><p></p></div><div class="fade" data-k="fade"></div>
+      <div class="death" data-k="death"><h1>You're down</h1><p></p></div><div class="fade" data-k="fade"></div><div class="choose" data-k="choose"></div>
       <div class="keys" data-k="keys">${touch ? '<span>Push the stick far up to sprint</span><span>Hold dodge to crouch</span><span>Tap the gun to switch, its ammo to reload</span>' : `<span><kbd>W A S D</kbd>Move</span><span><kbd>Shift</kbd>Sprint</span><span><kbd>Space</kbd>Jump</span><span><kbd>C</kbd>Crouch</span><span><kbd>Alt</kbd>Dodge</span><span><kbd>LMB</kbd>Fire</span><span><kbd>RMB</kbd>Aim</span><span><kbd>R</kbd>Reload</span><span><kbd>1–4</kbd>Weapon</span><span><kbd>E</kbd>Take</span><span><kbd>V</kbd>View</span>`}</div>`;
     parent.append(this.el); this.el.querySelectorAll<HTMLElement>('[data-k]').forEach(e => { this.$[e.dataset.k!] = e; }); this.over = this.el.querySelector<HTMLCanvasElement>('.over')!.getContext('2d')!; this.map = this.el.querySelector<HTMLCanvasElement>('.map')!.getContext('2d')!;
   }
@@ -34,9 +35,19 @@ export class Hud {
   start(r: Raid) {
     this.raid = r; this.el.hidden = false; this.nums = []; this.hurts = []; this.tally = {}; this.cache.clear(); this.stepKey = ''; this.$.tally.innerHTML = ''; this.$.feed.innerHTML = ''; this.feed = []; this.fade(false, 0.8); this.died(-1); this.lastNear = null; this.$.near.className = 'near';
     this.$.keys.className = r.level < 3 ? 'keys on' : 'keys'; this.$.skills.innerHTML = '';
-    this.skillEls = SKILL_IDS.map(id => { const own = r.skills.some(s => s.id === id), e = el('div', `skill${own ? '' : ' off'}`, `${icon(own ? id : 'lock')}<i></i><em></em><kbd>${SKILL_KEYS[id].slice(3)}</kbd>`); e.dataset.tap = SKILL_KEYS[id]; e.style.setProperty('--c', SKILL_INFO[id].color); this.$.skills.append(e); return { id, el: e, fill: e.querySelector('i')!, num: e.querySelector('em')! }; }); this.weapon();
+    this.choose(null); this.skillEls = SKILL_IDS.map(id => { const own = r.skills.some(s => s.id === id), e = el('div', `skill${own ? '' : ' off'}`, `${icon(own ? id : 'lock')}<i></i><em></em><kbd>${SKILL_KEYS[id].slice(3)}</kbd>`); e.dataset.tap = SKILL_KEYS[id]; e.style.setProperty('--c', SKILL_INFO[id].color); this.$.skills.append(e); return { id, el: e, fill: e.querySelector('i')!, num: e.querySelector('em')! }; }); this.weapon();
   }
   stop() { this.finale(false); this.raid = null; this.el.hidden = true; }
+
+  /** Three cards to pick a power from, or none. */
+  choose(cards: Boost[] | null) {
+    const own = this.raid!.boosts; this.el.classList.toggle('choosing', !!cards);
+    if (cards) this.$.choose.innerHTML = `<h2>Pick a power</h2><p>It lasts until the end of this raid</p><div>${cards.map((b, i) => `<button class="card" data-tap="Digit${i + 1}" style="--c:${b.color};--i:${i}">${icon(b.icon)}<h3>${esc(b.name)}</h3><p>${esc(b.text)}</p>${count(own, b.id) ? `<small>You have ${count(own, b.id)}</small>` : ''}${touch ? '' : `<kbd>${i + 1}</kbd>`}</button>`).join('')}</div>`;
+    this.text('perks', [...new Set(own)].map(id => { const b = boost(id), n = count(own, id); return `<i style="--c:${b.color}">${icon(b.icon)}${n > 1 ? `<b>${n}</b>` : ''}</i>`; }).join(''), true); if (cards) this.choosing();
+  }
+  choosing() { const on = this.raid!.choice?.on; if (!touch) [...this.$.choose.querySelectorAll('.card')].forEach((e, i) => e.classList.toggle('on', i === on)); }
+  /** A new step in the row of kills. */
+  streak(at: number) { const e = this.$.streak; e.querySelector('strong')!.textContent = STREAK.names[at - 1]; e.style.setProperty('--k', String(at)); e.classList.remove('up'); void e.offsetWidth; e.classList.add('up'); }
 
   banner(title: string, sub: string) { const b = this.$.banner; b.querySelector('h2')!.textContent = title; b.querySelector('p')!.textContent = sub; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); this.bannerT = 3; }
   toast(t: string, kind: 'warn' | 'good') { const e = this.$.toast; e.textContent = t; e.className = `toast on ${kind}`; this.toastT = 2.4; }
@@ -61,6 +72,7 @@ export class Hud {
     this.text('lives', Array.from({ length: 3 }, (_, i) => `<i class="${i < r.lives ? 'on' : ''}">${icon('heal')}</i>`).join(''), true);
     this.$.hp.style.transform = `scaleX(${hp})`; this.$.hpLag.style.transform = `scaleX(${hp})`; this.text('hpText', `${Math.ceil(p.hp)}`); this.$.sta.style.transform = `scaleX(${p.sta / p.maxSta})`; this.text('staText', `${Math.floor(p.sta)}`);
     for (const s of this.skillEls) { const k = r.skills.find(x => x.id === s.id); if (!k) continue; const left = Math.max(0, k.ready - r.time); s.fill.style.transform = `scaleY(${left / k.cooldown})`; s.num.textContent = left > 0 ? String(Math.ceil(left)) : ''; s.el.classList.toggle('ready', left <= 0 && p.sta >= k.cost); }
+    const row = r.streak, st = this.$.streak, on = streakStep(row.n) > 0; st.classList.toggle('on', on); if (on) { st.querySelector('b')!.textContent = `${row.n}`; st.querySelector<HTMLElement>('i')!.style.transform = `scaleX(${Math.max(0, row.t / STREAK.gap)})`; }
     if (this.toastT > 0 && (this.toastT -= dt) <= 0) this.$.toast.className = 'toast'; if (this.bannerT > 0 && (this.bannerT -= dt) <= 0) this.$.banner.classList.remove('on'); if (r.time > 22) this.$.keys.className = 'keys'; for (const f of this.feed) if ((f.t -= dt) < 0) f.el.classList.add('gone');
     const spread = 7 + (1 - r.gun.w.accuracy) * 34 * (1 - p.aim * 0.5) + Math.min(10, Math.hypot(p.vx, p.vz)), c = this.el.querySelector<HTMLElement>('.cross')!; c.style.setProperty('--s', `${spread}px`); this.el.classList.toggle('scoped', r.scoped); this.el.classList.toggle('aiming', p.aim > 0.5); this.el.classList.toggle('ducked', p.wantCrouch); this.el.classList.toggle('blind', !p.alive || p.reload > 0); c.style.setProperty('--r', `${p.reload > 0 ? (1 - p.reload) * 360 : 0}deg`);
     if (r.near !== this.lastNear) { this.lastNear = r.near; const n = this.$.near; if (r.near) { const it = r.near.item, d = dps(it) / Math.max(0.01, dps(r.gun.item)) - 1; n.innerHTML = `<img src="${weaponPicture(it.alias, it.rarity)}" alt=""><div><strong style="color:${rarityColor(it.rarity)}">${esc(itemName(it))}</strong>${it.power ? `<span class="power">${POWERS[it.power].text}</span>` : `<span class="${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(d * 100))}% damage</span>`}</div>${touch ? '<span class="btn gold small">Take</span>' : '<kbd>E</kbd>'}`; n.className = 'near on'; } else n.className = 'near'; }

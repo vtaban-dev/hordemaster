@@ -65,7 +65,7 @@ test('a chestplate with fewer holsters puts the extra weapon away', () => {
 });
 
 test('raids bring pieces home and never lose one', () => {
-  const s = eco.newGame(0), raid = (name: string, win = true) => eco.applyRaid(s, { name, win, drill: false, rival: false, xp: 100, loot: {}, weapons: [], kills: 0, headshots: 0, seconds: 1, rooms: 1 });
+  const s = eco.newGame(0), raid = (name: string, win = true) => eco.applyRaid(s, { name, win, drill: false, rival: false, xp: 100, loot: {}, weapons: [], kills: 0, headshots: 0, streak: 0, seconds: 1, rooms: 1 });
   const first = raid('Miners 1');
   expect(first.parts).toHaveLength(1);
   expect(first.parts[0].rarity).toBeGreaterThan(0);

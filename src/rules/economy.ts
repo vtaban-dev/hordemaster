@@ -305,7 +305,7 @@ export function setGuards(s: GameState, b: Building, role: GuardRole, count: num
 }
 
 /* ---------- raids and quests ---------- */
-export interface RaidResult { name: string; win: boolean; drill: boolean; rival: boolean; xp: number; loot: Cost; weapons: WeaponItem[]; kills: number; headshots: number; seconds: number; rooms: number }
+export interface RaidResult { name: string; win: boolean; drill: boolean; rival: boolean; xp: number; loot: Cost; weapons: WeaponItem[]; kills: number; headshots: number; /** Most kills in a row. */ streak: number; seconds: number; rooms: number }
 export interface RaidOutcome { levelBefore: number; levelAfter: number; scrapped: number; parts: ArmorPart[] }
 export function applyRaid(s: GameState, r: RaidResult): RaidOutcome {
   const levelBefore = playerLevel(s);
