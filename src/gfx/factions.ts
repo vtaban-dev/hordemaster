@@ -12,8 +12,8 @@ export interface Faction { id: FactionId; land: Land; sign: string; paint: strin
 export const FACTIONS: Record<FactionId, Faction> = {
   // ours: warm canyon, steel and gold
   home: { id: 'home', sign: 'PAD 01', paint: '#ffb000', wall: '#4a5678', trim: '#232a42', floor: '#66708c', accent: '#ffb02e', light: '#ffe9c8', land: { ground: '#e0925a', rock: ['#c4683a', '#a8522e', '#d98a4e'], soft: '#8e4128', dune: ['#d07f48', '#eba66a'], hill: ['#8a6a9a', '#7a5f94'], plant: ['#a87a34', '#6e7a3a'], skyTop: '#2456cc', skyLow: '#ffb98a', fog: '#e8a07c', bounce: '#a8522a', dust: ['#e6b283', '#cf9565'] } },
-  // a pale quarry, rusted plate
-  miners: { id: 'miners', sign: 'MINERS GUILD', paint: '#ff6a1e', wall: '#96573a', trim: '#33261f', floor: '#7d6f62', accent: '#ff7a2a', light: '#fff0c4', land: { ground: '#c9b27a', rock: ['#9c9670', '#7a7a58', '#c2b684'], soft: '#5e5a42', dune: ['#b59c62', '#dccb96'], hill: ['#7f9a92', '#6b8780'], plant: ['#7d8a3a', '#4f6a34'], skyTop: '#2b8f96', skyLow: '#f6e09a', fog: '#d8c890', bounce: '#8a7440', dust: ['#dcca98', '#b8a26c'] } },
+  // a pale quarry at sunset, rusted plate
+  miners: { id: 'miners', sign: 'MINERS GUILD', paint: '#ff6a1e', wall: '#96573a', trim: '#33261f', floor: '#7d6f62', accent: '#ff7a2a', light: '#ffd6a0', land: { ground: '#c9b27a', rock: ['#9c9670', '#7a7a58', '#c2b684'], soft: '#5e5a42', dune: ['#b59c62', '#dccb96'], hill: ['#7f9a92', '#6b8780'], plant: ['#7d8a3a', '#4f6a34'], skyTop: '#4a4a9c', skyLow: '#ffae5e', fog: '#e8a878', bounce: '#8a7440', dust: ['#dcca98', '#b8a26c'] } },
   // frost, black steel, red lamps
   mecha: { id: 'mecha', sign: 'MECHA CORP', paint: '#e8202e', wall: '#3d4a64', trim: '#141a28', floor: '#566278', accent: '#ff3040', light: '#e6f1ff', land: { ground: '#b4c4d6', rock: ['#667c98', '#4d617c', '#93a9c0'], soft: '#384a62', dune: ['#9fb2c8', '#dbe7f2'], hill: ['#5d7896', '#6d8aa8'], plant: ['#4a6a7c', '#38566a'], skyTop: '#16407e', skyLow: '#c2e6f4', fog: '#a6c6da', bounce: '#5f7690', dust: ['#e6f0f8', '#b8cbdc'] } },
   // violet dusk, everything hums

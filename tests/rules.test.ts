@@ -6,7 +6,7 @@ import { BUILDINGS, levelOf, NPC_BASES, QUESTS, SKILLS, TECHS, WEAPONS } from '.
 import { autoRotate, isValid, links, makeTerrain } from '../src/rules/layout';
 import * as eco from '../src/rules/economy';
 import { deserialize, newGame, serialize } from '../src/rules/economy';
-import { itemName, POWER_IDS, POWERS, specialWeapon, stats } from '../src/rules/loot';
+import { itemName, POWER_IDS, POWERS, prizes, specialWeapon, stats } from '../src/rules/loot';
 import { baseSpec, playerSpec, rivalBases } from '../src/rules/raidspec';
 
 test('damage formula matches every row of the 2014 Attack Test sheet', () => {
@@ -103,10 +103,15 @@ function isValidSpec(spec: ReturnType<typeof baseSpec>) {
 }
 
 test('special guns keep their power, name and price through a save', () => {
-  for (const p of POWER_IDS) { const w = specialWeapon(p), s = newGame(0); expect(itemName(w)).toBe(POWERS[p].name); expect(stats(w).damage).toBeGreaterThan(0); s.weapons.push({ ...w, uid: 99 }); expect(deserialize(serialize(s))!.weapons.at(-1)!.power).toBe(p); }
+  for (const p of POWER_IDS) { const w = specialWeapon(p, 1), s = newGame(0); expect(itemName(w)).toBe(POWERS[p].name); expect(stats(w).damage).toBeGreaterThan(0); s.weapons.push({ ...w, uid: 99 }); expect(deserialize(serialize(s))!.weapons.at(-1)!.power).toBe(p); }
 });
-test('only the first forge of Miners 1 asks for the furnace', () => {
-  expect(NPC_BASES.flatMap(b => baseSpec(b).rooms.filter(r => r.goal).map(r => `${b.name} ${r.type}`))).toEqual(['Miners 1 forge']);
+test('every base has a machine to blow up, never in the last room or in a drill', () => {
+  for (const b of [...NPC_BASES, ...rivalBases(1, 1), ...rivalBases(9, 5)]) { const rooms = baseSpec(b).rooms; expect(rooms.some(r => r.goal), b.name).toBe(true); expect(rooms.find(r => r.type === 'hq')!.goal).toBeUndefined(); }
+  expect(playerSpec(newGame(0)).rooms.some(r => r.goal)).toBe(false);
+});
+test('job chests give the missing powers first, then newer guns', () => {
+  const r = () => 0.5, all = prizes(r, [], 1, true); expect(all.map(w => w.power)).toEqual(POWER_IDS); expect(prizes(r, all.slice(0, 2), 1, false).map(w => w.power)).toEqual(['toss']);
+  const later = prizes(r, all, 9, true); expect(later).toHaveLength(1); expect(stats(later[0]).meta).toBeGreaterThan(stats(all.find(w => w.power === later[0].power)!).meta);
 });
 test('games saved before the slow dive existed get it', () => {
   const s = newGame(0); delete s.skills.dive; expect(deserialize(serialize(s))!.skills.dive).toBe(1); expect(SKILLS.dive.map(l => l.duration)).toEqual([2.4, 2.8, 3.2, 3.6, 4]);

@@ -63,7 +63,7 @@ export class Bot {
   /** Nobody in sight: hunt, loot, go on, go home. */
   private errand(foes: Enemy[]): { x: number; z: number } | null {
     const { raid } = this, p = raid.player, r = raid.room, near = (e: { x: number; z: number }) => Math.hypot(e.x - p.x, e.z - p.z), g = raid.gun;
-    if (r.state === 'fight') { const q = this.cooler(); if (q) return near(q.at) > 9 || !sees({ x: p.x, y: 1.5, z: p.z }, { x: q.at.x + (p.x - q.at.x) / near(q.at), y: 1.3, z: q.at.z + (p.z - q.at.z) / near(q.at) }, raid.solids) ? this.walk(q.at) : null; if (r.overload >= 0) return this.walk(r.room.covers.filter(c => Math.hypot(c.x - r.room.x, c.z - r.room.z) > 11).sort((a, b) => near(a) - near(b))[0]); const e = [...foes].sort((a, b) => near(a) - near(b))[0]; return e ? this.walk(e) : null; }
+    if (r.state === 'fight') { const q = this.cooler(); if (q) { const to = { x: q.at.x + (p.x - q.at.x) / near(q.at), y: 1.3, z: q.at.z + (p.z - q.at.z) / near(q.at) }; return near(q.at) > 9 || !sees({ x: p.x, y: 1.5, z: p.z }, to, raid.solids) || !sees(raid.camera.position, to, raid.solids) ? this.walk(q.at) : null; } if (r.overload >= 0) return this.walk(r.room.covers.filter(c => Math.hypot(c.x - r.room.x, c.z - r.room.z) > 11).sort((a, b) => near(a) - near(b))[0]); const e = [...foes].sort((a, b) => near(a) - near(b))[0]; return e ? this.walk(e) : null; }
     if (g.ammo < g.w.magazine * 0.6) this.key('KeyR'); const c = r.room.chest; if (c && !r.looted && raid.cur) return this.walk(c);
     const haul = raid.rooms.find(x => x.room.haul && x.state === 'clear'), next = raid.rooms.findIndex(x => x.state === 'idle');
     if (next < 0 && haul === r) return this.walk(r.room.haul!);

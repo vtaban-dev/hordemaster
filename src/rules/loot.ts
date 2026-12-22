@@ -1,17 +1,26 @@
-import { T, WEAPONS, weapon, type Weapon } from './data';
+import { T, WEAPONS, weapon, type Weapon, type WeaponClass } from './data';
 import { pick, type Rng } from './rng';
 
 export type Mod = 'damage' | 'rate' | 'magazine' | 'accuracy' | 'reload';
 export interface WeaponItem { uid: number; alias: string; rarity: number; mods: Partial<Record<Mod, number>>; /** What it does that no other gun does. */ power?: Power }
 
 export type Power = 'bounce' | 'cryo' | 'toss';
-export const POWERS: Record<Power, { name: string; text: string; alias: string; color: string }> = {
-  bounce: { name: 'The Rumor', text: 'Bullets bounce on to the next mutant', alias: 'HeavySMG_Mk1', color: '#ffe14a' },
-  cryo: { name: 'Cold Shoulder', text: 'Freezes. Frozen mutants shatter', alias: 'LightShotgun_Mk1', color: '#7fe0ff' },
-  toss: { name: 'Hot Potato', text: 'Reload throws it like a grenade', alias: 'BurstPistol_Mk1', color: '#ff7a2a' },
+export const POWERS: Record<Power, { name: string; text: string; cls: WeaponClass[]; color: string }> = {
+  bounce: { name: 'The Rumor', text: 'Bullets bounce on to the next mutant', cls: ['SMG', 'Assault Rifle', 'Machine Gun'], color: '#ffe14a' },
+  cryo: { name: 'Cold Shoulder', text: 'Freezes. Frozen mutants shatter', cls: ['Shotgun'], color: '#7fe0ff' },
+  toss: { name: 'Hot Potato', text: 'Reload throws it like a grenade', cls: ['Pistol'], color: '#ff7a2a' },
 };
 export const POWER_IDS = Object.keys(POWERS) as Power[];
-export const specialWeapon = (power: Power): WeaponItem => ({ uid: 0, alias: POWERS[power].alias, rarity: 3, mods: { damage: 0.2 }, power });
+/** The best gun of the right kind for this level, or the first of its kind when the level is too low for any. */
+export function specialWeapon(power: Power, playerLevel: number): WeaponItem {
+  const kinds = WEAPONS.filter(w => POWERS[power].cls.includes(w.cls)).sort((a, b) => a.meta - b.meta), able = kinds.filter(w => w.playerLevel <= playerLevel);
+  return { uid: 0, alias: (able.at(-1) ?? kinds[0]).alias, rarity: 3, mods: { damage: 0.2 }, power };
+}
+/** What a chest guarded by a job holds: the powers not owned yet (all of them in the first base, else one), later a newer gun with one of them. */
+export function prizes(r: Rng, owned: WeaponItem[], playerLevel: number, first: boolean): WeaponItem[] {
+  const fresh = POWER_IDS.filter(p => !owned.some(w => w.power === p)), pool = fresh.length ? fresh : POWER_IDS;
+  return (first && fresh.length ? fresh : [pick(r, pool)]).map(p => specialWeapon(p, playerLevel));
+}
 
 const MODS: Mod[] = ['damage', 'rate', 'magazine', 'accuracy', 'reload'];
 const PREFIX: Record<Mod, string> = { damage: 'Angry', rate: 'Twitchy', magazine: 'Greedy', accuracy: 'Honest', reload: 'Slippery' };

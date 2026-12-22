@@ -17,13 +17,13 @@ import { damageTaken, playerDR } from '../rules/combat';
 import { mutant, RES, SKILLS, SKILL_IDS, T, type Cost, type Res, type Role, type SkillId, type WeaponClass } from '../rules/data';
 import type { Gear } from '../rules/armor';
 import { gear, lookOf, maxHealth, maxStamina, playerLevel, type GameState, type RaidResult } from '../rules/economy';
-import { itemName, POWER_IDS, POWERS, rarityColor, rollWeapon, specialWeapon, stats, type WeaponItem } from '../rules/loot';
+import { itemName, POWERS, prizes, rarityColor, rollWeapon, stats, type WeaponItem } from '../rules/loot';
 import type { RaidSpec } from '../rules/raidspec';
 import type { Hud } from '../ui/hud';
 import { Enemy } from './enemy';
 import { DROP, Flight, LIFTOFF } from './flight';
 import { Mine, Shield } from './gadgets';
-import { burntCore, Prop } from './props';
+import { char, jobOf, Prop } from './props';
 import { pushOut, rayCapsule, raySphere, rayWorld, type Solid } from './world';
 
 const P = T.player, R = T.raid, S = T.skills;
@@ -38,7 +38,7 @@ interface Live extends Shot { age: number; kind: 'enemy' | 'grenade' | 'fire'; m
 export interface Slot { item: WeaponItem; w: ReturnType<typeof stats>; ammo: number; reserve: number; /** Thrown away, and the next one is not out yet. */ thrown?: boolean }
 interface Orb { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; res: Res | 'gold' | 'ammo'; amount: number; home: boolean }
 export interface Drop { item: WeaponItem; x: number; z: number; group: THREE.Group; beam: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; age: number }
-export interface RoomState { room: Room; state: 'idle' | 'fight' | 'clear'; wave: number; queue: { role: Role; level: number }[]; next: number; looted: boolean; seen: boolean; props: Prop[]; /** The room's job is done, or it has none. */ done: boolean; /** Seconds until the furnace blows, or -1. */ overload: number; /** Help the mutants can still call while the job is open. */ help: number }
+export interface RoomState { room: Room; state: 'idle' | 'fight' | 'clear'; wave: number; queue: { role: Role; level: number }[]; next: number; looted: boolean; seen: boolean; props: Prop[]; /** The room's job is done, or it has none. */ done: boolean; /** Seconds until the machine blows, or -1. */ overload: number; /** Help the mutants can still call while the job is open. */ help: number }
 
 const PLATES: Record<Role, string[]> = { Grunt: ['#5f7a4a', '#8792b0', '#3a4058'], Flusher: ['#a8323a', '#5c6474', '#2a2f3e'], Support: ['#dfe5f2', '#3f9a6a', '#4a5470'], Sniper: ['#8a6a3a', '#4a5470', '#c9b27a'], Boss: ['#ff8a1f', '#5c6474', '#ffd23c'] };
 /** What the job in a room asks for. */
@@ -68,7 +68,7 @@ export class Raid {
     for (const r of this.rooms) this.scene.add(r.room.group);
     const pad = this.rooms[0].room; this.outside = desert(this.rooms.map(r => ({ x: r.room.x - pad.x, z: r.room.z - pad.z })), 27, this.owner.land); this.outside.add(stronghold(this.owner)); this.outside.position.set(pad.x, 0, pad.z); this.scene.add(this.outside);
     const first = sideDir(spec.rooms[0].links[0]?.side ?? 0);
-    this.player = { x: pad.x + DROP - 6.5, z: pad.z, vx: 0, vz: 0, yaw: Math.atan2(first.x, first.z), pitch: -0.04, crouch: 0, aim: 0, sprint: 0, hp, maxHp: hp, sta, maxSta: sta, dodge: 0, dodgeCd: 0, ddx: 0, ddz: 0, alive: true, reload: 0, cool: 0, burst: 0, burstT: 0, throwing: 0, rage: 0, wantCrouch: false, swap: 0, roll: true, /** Through the leap, 0 to 1; on the ground after it, seconds or -1. */ dive: 0, prone: -1, lay: 0, lift: 0 };
+    this.player = { x: pad.x + DROP - 6.5, z: pad.z, vx: 0, vz: 0, yaw: Math.atan2(first.x, first.z), pitch: -0.04, crouch: 0, aim: 0, sprint: 0, hp, maxHp: hp, sta, maxSta: sta, dodge: 0, dodgeCd: 0, ddx: 0, ddz: 0, alive: true, reload: 0, cool: 0, burst: 0, burstT: 0, throwing: 0, rage: 0, wantCrouch: false, swap: 0, roll: true, /** Through the leap, 0 to 1; on the ground after it, seconds or -1. */ dive: 0, prone: -1, /** Nothing hurts until this moment. */ safe: 0, lay: 0, lift: 0 };
     this.slots = s.equipped.map(uid => { const item = s.weapons.find(w => w.uid === uid); return item ? this.load(item) : null; }); this.slot = Math.max(0, this.slots.findIndex(Boolean));
     this.skills = SKILL_IDS.filter(id => s.skills[id]).map(id => { const l = SKILLS[id][s.skills[id]! - 1]; return { id, level: s.skills[id]!, ready: 0, cost: l.stamina, cooldown: l.cooldown }; });
     this.rig.setWeapon(this.gun.item.alias, this.gun.item.rarity); this.scene.add(this.rig.root, this.fx.group, this.debris.mesh);
@@ -101,7 +101,8 @@ export class Raid {
   get scoped() { return this.player.aim > 0.8 && this.gun.w.cls === 'Rifle' && this.player.reload <= 0; }
   get props() { return this.room.props; }
   /** The job in one line, for the top of the screen. */
-  get task() { const r = this.room, n = r.props.filter(x => x.kind === 'cooler' && !x.dead).length; return r.done ? '' : r.overload >= 0 ? `Furnace blows in ${Math.ceil(r.overload)}` : `Shoot the coolers: ${n} left`; }
+  get task() { const r = this.room, n = r.props.filter(x => x.kind === 'cooler' && !x.dead).length; return r.done ? '' : r.overload >= 0 ? `Blows in ${Math.ceil(r.overload)}: get away` : `Shoot the ${this.job.part}s: ${n} left`; }
+  private get job() { return jobOf(this.room.room.spec.type); }
   /** How fast the world runs: slower in a leap, and when the last mutant of a room falls. */
   private warp = 1; private last: { e: Enemy; t: number; len: number; eye: { a: number; r: number } | null; cool: number } | null = null;
   get finale() { return !!this.last; }
@@ -143,7 +144,7 @@ export class Raid {
   /* ---------- rooms ---------- */
   private enterRoom(i: number, first = false) {
     this.cur = i; const r = this.rooms[i], n = i ? this.spec.rooms[i].type : ''; r.seen = true;
-    if (r.state === 'idle') { r.state = 'fight'; r.wave = 0; this.queueWave(r); this.hud.fight(true); sound.play('alarm'); sound.play('lock'); this.hud.toast(n === 'hq' ? 'Construction Yard: clear it to win' : !r.done ? 'Shoot the 3 coolers to blow the furnace' : 'Doors locked. Clear the room.', 'warn'); }
+    if (r.state === 'idle') { r.state = 'fight'; r.wave = 0; this.queueWave(r); this.hud.fight(true); sound.play('alarm'); sound.play('lock'); this.hud.toast(n === 'hq' ? 'Construction Yard: clear it to win' : !r.done ? `Shoot the 3 ${this.job.part}s to blow the ${this.job.core}` : 'Doors locked. Clear the room.', 'warn'); }
     else if (!first) this.hud.fight(false);
   }
   private queueWave(r: RoomState) { for (const u of r.room.spec.waves[r.wave]) for (let i = 0; i < u.count; i++) r.queue.push({ role: u.role, level: u.level }); r.queue.sort(() => Math.random() - 0.5); r.wave++; }
@@ -192,7 +193,7 @@ export class Raid {
   private openChest(r: RoomState) {
     r.looted = true; const c = r.room.chest!, l = r.room.spec.loot; this.hear('chest', c.x, c.z); this.fx.add({ at: { x: c.x, y: 1, z: c.z }, size: 0.8, end: 1.8, life: 0.25, sprite: 'star', color: '#ffd23c', glow: 2 });
     for (const k of RES) if (l[k]) for (let i = 0; i < 9; i++) this.orb(c.x, 0.9, c.z, k, l[k]! / 9, true); for (let i = 0; i < 3; i++) this.orb(c.x, 0.9, c.z, 'ammo', 0.34, true);
-    const fresh = r.room.spec.goal ? POWER_IDS.filter(p => !this.s.weapons.some(w => w.power === p)) : []; if (fresh.length) { const a = Math.atan2(r.room.z - c.z, r.room.x - c.x); fresh.forEach((p, i) => this.lay(specialWeapon(p), c.x + Math.cos(a + (i - (fresh.length - 1) / 2) * 0.95) * 2.5, c.z + Math.sin(a + (i - (fresh.length - 1) / 2) * 0.95) * 2.5)); return; }
+    if (r.room.spec.goal) { const won = prizes(Math.random, [...this.s.weapons, ...this.found], this.level + Math.floor(this.spec.level / 3), this.spec.name === 'Miners 1'), a = Math.atan2(r.room.z - c.z, r.room.x - c.x); won.forEach((w, i) => { const b = a + (i - (won.length - 1) / 2) * 0.95; this.lay(w, c.x + Math.cos(b) * 2.5, c.z + Math.sin(b) * 2.5); }); return; }
     if (!this.spec.drill && Math.random() < R.chestWeaponChance + (r.room.spec.type === 'hq' ? 0.65 : 0)) this.drop(c.x, c.z, r.room.spec.type === 'hq' ? 1 : 0);
   }
   private orb(x: number, y: number, z: number, res: Orb['res'], amount: number, home: boolean) { const a = Math.random() * 6.28, k = 1.5 + Math.random() * 3; this.orbs.push({ x, y, z, vx: Math.cos(a) * k, vy: 4 + Math.random() * 3, vz: Math.sin(a) * k, age: 0, res, amount, home }); }
@@ -208,8 +209,8 @@ export class Raid {
   private strike(q: Prop, damage: number) {
     if (q.dead) return; q.hurtAt = this.time; if (q.kind === 'barrel') { q.fuse = q.fuse < 0 ? 0.45 : 0; this.hear('ping', q.at.x, q.at.z); return; }
     q.hp -= damage; this.hud.number(new THREE.Vector3(q.at.x, 2.7, q.at.z), Math.max(1, Math.round(damage)), false); this.hud.mark(q.hp > 0 ? 'hit' : 'kill'); if (q.hp > 0) { this.hear('ping', q.at.x, q.at.z); return; }
-    q.break(); const r = this.room, n = this.props.filter(x => x.kind === 'cooler' && !x.dead).length; this.fx.explode(q.at, 1.6, '#3cdcff'); this.fx.shell(q.at, 0.4, 3, 0.5, '#8fe8ff', 2); this.debris.burst(q.at, 8, ['#dfe5f2', '#3cdcff', '#2a2f46'], 5); this.shake(0.5); this.hold(0.07); this.hear('boom', q.at.x, q.at.z);
-    if (n) this.hud.toast(n === 1 ? 'One cooler left' : `${n} coolers left`, 'good'); else { r.overload = BLAST.countdown; r.queue.length = 0; this.hud.banner('Overload', 'Get away from the furnace'); this.telegraph(r.room.x, r.room.z, BLAST.furnace, BLAST.countdown); sound.play('alarm'); }
+    q.break(); for (let i = 0; i < 2; i++) this.orb(q.at.x, 1, q.at.z, 'ammo', 0.5, true); const r = this.room, n = this.props.filter(x => x.kind === 'cooler' && !x.dead).length, job = this.job; this.fx.explode(q.at, 1.6, q.glow); this.fx.shell(q.at, 0.4, 3, 0.5, q.glow, 2); this.debris.burst(q.at, 8, ['#dfe5f2', q.glow, '#2a2f46'], 5); this.shake(0.5); this.hold(0.07); this.hear('boom', q.at.x, q.at.z);
+    if (n) this.hud.toast(n === 1 ? `One ${job.part} left` : `${n} ${job.part}s left`, 'good'); else { r.overload = BLAST.countdown; r.queue.length = 0; this.hud.banner('Overload', `Get away from the ${job.core}`); this.telegraph(r.room.x, r.room.z, BLAST.furnace, BLAST.countdown); sound.play('alarm'); }
   }
   /** A blast that does not care whose side anybody is on: `share` is the part of a mutant's health it takes. */
   private wreck(at: THREE.Vector3, r: number, share: number, skip: Prop | null) {
@@ -218,15 +219,15 @@ export class Raid {
     const p = this.player, d = Math.hypot(p.x - at.x, p.z - at.z); if (d < r * 0.85) this.hurtPlayer(p.maxHp * 0.6 * (1 - d / r * 0.5), this.spec.level * 10, at.x, at.z);
   }
   private updateProps(dt: number) {
-    const r = this.room, c = r.room;
+    const r = this.room, c = r.room, { blast } = this.job;
     for (const q of r.props) {
       if (q.dead || q.fuse < 0) continue; q.fuse -= dt; this.fx.add({ at: { x: q.at.x, y: 1.25, z: q.at.z }, vel: { x: Math.random() - 0.5, y: 3, z: Math.random() - 0.5 }, size: 0.22, end: 0.05, life: 0.3, sprite: 'puff', color: '#ff8a1f', glow: 2 }); if (q.fuse > 0) continue;
       q.break(); this.fx.explode(q.at, 3.4, '#ff6a1a'); this.fx.shell(q.at, 0.5, BLAST.barrel, 0.4, '#ffb04a', 2.2); this.debris.burst(q.at, 9, ['#e8202a', '#ffd23c', '#3a2a30'], 7); this.shake(0.7); this.hold(0.06); this.hear('boom', q.at.x, q.at.z); this.flash.position.set(q.at.x, 1.6, q.at.z); this.flash.intensity = 120; this.wreck(q.at, BLAST.barrel, 1.5, q);
     }
     if (r.overload < 0) return; const was = Math.ceil(r.overload); r.overload -= dt; this.shakeK = Math.max(this.shakeK, 0.25 + (1 - r.overload / BLAST.countdown) * 0.35); if (Math.ceil(r.overload) < was && r.overload > 0) sound.play('tick');
-    const a = Math.random() * 6.28; this.fx.add({ at: { x: c.x + Math.cos(a) * 2.6, y: 1.5 + Math.random() * 4, z: c.z + Math.sin(a) * 2.6 }, vel: { x: Math.cos(a) * 5, y: 1.5, z: Math.sin(a) * 5 }, drag: 2, size: 0.3, end: 0.8, life: 0.5, sprite: 'puff', color: Math.random() < 0.5 ? '#ff8a1f' : '#e8e4f0', glow: 1.4 });
-    if (r.overload > 0) return; r.overload = -1; r.done = true; const at = new THREE.Vector3(c.x, 2.2, c.z); burntCore(c); this.fx.explode(at, 7, '#ff6a1a'); for (let i = 0; i < 6; i++) this.fx.explode(new THREE.Vector3(c.x + Math.cos(i * 1.047) * 4.5, 0.8, c.z + Math.sin(i * 1.047) * 4.5), 2.6, '#ff8a1f');
-    this.fx.shell(at, 1, 17, 0.8, '#ffb04a', 2.4); this.debris.burst(at, 26, ['#33261f', '#ff7a1e', '#8792b0'], 10); this.shake(1.4); this.hold(0.12); sound.play('boom'); sound.play('slam'); this.wreck(at, BLAST.furnace, 1.5, null); for (const e of this.enemies) if (!e.dead) { const dx = e.x - c.x, dz = e.z - c.z, l = Math.hypot(dx, dz) || 1; e.hurt(1e6, { x: dx / l * 2.4, z: dz / l * 2.4 }, false); }
+    const a = Math.random() * 6.28; this.fx.add({ at: { x: c.x + Math.cos(a) * 2.6, y: 1.5 + Math.random() * 4, z: c.z + Math.sin(a) * 2.6 }, vel: { x: Math.cos(a) * 5, y: 1.5, z: Math.sin(a) * 5 }, drag: 2, size: 0.3, end: 0.8, life: 0.5, sprite: 'puff', color: Math.random() < 0.5 ? blast : '#e8e4f0', glow: 1.4 });
+    if (r.overload > 0) return; r.overload = -1; r.done = true; const at = new THREE.Vector3(c.x, 2.2, c.z); char(c.core!, blast); this.fx.explode(at, 7, blast); for (let i = 0; i < 6; i++) this.fx.explode(new THREE.Vector3(c.x + Math.cos(i * 1.047) * 4.5, 0.8, c.z + Math.sin(i * 1.047) * 4.5), 2.6, blast);
+    this.fx.shell(at, 1, 17, 0.8, blast, 2.4); this.debris.burst(at, 26, [this.owner.trim, blast, '#8792b0'], 10); this.shake(1.4); this.hold(0.12); sound.play('boom'); sound.play('slam'); this.wreck(at, BLAST.furnace, 1.5, null); for (const e of this.enemies) if (!e.dead) { const dx = e.x - c.x, dz = e.z - c.z, l = Math.hypot(dx, dz) || 1; e.hurt(1e6, { x: dx / l * 2.4, z: dz / l * 2.4 }, false); }
   }
   onKill(e: Enemy, head: boolean, iced = false, dir = { x: 0, z: 0 }) {
     const p = this.player, mid = { x: e.x, y: e.height * 0.65, z: e.z }; this.hold(head || e.role === 'Boss' ? 0.08 : 0.045); if (head) this.fovNow -= 3; const r = this.room, dive = p.dive > 0 && this.skills.find(k => k.id === 'dive'); if (dive) dive.ready -= 3;
@@ -240,7 +241,7 @@ export class Raid {
 
   /* ---------- player ---------- */
   hurtPlayer(raw: number, meta: number, fromX: number, fromZ: number) {
-    const p = this.player; if (this.last || !p.alive || this.state !== 'play' || p.dodge > 0.25) return;
+    const p = this.player; if (this.last || this.time < p.safe || !p.alive || this.state !== 'play' || p.dodge > 0.25) return;
     p.hp -= damageTaken(raw, playerDR(this.suit.defense, meta)); this.regenAt = this.time + P.regenDelay; this.hurtK = 1; this.rig.hit(); this.shake(0.22); sound.play('hurt'); this.hud.hurtFrom(fromX, fromZ);
     if (p.hp > 0) return; p.hp = 0; p.alive = false; this.state = 'dead'; this.stateTime = 0; this.lives--; this.rig.die(new THREE.Vector3((p.x - fromX) * 0.3, 2, (p.z - fromZ) * 0.3).clampLength(1, 3.5), false); this.hud.died(this.lives);
   }
@@ -248,7 +249,7 @@ export class Raid {
     const p = this.player, d = this.doors.find(x => x.b === this.cur) ?? this.doors.find(x => x.a === this.cur), r = this.room.room;
     if (this.cur && d) { const dx = r.x - d.x, dz = r.z - d.z, l = Math.hypot(dx, dz); p.x = r.x - dx / l * (APOTHEM - 3); p.z = r.z - dz / l * (APOTHEM - 3); p.yaw = Math.atan2(dx, dz); } else { p.x = r.x + 0.8; p.z = r.z; }
     this.push(p, 0.45); p.hp = p.maxHp; p.sta = p.maxSta; p.alive = true; p.vx = p.vz = 0; p.dodge = 0; p.reload = 0; p.pitch = 0; this.rig.stand(); this.state = 'play'; this.regenAt = this.time; this.hud.died(-1); this.fx.shell({ x: p.x, y: 1, z: p.z }, 0.3, 5, 0.6, '#5fd4ff', 2); sound.play('heal');
-    for (const e of this.enemies) if (!e.dead && Math.hypot(e.x - p.x, e.z - p.z) < 6) e.freeze = 2.5;
+    p.safe = this.time + 2; // time to look around, with everybody else still moving
     for (const s of this.slots) if (s) { s.ammo = s.w.magazine; s.reserve = Math.max(s.reserve, s.w.magazine * 3); }
   }
 
@@ -282,6 +283,8 @@ export class Raid {
     if ((i.pressed.has('KeyR') || (g.ammo === 0 && p.burst === 0)) && p.reload <= 0 && g.ammo < w.magazine && g.reserve > 0 && p.dodge <= 0) { p.reload = 1; p.burst = 0; if (g.item.power === 'toss' && !g.thrown) this.toss(); else sound.play('reload'); }
     if (p.reload > 0) { p.reload -= hands / w.reload; if (p.reload <= 0) { const n = Math.min(w.magazine - g.ammo, g.reserve); g.ammo += n; g.reserve -= n; p.reload = 0; if (g.thrown) { g.thrown = false; this.draw(); } sound.play('loaded'); } }
     p.cool -= hands; p.burstT -= hands; const trig = w.auto ? i.buttons.has(0) || i.clicked.has(0) : i.clicked.has(0) || (i.buttons.has(0) && p.cool < -0.12);
+    // every gun dry in a locked room would be the end of the raid: the ship sends more
+    if (this.slots.every(s => !s || !s.ammo && !s.reserve) && !this.orbs.some(o => o.res === 'ammo' && o.home)) { for (let n = 0; n < 3; n++) this.orb(p.x, 6, p.z, 'ammo', 0.5, true); this.hud.toast('Ammo from the ship', 'good'); }
     if (trig && p.cool <= 0 && p.reload <= 0 && p.dodge <= 0 && !p.burst) { if (g.ammo) { p.burst = Math.min(w.burst, g.ammo); p.burstT = 0; p.cool = 1 / w.rate; } else if (i.clicked.has(0)) { sound.play('empty'); this.hud.toast('Out of ammo. Switch weapon.', 'warn'); } }
     if (p.burst > 0 && p.burstT <= 0) { p.burst--; p.burstT = 0.065; this.fire(); }
     if (i.pressed.has('KeyF') && this.near) this.take(this.near);
@@ -315,7 +318,7 @@ export class Raid {
     for (let n = 0; n < w.pellets; n++) {
       const a = Math.random() * 6.28, q = Math.sqrt(Math.random()) * spread, side = new THREE.Vector3(-Math.cos(p.yaw), 0, Math.sin(p.yaw)), up = new THREE.Vector3().crossVectors(side, to), d = to.clone().addScaledVector(side, Math.cos(a) * q).addScaledVector(up, Math.sin(a) * q).normalize();
       const wall = rayWorld(o, d, 90, this.solids), q0 = this.propAt(o, d, wall + 0.2), h = this.hitEnemy(o, d, q0?.t ?? wall), at = o.clone().addScaledVector(d, h.dist); this.fx.tracer(muzzle, at, rage ? '#ff5a1e' : power ? POWERS[power].color : '#ffd88a', w.cls === 'Rifle' ? 0.07 : 0.035);
-      if (h.e) { const x = sum.get(h.e) ?? { d: 0, head: false }; x.d += h.e.hurt(w.damage * mul, { x: d.x, z: d.z }, h.head); x.head ||= h.head; sum.set(h.e, x); this.fx.blood(at, d, h.head ? 6 : 3, h.e.role === 'Flusher' ? '#c9303c' : '#3dbb52'); if (power === 'cryo' && !h.e.dead && h.e.freeze <= 0 && (h.e.chill += 0.12) >= 1) { h.e.chill = 0; h.e.freeze = h.e.role === 'Boss' ? 0.7 : 2.4; this.fx.shell(at, 0.2, 1.4, 0.35, '#8fe8ff', 2); sound.play('frost'); } } else if (q0) { hits.set(q0.q, (hits.get(q0.q) ?? 0) + w.damage * mul); this.fx.spark(at, q0.q.kind === 'cooler' ? '#8fe8ff' : '#ffc46a'); } else if (h.dist < 89) this.fx.spark(at, power ? POWERS[power].color : undefined);
+      if (h.e) { const x = sum.get(h.e) ?? { d: 0, head: false }; x.d += h.e.hurt(w.damage * mul, { x: d.x, z: d.z }, h.head); x.head ||= h.head; sum.set(h.e, x); this.fx.blood(at, d, h.head ? 6 : 3, h.e.role === 'Flusher' ? '#c9303c' : '#3dbb52'); if (power === 'cryo' && !h.e.dead && h.e.freeze <= 0 && (h.e.chill += 0.12) >= 1) { h.e.chill = 0; h.e.freeze = h.e.role === 'Boss' ? 0.7 : 2.4; this.fx.shell(at, 0.2, 1.4, 0.35, '#8fe8ff', 2); sound.play('frost'); } } else if (q0) { hits.set(q0.q, (hits.get(q0.q) ?? 0) + w.damage * mul); this.fx.spark(at, q0.q.kind === 'cooler' ? q0.q.glow : '#ffc46a'); } else if (h.dist < 89) this.fx.spark(at, power ? POWERS[power].color : undefined);
       if (power === 'bounce' && !q0 && h.dist < 89) { const from = at.clone().addScaledVector(d, -0.12), b = this.bounce(from, h.e); if (b) { this.fx.tracer(from, b.at, POWERS.bounce.color, 0.05); const x = sum.get(b.e) ?? { d: 0, head: false }, v = b.at.clone().sub(from).normalize(); x.d += b.e.hurt(w.damage * mul * 0.8, { x: v.x, z: v.z }, false); sum.set(b.e, x); this.fx.blood(b.at, v, 3, '#3dbb52'); this.hear('ping', from.x, from.z); } }
       if (rage && n === 0) { this.fx.explode(at, 1.1); this.blast(at, S.rageSplashRadius, w.damage * mul * S.rageSplashShare, h.e); }
     }
@@ -410,7 +413,7 @@ export class Raid {
   }
   private updateLight(dt: number, snap = false) {
     const t = this.room.room.theme, pad = this.cur === 0, r = this.room.room, p = this.player, u = this.pipe.look.uniforms, k = snap ? 1 : 1 - Math.exp(-dt * 3), c = new THREE.Color();
-    this.sun.color.lerp(c.set(t.light), k); this.sun.intensity += ((pad ? 3.3 : r.spec.goal ? 2.1 : 2.9) - this.sun.intensity) * k; this.hemi.color.lerp(c.set(t.fill).lerp(new THREE.Color('#ffffff'), 0.55), k); this.hemi.groundColor.lerp(c.set(t.fill), k); this.hemi.intensity = pad ? 1.25 : 1.05; this.lamp.color.lerp(c.set(t.accent), k); this.lamp.position.set(r.x, 6, r.z); this.lamp.intensity = pad ? 0 : !r.spec.goal ? 55 : this.room.overload >= 0 ? 190 + Math.sin(this.time * 24) * 90 : this.room.done ? 60 : 110; this.flash.intensity *= Math.exp(-dt * 26);
+    this.sun.color.lerp(c.set(t.light), k); this.sun.intensity += ((pad ? 3.3 : this.owner.id === 'home' ? 2.9 : r.spec.goal ? 2.1 : 2.5) - this.sun.intensity) * k; this.hemi.color.lerp(c.set(t.fill).lerp(new THREE.Color('#ffffff'), 0.55), k); this.hemi.groundColor.lerp(c.set(t.fill), k); this.hemi.intensity = pad ? 1.25 : 1.05; this.lamp.color.lerp(c.set(t.accent), k); this.lamp.position.set(r.x, 6, r.z); this.lamp.intensity = pad ? 0 : !r.spec.goal ? 55 : this.room.overload >= 0 ? 190 + Math.sin(this.time * 24) * 90 : this.room.done ? 60 : 110; this.flash.intensity *= Math.exp(-dt * 26);
     this.sun.position.set(p.x - 9, 24, p.z + 7); this.sun.target.position.set(p.x, 0, p.z); (u.uFog.value as THREE.Color).lerp(c.set(t.fog), k); u.uFogNear.value += ((pad ? 45 : 14) - u.uFogNear.value) * k; u.uFogFar.value += ((pad ? 260 : 58) - u.uFogFar.value) * k; u.uFogMax.value += ((pad ? 0.85 : 0.42) - u.uFogMax.value) * k; u.uSkyTop.value.set(this.owner.land.skyTop); u.uSkyLow.value.set(this.owner.land.skyLow);
     env.uEnvAccent.value.lerp(c.set(t.accent), k); env.uEnvLamp.value.lerp(c.set(t.light), k); env.uEnvSky.value.lerp(c.set(pad ? '#6b9eff' : t.fill).lerp(new THREE.Color(this.owner.land.skyLow), pad && this.owner.id !== 'home' ? 0.45 : 0), k); env.uEnvGround.value.lerp(c.set(pad ? this.owner.land.bounce : t.floor), k); (this.air.material as THREE.ShaderMaterial).uniforms.uTime.value = this.time;
     this.hurtK *= Math.exp(-dt * 2.6); u.uHurt.value = Math.min(1, this.hurtK * 0.45 + (p.hp / p.maxHp < 0.3 ? 0.4 + Math.sin(this.time * 6) * 0.1 : 0)); u.uRage.value = damp(u.uRage.value, p.rage > 0 ? 0.8 : 0, 6, dt); u.uGrey.value = damp(u.uGrey.value, p.alive ? (1 - this.warp) * 0.45 : 0.85, 5, dt / this.warp);
