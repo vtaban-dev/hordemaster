@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Look } from '../rules/armor';
 import { sound, type Sfx } from '../audio';
 import { REST, Rig } from './characters';
 import { label } from './decals';
@@ -19,10 +20,11 @@ const RUN = 5.3, DOWN = 5.8, UP = 8.7;
 export class Departure {
   static readonly LENGTH = 11.8;
   onEnd: (skipped: boolean) => void = () => undefined; t = 0;
-  private scene = new THREE.Scene(); private cam = new THREE.PerspectiveCamera(46, 1, 0.1, 600); private hero = new Rig('hero'); private fx = new Fx(); private air = motes(260);
+  private scene = new THREE.Scene(); private cam = new THREE.PerspectiveCamera(46, 1, 0.1, 600); private hero: Rig; private fx = new Fx(); private air = motes(260);
   private leaves: THREE.Group[] = []; private hub: THREE.Mesh; private ship = new Ship(PAD, 1.2); private sun = new THREE.DirectionalLight('#ffe2bc', 3.4); private hemi = new THREE.HemisphereLight('#a8bcff', '#c8683a', 1); private lamp = new THREE.PointLight('#ff8a2e', 60, 30, 1.4); private glare: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; private cues = new Set<string>(); private walk = 0; private lane = -1; private eye = new THREE.Vector3(); private aim = new THREE.Vector3();
 
-  constructor(private pipe: Pipeline, gun: string, rarity: number) {
+  constructor(private pipe: Pipeline, look: Look, gun: string, rarity: number) {
+    this.hero = new Rig('hero', look);
     const k = new Kit(), mat = inkMaterial(true), put = (kit: Kit, to: THREE.Object3D = this.scene) => { const m = new THREE.Mesh(kit.build(), mat); m.castShadow = m.receiveShadow = true; to.add(m); return m; };
     const wall = '#5a6384', dark = '#262c42', grey = '#8e99b8', sand = '#b98556', gold = '#ffb000', white = '#dfe5f2', glow = '#ff9a2e';
     // gate wall: two skins with the leaves sliding in between

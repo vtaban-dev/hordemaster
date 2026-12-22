@@ -44,5 +44,6 @@
     { "name": "Rare", "color": "#3fa3ff", "weight": 13, "bonus": 0.2, "rolls": 2 },
     { "name": "Epic", "color": "#b45cff", "weight": 5.5, "bonus": 0.35, "rolls": 3 },
     { "name": "Legendary", "color": "#ff9d1e", "weight": 1.5, "bonus": 0.55, "rolls": 4 }
-  ]
+  ],
+  "armor": { "share": { "helmet": 0.2, "chest": 0.4, "arms": 0.15, "legs": 0.25 }, "upgradeCost": 900, "upgradeMeta": 1.5, "upgradeGrowth": 1.9, "upgradeTime": 60, "timeGrowth": 1.45, "bag": 12, "dropChance": 0.4 }
 }

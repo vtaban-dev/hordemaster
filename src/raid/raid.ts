@@ -11,8 +11,9 @@ import { APOTHEM, buildDoor, buildRoom, inkWorld, sideDir, type Door, type Room 
 import { weaponMesh } from '../gfx/weapons';
 import type { Input } from '../input';
 import { damageTaken, playerDR } from '../rules/combat';
-import { armor, RES, SKILLS, SKILL_IDS, T, type Cost, type Res, type Role, type SkillId, type WeaponClass } from '../rules/data';
-import { maxHealth, maxStamina, playerLevel, type GameState, type RaidResult } from '../rules/economy';
+import { RES, SKILLS, SKILL_IDS, T, type Cost, type Res, type Role, type SkillId, type WeaponClass } from '../rules/data';
+import type { Gear } from '../rules/armor';
+import { gear, lookOf, maxHealth, maxStamina, playerLevel, type GameState, type RaidResult } from '../rules/economy';
 import { itemName, rarityColor, rollWeapon, stats, type WeaponItem } from '../rules/loot';
 import type { RaidSpec } from '../rules/raidspec';
 import type { Hud } from '../ui/hud';
@@ -44,12 +45,12 @@ export class Raid {
   onEnd: (r: RaidResult) => void = () => undefined;
   /** The ship is flying the hero in or out: no controls, no meters. Changes are announced through `onRide`. */
   ride: Flight | null = null; onRide: () => void = () => undefined; private away = -1; private won = false; private began = 0; private seconds = 0; private owner: Faction;
-  private rig = new Rig('hero'); private shots: Live[] = []; private orbs: Orb[] = []; private doorSolids: Solid[]; private outside: THREE.Group;
+  private rig: Rig; private suit: Gear; private shots: Live[] = []; private orbs: Orb[] = []; private doorSolids: Solid[]; private outside: THREE.Group;
   private air = motes(); private sun = new THREE.DirectionalLight('#fff', 2.4); private hemi = new THREE.HemisphereLight('#9db4ff', '#5a4030', 1); private lamp = new THREE.PointLight('#fff', 60, 40, 1.4); private flash = new THREE.PointLight('#ffb43c', 0, 14, 1.8);
   private shield: Shield | null = null; private mines: Mine[] = []; private twist = 0; private bolts: THREE.InstancedMesh; private orbMesh: THREE.InstancedMesh; private shakeK = 0; private kickP = 0; private bloom = 0; private camDist = 3.4; private camSide = 0.8; private fovNow = 68; private regenAt = 0; private stepT = 0; private hurtK = 0; private tokens = 0; private lastTick = 99;
 
   constructor(readonly spec: RaidSpec, private s: GameState, private pipe: Pipeline, private input: Input, readonly hud: Hud) {
-    this.level = playerLevel(s); const hp = maxHealth(s), sta = maxStamina(s);
+    this.rig = new Rig('hero', lookOf(s)); this.suit = gear(s); this.level = playerLevel(s); const hp = maxHealth(s), sta = maxStamina(s);
     this.owner = factionOf(spec); this.rooms = spec.rooms.map((r, i) => ({ room: buildRoom(r, i, spec.seed, this.owner), state: r.waves.length ? 'idle' : 'clear', wave: 0, queue: [], next: 0, looted: false, seen: i === 0 }));
     const extra: Solid[] = [];
     spec.rooms.forEach((r, i) => r.links.forEach(l => { if (l.to > i) { const d = buildDoor(this.rooms[i].room, this.rooms[l.to].room, l.side); this.doors.push(d.door); extra.push(...d.solids); this.scene.add(d.door.group); } })); this.doorSolids = extra;
@@ -161,7 +162,7 @@ export class Raid {
   /* ---------- player ---------- */
   hurtPlayer(raw: number, meta: number, fromX: number, fromZ: number) {
     const p = this.player; if (!p.alive || this.state !== 'play' || p.dodge > 0.25) return;
-    p.hp -= damageTaken(raw, playerDR(armor(this.s.armor).defense, meta)); this.regenAt = this.time + P.regenDelay; this.hurtK = 1; this.rig.hit(); this.shake(0.22); sound.play('hurt'); this.hud.hurtFrom(fromX, fromZ);
+    p.hp -= damageTaken(raw, playerDR(this.suit.defense, meta)); this.regenAt = this.time + P.regenDelay; this.hurtK = 1; this.rig.hit(); this.shake(0.22); sound.play('hurt'); this.hud.hurtFrom(fromX, fromZ);
     if (p.hp > 0) return; p.hp = 0; p.alive = false; this.state = 'dead'; this.stateTime = 0; this.lives--; this.rig.die(new THREE.Vector3((p.x - fromX) * 0.3, 2, (p.z - fromZ) * 0.3).clampLength(1, 3.5), false); this.hud.died(this.lives);
   }
   private revive() {
@@ -184,7 +185,7 @@ export class Raid {
     p.x += p.vx * dt; p.z += p.vz * dt; this.push(p, 0.42);
     const v = Math.hypot(p.vx, p.vz); if (v > 1 && p.dodge <= 0 && (this.stepT -= dt * v) < 0) { this.stepT = 2.3; sound.play('step'); if (p.sprint > 0.5) this.fx.add({ at: { x: p.x, y: 0.1, z: p.z }, vel: { x: 0, y: 0.5, z: 0 }, size: 0.12, end: 0.35, life: 0.4, sprite: 'puff', color: '#9aa3b4' }); }
     // health and stamina
-    const a = armor(this.s.armor); if (this.time > this.regenAt) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * P.regenPerSec * dt); p.hp = Math.min(p.maxHp, p.hp + a.healthRegen * dt * 0.5); p.sta = Math.min(p.maxSta, p.sta + (p.maxSta * P.staminaRegen + a.staminaRegen) * dt); p.rage = Math.max(0, p.rage - dt);
+    const a = this.suit; if (this.time > this.regenAt) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * P.regenPerSec * dt); p.hp = Math.min(p.maxHp, p.hp + a.healthRegen * dt * 0.5); p.sta = Math.min(p.maxSta, p.sta + (p.maxSta * P.staminaRegen + a.staminaRegen) * dt); p.rage = Math.max(0, p.rage - dt);
     // weapon change
     const pick = (n: number) => { if (n !== this.slot && this.slots[n]) { this.slot = n; p.reload = 0; p.burst = 0; p.cool = 0.25; this.rig.setWeapon(this.gun.item.alias, this.gun.item.rarity); sound.play('swap'); this.hud.weapon(); } };
     const step = (i.wheel > 0 || i.pressed.has('KeyE') ? 1 : 0) - (i.wheel < 0 || i.pressed.has('KeyQ') ? 1 : 0); if (step) for (let n = 1; n < 4; n++) { const at = (this.slot + step * n + 8) % 4; if (this.slots[at]) { pick(at); break; } }
@@ -238,7 +239,7 @@ export class Raid {
   }
 
   take(d: Drop) {
-    const item = { ...d.item, uid: -1 - this.found.length }; this.found.push(item); const free = this.slots.findIndex((x, n) => !x && n < Math.min(4, armor(this.s.armor).weaponSlots + 1)); if (free >= 0) this.slot = free; this.slots[this.slot] = this.load(item);
+    const item = { ...d.item, uid: -1 - this.found.length }; this.found.push(item); const free = this.slots.findIndex((x, n) => !x && n < this.suit.weaponSlots); if (free >= 0) this.slot = free; this.slots[this.slot] = this.load(item);
     this.rig.setWeapon(item.alias, item.rarity); this.player.reload = 0; this.removeDrop(d); sound.play(item.rarity > 1 ? 'rare' : 'loot'); this.hud.weapon(); this.hud.toast(itemName(item), 'good');
   }
   private removeDrop(d: Drop) { this.scene.remove(d.group); this.drops = this.drops.filter(x => x !== d); }

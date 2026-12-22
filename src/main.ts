@@ -4,13 +4,15 @@ import { BaseScene } from './gfx/basescene';
 import { Departure } from './gfx/departure';
 import { Pipeline } from './gfx/pipeline';
 import { Stage } from './gfx/stage';
+import { Locker } from './gfx/locker';
 import { Input } from './input';
 import { Raid } from './raid/raid';
 import { BUILDING_INFO, clock, NPC_BASES, short, type BuildingType, type GuardRole, type SkillId } from './rules/data';
-import { applyRaid, claimQuest, collect, construct, deserialize, equip, move, newGame, produce, research, researchMutant, researchSkill, scrap, serialize, setGuards, speedUp, startUpgrade, stored, tick, wear, type Building, type JobKind } from './rules/economy';
+import { applyRaid, claimQuest, collect, construct, deserialize, equip, move, newGame, lookOf, produce, research, researchMutant, researchSkill, scrap, scrapPart, serialize, setGuards, speedUp, startUpgrade, stored, tick, upgradePart, wear, type Building, type JobKind } from './rules/economy';
+import type { PartSlot } from './rules/armor';
 import { baseSpec, playerSpec, type RaidSpec } from './rules/raidspec';
 import { BUILDINGS } from './rules/data';
-import { el } from './ui/dom';
+import { el, patch } from './ui/dom';
 import { Hud } from './ui/hud';
 import { buildingPanel, dock, panel, questCard, report, rivals, settingsBody, topbar } from './ui/panels';
 import { usePictures } from './ui/pictures';
@@ -26,12 +28,12 @@ const applySettings = () => { sound.volumes(s.settings.music, s.settings.sfx); p
 /* ---------- layers ---------- */
 const layer = (cls: string) => { const e = el('div', cls); ui.append(e); return e; };
 const hud = new Hud(ui), top = layer('topbar'), quest = layer('quest'), nav = layer('dock'), side = layer('side'), modal = layer('modal'), note = layer('note'), hintbar = layer('hintbar'), cine = layer('cine'); cine.hidden = true;
-const put = (e: HTMLElement, html: string) => { if (e.dataset.html === html) return; const y = e.querySelector('.body')?.scrollTop ?? 0; e.dataset.html = html; e.innerHTML = html; const b = e.querySelector('.body'); if (b) b.scrollTop = y; e.hidden = !html; };
-let screen: 'title' | 'base' | 'leave' | 'raid' | 'report' = 'title', stage: Stage | null = null, base: BaseScene | null = null, leaving: Departure | null = null, raid: Raid | null = null, open = '', chosen: number | null = null, paused = false, overlay = ''; const view = { slot: 0, pick: '' };
+const put = (e: HTMLElement, html: string) => { if (e.dataset.html === html) return; e.dataset.html = html; patch(e, html); e.hidden = !html; };
+let screen: 'title' | 'base' | 'leave' | 'raid' | 'report' = 'title', stage: Stage | null = null, base: BaseScene | null = null, leaving: Departure | null = null, raid: Raid | null = null, open = '', chosen: number | null = null, paused = false, overlay = ''; const view = { slot: 0, pick: '', part: 'chest' as PartSlot | '' }; let locker: Locker | null = null;
 let noteT = 0; const say = (text: string, bad = false) => { note.textContent = text; note.className = `note on${bad ? ' bad' : ''}`; clearTimeout(noteT); noteT = window.setTimeout(() => note.className = 'note', 2600); };
 
 function draw() {
-  const now = Date.now(), home = screen === 'base'; for (const e of [top, quest, nav]) e.hidden = !home; if (home) { put(top, topbar(s)); put(quest, questCard(s)); put(nav, dock(s)); }
+  const now = Date.now(), home = screen === 'base', bar = home && open !== 'loadout'; for (const e of [top, quest, nav]) e.hidden = !bar; if (bar) { put(top, topbar(s)); put(quest, questCard(s)); put(nav, dock(s)); }
   const b = home && chosen !== null ? s.buildings.find(x => x.id === chosen) : null; put(side, b && !open && !base!.placing ? buildingPanel(s, b, now) : ''); hud.el.hidden = screen !== 'raid' || !!raid?.ride;
   put(modal, overlay || (home && open ? panel(open, s, now, view) : '')); put(hintbar, home && base!.placing ? '<span><kbd>Click</kbd>Place</span><span><kbd>R</kbd>Rotate</span><span><kbd>Esc</kbd>Cancel</span>' : ''); if (base) base.focusX = side.hidden ? 0 : 0.18; live();
 }
@@ -43,12 +45,12 @@ function live() {
 }
 
 /* ---------- screens ---------- */
-function title() { screen = 'title'; stage ??= new Stage(pipe); overlay = `<section class="title"><div class="logo"><img class="emblem" src="${import.meta.env.BASE_URL}emblem.svg" alt=""><h1><img src="${import.meta.env.BASE_URL}title.svg" alt="Hordemaster"></h1><small>Raid. Build. Raise a horde.</small></div><div class="col"><button class="btn big gold" data-act="${started ? 'continue' : 'new'}">${started ? 'Continue' : 'Start raid'}</button>${started ? '<button class="btn ghost" data-act="new">New game</button>' : ''}</div></section>`; sound.playMusic('base'); draw(); }
+function title() { screen = 'title'; stage ??= new Stage(pipe, lookOf(s)); overlay = `<section class="title"><div class="logo"><img class="emblem" src="${import.meta.env.BASE_URL}emblem.svg" alt=""><h1><img src="${import.meta.env.BASE_URL}title.svg" alt="Hordemaster"></h1><small>Raid. Build. Raise a horde.</small></div><div class="col"><button class="btn big gold" data-act="${started ? 'continue' : 'new'}">${started ? 'Continue' : 'Start raid'}</button>${started ? '<button class="btn ghost" data-act="new">New game</button>' : ''}</div></section>`; sound.playMusic('base'); draw(); }
 function home() { raid?.dispose(); raid = null; input.active = false; input.unlock(); overlay = ''; screen = 'base'; stage = null; base ??= new BaseScene(s, pipe); open = ''; paused = false; sound.playMusic('base'); save(); draw(); }
 /** Out of the gate and into the ship. A drill stays at home, so it starts at once. */
 function attack(spec: RaidSpec) {
   void input.lock(); if (spec.drill) { land(spec); return; }
-  screen = 'leave'; overlay = ''; open = ''; stage = null; started = true; save(); sound.playMusic('raid'); const w = s.weapons.find(x => s.equipped.includes(x.uid))!, d = leaving = new Departure(pipe, w.alias, w.rarity);
+  screen = 'leave'; overlay = ''; open = ''; stage = null; started = true; save(); sound.playMusic('raid'); const w = s.weapons.find(x => s.equipped.includes(x.uid))!, d = leaving = new Departure(pipe, lookOf(s), w.alias, w.rarity);
   bars('Leaving base', `Next stop: ${spec.name}`); draw();
   d.onEnd = skipped => { d.onEnd = () => undefined; cine.className = 'cine out'; setTimeout(() => { d.dispose(); leaving = null; cine.hidden = true; land(spec); if (skipped) raid!.skip(); }, 460); };
 }
@@ -74,13 +76,16 @@ const ACT: Record<string, (arg: string) => void> = {
   collect: a => take(at(a)), upgrade: a => begin(startUpgrade(s, at(a), Date.now()), 'Upgrade'), move: a => { const b = at(a); chosen = null; base!.place(b.type, b.level, b.id, b.rot); }, place: a => { open = ''; chosen = null; base!.place(a as BuildingType, 1); },
   'guard+': a => { const [i, r] = a.split(':'), b = at(i); done(setGuards(s, b, r as GuardRole, (b.guards[r as GuardRole] ?? 0) + 1)); }, 'guard-': a => { const [i, r] = a.split(':'), b = at(i); done(setGuards(s, b, r as GuardRole, (b.guards[r as GuardRole] ?? 0) - 1)); },
   speed: a => { done(speedUp(s, a as JobKind, Date.now())); finishJobs(); }, produce: a => begin(produce(s, a, Date.now()), 'Production'), research: a => begin(research(s, a, Date.now()), 'Research'), skill: a => begin(researchSkill(s, a as SkillId, Date.now()), 'Research'), grow: a => begin(researchMutant(s, a as GuardRole, Date.now()), 'Growth'),
-  slot: a => { view.slot = +a; }, equip: a => done(equip(s, view.slot, +a), 'Equipped'), wear: a => { wear(s, a); view.slot = 0; done(null, 'Armor on'); }, scrap: a => done(scrap(s, +a), 'Scrapped'),
+  slot: a => { view.slot = +a; view.part = ''; }, part: a => { view.part = a as PartSlot; }, equip: a => done(equip(s, view.slot, +a), 'Equipped'), wear: a => done(wear(s, +a), 'Armor on'), uppart: a => begin(upgradePart(s, +a, Date.now()), 'Upgrade'), scrappart: a => done(scrapPart(s, +a), 'Scrapped'), scrap: a => done(scrap(s, +a), 'Scrapped'),
   pick: a => { view.pick = a; }, attack: a => attack(baseSpec(a[0] === 'r' ? rivals(s)[+a.slice(1)] : NPC_BASES[+a.slice(1)], a[0] === 'r')), drill: () => attack(playerSpec(s)),
   claim: () => { const q = claimQuest(s); if (q) { sound.play('level'); say(`${q.name} complete`); save(); } }, quality: a => { s.settings.quality = a as 'high'; applySettings(); save(); if (paused) pause(true); },
   reset: () => ACT.new(''), resume: () => { pause(false); void input.lock(); }, retreat: () => { paused = false; raid!.end(false); },
 };
 ui.addEventListener('click', e => { sound.unlock(); const t = (e.target as HTMLElement).closest<HTMLElement>('[data-act]'); if (!t) { if (e.target === modal && open) { open = ''; draw(); } return; } if (t.dataset.why) { say(t.dataset.why, true); sound.play('no'); return; } sound.play('click'); ACT[t.dataset.act!](t.dataset.arg ?? ''); if (screen !== 'raid') draw(); });
 ui.addEventListener('input', e => { const t = e.target as HTMLInputElement, k = t.dataset.set as 'music'; if (!k) return; s.settings[k] = +t.value; applySettings(); save(); });
+
+/* ---------- loadout: drag turns the hero ---------- */
+let turning = false; ui.addEventListener('pointerdown', e => { const t = (e.target as HTMLElement).closest('.turn'); if (t) { turning = true; t.setPointerCapture(e.pointerId); } }); for (const t of ['pointerup', 'pointercancel']) ui.addEventListener(t, () => { turning = false; }); ui.addEventListener('pointermove', e => { if (turning) locker?.drag(e.movementX); });
 
 /* ---------- base mouse ---------- */
 let drag: { x: number; y: number; far: number } | null = null;
@@ -101,7 +106,10 @@ addEventListener('resize', () => base?.resize()); addEventListener('beforeunload
 /* ---------- loop ---------- */
 function finishJobs() { for (const j of tick(s, Date.now())) { say(`${j.label} is ready`); sound.play('level'); const b = j.kind === 'build' ? s.buildings.find(x => x.id === +j.target) : null; if (b && base) base.celebrate(b); save(); } }
 let last = performance.now(), slowT = 0, manual = false;
-function frame(dt: number) { if (screen === 'title') stage!.frame(dt); else if (screen === 'base') { sound.space('open'); base!.frame(dt, Date.now()); } else if (screen === 'leave') { leaving?.update(dt); leaving?.render(dt); } else if (raid) { if (!paused && screen === 'raid') { raid.update(dt); input.endFrame(); } raid.render(dt); } if ((slowT += dt) > 0.25) { slowT = 0; if (screen === 'base') { finishJobs(); draw(); } } }
+function wardrobe(dt: number) {
+  const free = modal.querySelector('.turn')?.getBoundingClientRect(); locker ??= new Locker(pipe); locker.dress(lookOf(s), view.part ? undefined : s.weapons.find(w => w.uid === s.equipped[view.slot])); locker.look(view.part || 'gun'); locker.frame(dt, free?.left ?? 0, free?.right ?? innerWidth);
+}
+function frame(dt: number) { if (screen === 'title') stage!.frame(dt); else if (screen === 'base') { sound.space('open'); if (open === 'loadout') wardrobe(dt); else base!.frame(dt, Date.now()); } else if (screen === 'leave') { leaving?.update(dt); leaving?.render(dt); } else if (raid) { if (!paused && screen === 'raid') { raid.update(dt); input.endFrame(); } raid.render(dt); } if ((slowT += dt) > 0.25) { slowT = 0; if (screen === 'base') { finishJobs(); draw(); } } }
 function loop() { requestAnimationFrame(loop); const n = performance.now(), dt = Math.min(0.05, (n - last) / 1000); pipe.watch((n - last) / 1000); last = n; if (!manual) frame(dt); }
 applySettings(); title(); loop();
 if (import.meta.env.DEV) Object.assign(window, { hm: { get s() { return s; }, get raid() { return raid; }, get base() { return base; }, get leaving() { return leaving; }, attack, input, pipe, hud, ACT, draw, set manual(v: boolean) { manual = v; }, step(n: number, dt = 1 / 60, each?: (i: number) => void) { for (let i = 0; i < n && raid && screen === 'raid'; i++) { each?.(i); raid.update(dt); input.endFrame(); } raid?.render(dt); } } });

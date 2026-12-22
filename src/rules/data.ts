@@ -119,6 +119,9 @@ export const ARMORS: Armor[] = parseCsv(armorsCsv).filter(r => r.alias.endsWith(
   tech: r.tech_alias, cost: n(r.production_cost_machinery_design), time: n(r.production_time_sec), playerLevel: n(r.player_level),
 }));
 export const armor = (alias: string) => ARMORS.find(a => a.alias === alias)!;
+/** Defence of a whole suit at its three marks. */
+export const ARMOR_MARKS: Record<string, number[]> = {};
+for (const r of parseCsv(armorsCsv)) (ARMOR_MARKS[r.alias.replace(/_Mk\d$/, '_Mk1')] ??= [])[Number(r.alias.at(-1)) - 1] = n(r.defense_rating);
 
 export type SkillId = 'heal' | 'grenade' | 'frost' | 'fire' | 'rage' | 'shield' | 'mine';
 export const SKILL_IDS: SkillId[] = ['heal', 'grenade', 'frost', 'fire', 'rage', 'shield', 'mine'];

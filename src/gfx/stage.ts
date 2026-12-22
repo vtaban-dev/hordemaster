@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Look } from '../rules/armor';
 import { REST, Rig } from './characters';
 import { env, motes } from './ink';
 import { desert } from './outdoors';
@@ -7,8 +8,9 @@ import { buildRoom } from './rooms';
 
 /** Title backdrop: the hero on the landing pad at dusk, live and lit like the game itself. */
 export class Stage {
-  private scene = new THREE.Scene(); private cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 500); private hero = new Rig('hero'); private t = 0; private air = motes(180);
-  constructor(private pipe: Pipeline) {
+  private scene = new THREE.Scene(); private cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 500); private hero: Rig; private t = 0; private air = motes(180);
+  constructor(private pipe: Pipeline, look: Look) {
+    this.hero = new Rig('hero', look);
     const pad = buildRoom({ type: 'pad', q: 0, r: 0, links: [{ side: 5, to: 1 }], waves: [], loot: {} }, 0, 7), sun = new THREE.DirectionalLight('#ffe2bc', 3.4); sun.position.set(-7, 9, 9); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 50 }); sun.shadow.normalBias = 0.03;
     this.hero.setWeapon('HeavyAR_Mk1', 4); this.hero.root.position.set(3.2, 0, 1.6); this.hero.root.rotation.y = 0.8;
     this.scene.add(pad.group, desert(), sun, new THREE.HemisphereLight('#a8bcff', '#c8683a', 1.15), this.hero.root, this.air);

@@ -1,7 +1,8 @@
 import {
-  ARMORS, armor, BUILDINGS, BUILDING_INFO, GUARD_ROLES, guardCapacity, healthAt, levelOf, MUTANTS, mutant, QUESTS, RES, SKILLS, SKILL_INFO,
+  armor, BUILDINGS, BUILDING_INFO, GUARD_ROLES, guardCapacity, healthAt, levelOf, MUTANTS, mutant, QUESTS, RES, SKILLS, SKILL_INFO,
   staminaAt, T, TECHS, weapon, type BuildingType, type Cost, type GuardRole, type Res, type SkillId,
 } from './data';
+import { gearOf, MAX_PART_LEVEL, markOf, PART_NAME, PART_SLOTS, partCost, partName, partScrap, partUpgrade, rollPart, type ArmorPart, type Look, type PartSlot } from './armor';
 import { fits, makeTerrain, type Placed } from './layout';
 import { makeWeapon, stats, type WeaponItem } from './loot';
 import { rng } from './rng';
@@ -15,7 +16,7 @@ export interface GameState {
   res: Record<Res | 'gold', number>;
   buildings: Building[];
   weapons: WeaponItem[]; equipped: (number | null)[];
-  armors: string[]; armor: string;
+  parts: ArmorPart[]; worn: Record<PartSlot, number>;
   skills: Partial<Record<SkillId, number>>;
   techs: string[]; mutants: Partial<Record<GuardRole, number>>;
   jobs: Partial<Record<JobKind, Job>>;
@@ -31,20 +32,28 @@ export function newGame(now: number, seed = 20140925): GameState {
     // pad -> forge -> HQ, with the workshop and the lab hanging off the sides
     buildings: [b(1, 'pad', -1, 0, 0), b(2, 'forge', 0, 0, 1), b(3, 'hq', 0, 1, 0), b(4, 'workshop', -1, 1, 0), b(5, 'lab', 1, -1, 2)],
     weapons: [makeWeapon(r, 10, 'BalancedSMG_Mk1', 0), makeWeapon(r, 11, 'BalancedPistol_Mk1', 1)], equipped: [10, 11, null, null],
-    armors: ['BalancedProtection_Mk1'], armor: 'BalancedProtection_Mk1',
+    ...suitUp(['BalancedProtection_Mk1'], 'BalancedProtection_Mk1', 12),
     skills: { heal: 1, grenade: 1, frost: 1, shield: 1 }, techs: ['Research_1', 'Research_A'], mutants: {}, jobs: {},
     quest: 0, progress: 0, cleared: {}, rivalSeed: 1,
     settings: { music: 0.5, sfx: 0.8, sensitivity: 1, quality: 'high' },
   };
 }
 
+/** Whole suits as loose parts, one of them worn. Uses four uids for each suit. */
+function suitUp(suits: string[], on: string, uid: number): Pick<GameState, 'parts' | 'worn'> {
+  const parts = suits.flatMap((suit, i) => PART_SLOTS.map((slot, k): ArmorPart => ({ uid: uid + i * 4 + k, slot, suit, level: 1, rarity: 0 })));
+  return { parts, worn: Object.fromEntries(PART_SLOTS.map(x => [x, parts.find(p => p.slot === x && p.suit === on)!.uid])) as GameState['worn'] };
+}
+
 export const serialize = (s: GameState) => JSON.stringify(s);
 export function deserialize(text: string | null): GameState | null {
   if (!text) return null;
   try {
-    const s = JSON.parse(text) as Partial<GameState>;
+    const s = JSON.parse(text) as Partial<GameState> & { armors?: string[]; armor?: string };
     // bases saved before the shield and the mines existed get them too
     if (s?.skills) { s.skills.shield ??= 1; if ((s.quest ?? 0) >= 4) s.skills.mine ??= 1; }
+    // suits used to be one piece
+    if (s && !s.parts) { const suits = s.armors ?? ['BalancedProtection_Mk1'], uid = s.nextId ?? 20; Object.assign(s, suitUp(suits, s.armor ?? suits[0], uid)); s.nextId = uid + suits.length * 4; delete s.armors; delete s.armor; }
     return s?.v === 1 && Array.isArray(s.buildings) && s.res && Array.isArray(s.weapons) ? s as GameState : null;
   } catch { return null; }
 }
@@ -55,9 +64,13 @@ export const ofType = (s: GameState, t: BuildingType) => s.buildings.find(b => b
 export const levelOfType = (s: GameState, t: BuildingType) => ofType(s, t)?.level ?? 0;
 export const storageCap = (s: GameState) =>
   s.buildings.reduce((a, b) => a + (b.type === 'silo' ? BUILDINGS.silo[b.level - 1].storage : 0), T.economy.baseStorage);
-export const maxHealth = (s: GameState) => Math.round(healthAt(playerLevel(s)) * (1 + armor(s.armor).healthBonus));
-export const maxStamina = (s: GameState) => Math.round(staminaAt(playerLevel(s)) * (1 + armor(s.armor).staminaBonus));
-export const weaponSlots = (s: GameState) => Math.min(4, armor(s.armor).weaponSlots + 1);
+export const wornPart = (s: GameState, slot: PartSlot) => s.parts.find(p => p.uid === s.worn[slot])!;
+export const gear = (s: GameState) => gearOf(PART_SLOTS.map(x => wornPart(s, x)));
+export const lookOf = (s: GameState) => Object.fromEntries(PART_SLOTS.map(x => { const p = wornPart(s, x); return [x, { suit: p.suit, mark: markOf(p.level) }]; })) as Look;
+export const partBag = (s: GameState) => T.armor.bag + (levelOfType(s, 'armory') ? BUILDINGS.armory[levelOfType(s, 'armory') - 1].armorSlots : 0);
+export const maxHealth = (s: GameState) => Math.round(healthAt(playerLevel(s)) * (1 + gear(s).healthBonus));
+export const maxStamina = (s: GameState) => Math.round(staminaAt(playerLevel(s)) * (1 + gear(s).staminaBonus));
+export const weaponSlots = (s: GameState) => gear(s).weaponSlots;
 export const bagSize = (s: GameState) => 8 + (levelOfType(s, 'armory') ? BUILDINGS.armory[levelOfType(s, 'armory') - 1].weaponSlots : 0);
 export const seconds = (dataSeconds: number) => Math.max(1, dataSeconds * T.economy.timeScale);
 export const terrainOf = (s: GameState) => makeTerrain(s.seed, newGame(0, s.seed).buildings);
@@ -93,7 +106,9 @@ function finish(s: GameState, j: Job): void {
     else s.techs.push(j.target);
   }
   if (j.kind === 'workshop') {
-    if (ARMORS.some(a => a.alias === j.target)) s.armors.push(j.target);
+    const [suit, slot] = j.target.split(':');
+    if (suit === 'part') { const p = s.parts.find(x => x.uid === +slot); if (p) p.level++; }
+    else if (slot) s.parts.push({ uid: s.nextId++, suit, slot: slot as PartSlot, level: 1, rarity: T.economy.producedRarity });
     else {
       const uid = s.nextId++;
       s.weapons.push(makeWeapon(rng(uid * 7919 + s.seed), uid, j.target, T.economy.producedRarity));
@@ -208,15 +223,17 @@ export function researchMutant(s: GameState, role: GuardRole, now: number) {
   return startJob(s, 'mutant', role, `${next.name} ${next.level}`, next.time, { chemical: next.cost }, now);
 }
 export function produceBlock(s: GameState, alias: string): string | null {
-  const a = ARMORS.find(x => x.alias === alias), item = a ?? weapon(alias);
+  const [suit, slot] = alias.split(':'), item = slot ? armor(suit) : weapon(alias);
   if (!s.techs.includes(item.tech)) return `Needs ${TECHS.find(t => t.alias === item.tech)?.name ?? 'research'}`;
   if (playerLevel(s) < item.playerLevel) return `Needs player level ${item.playerLevel}`;
-  if (a) return s.armors.includes(alias) ? 'Owned' : null;
+  if (slot) return s.parts.some(p => p.suit === suit && p.slot === slot) ? 'Owned' : s.parts.length >= partBag(s) ? 'Armor racks are full: scrap something' : null;
   return s.weapons.length >= bagSize(s) ? 'Weapon racks are full: scrap something' : null;
 }
 export function produce(s: GameState, alias: string, now: number) {
-  const item = ARMORS.find(x => x.alias === alias) ?? weapon(alias);
-  return produceBlock(s, alias) ?? startJob(s, 'workshop', alias, item.name, item.time, { machinery: item.cost }, now);
+  const no = produceBlock(s, alias), [suit, slot] = alias.split(':') as [string, PartSlot?];
+  if (no) return no;
+  const { cost, time } = slot ? partCost(suit, slot) : weapon(alias);
+  return startJob(s, 'workshop', alias, slot ? partName({ uid: 0, suit, slot, level: 1, rarity: 0 }) : weapon(alias).name, time, { machinery: cost }, now);
 }
 
 /* ---------- loadout ---------- */
@@ -229,10 +246,33 @@ export function equip(s: GameState, slot: number, uid: number | null): string | 
   s.equipped[slot] = uid;
   return null;
 }
-export function wear(s: GameState, alias: string) {
-  s.armor = alias;
+export function wear(s: GameState, uid: number): string | null {
+  const p = s.parts.find(x => x.uid === uid);
+  if (!p) return 'Not found';
+  s.worn[p.slot] = uid;
   for (let i = weaponSlots(s); i < 4; i++) s.equipped[i] = null;
   if (!s.equipped.some(e => e !== null)) s.equipped[0] = s.weapons[0].uid;
+  return null;
+}
+export function partBlock(s: GameState, p: ArmorPart): string | null {
+  if (p.level >= MAX_PART_LEVEL) return 'Fully upgraded';
+  const { workshop } = partUpgrade(p);
+  return levelOfType(s, 'workshop') < workshop ? `Needs Workshop level ${workshop}` : null;
+}
+export function upgradePart(s: GameState, uid: number, now: number): string | null {
+  const p = s.parts.find(x => x.uid === uid);
+  if (!p) return 'Not found';
+  const { cost, time } = partUpgrade(p);
+  return partBlock(s, p) ?? startJob(s, 'workshop', `part:${uid}`, `${PART_NAME[p.slot]} level ${p.level + 1}`, time, { machinery: cost }, now);
+}
+export function scrapPart(s: GameState, uid: number): string | null {
+  const p = s.parts.find(x => x.uid === uid);
+  if (!p) return 'Not found';
+  if (s.worn[p.slot] === uid) return 'Take it off first';
+  if (s.jobs.workshop?.target === `part:${uid}`) return 'The gunsmith is working on it';
+  s.res.machinery += partScrap(p);
+  s.parts = s.parts.filter(x => x !== p);
+  return null;
 }
 export const scrapValue = (w: WeaponItem) => Math.round(60 * Math.pow(weapon(w.alias).meta / 10, 1.6) * (1 + w.rarity));
 export function scrap(s: GameState, uid: number): string | null {
@@ -258,10 +298,10 @@ export function setGuards(s: GameState, b: Building, role: GuardRole, count: num
 
 /* ---------- raids and quests ---------- */
 export interface RaidResult { name: string; win: boolean; drill: boolean; rival: boolean; xp: number; loot: Cost; weapons: WeaponItem[]; kills: number; headshots: number; seconds: number; rooms: number }
-export interface RaidOutcome { levelBefore: number; levelAfter: number; scrapped: number }
+export interface RaidOutcome { levelBefore: number; levelAfter: number; scrapped: number; parts: ArmorPart[] }
 export function applyRaid(s: GameState, r: RaidResult): RaidOutcome {
   const levelBefore = playerLevel(s);
-  let scrapped = 0;
+  let scrapped = 0; const parts: ArmorPart[] = [];
   if (!r.drill) {
     s.xp += Math.round(r.xp);
     grant(s, r.loot);
@@ -270,10 +310,16 @@ export function applyRaid(s: GameState, r: RaidResult): RaidOutcome {
       if (s.weapons.length < bagSize(s)) s.weapons.push(item);
       else { s.res.machinery += scrapValue(item); scrapped++; }
     }
+    // a base taken for the first time and every rival hold a piece of armor; the rest only sometimes
+    const sure = r.rival || !s.cleared[r.name], dice = rng(s.seed + s.nextId * 104729 + s.xp);
+    if (r.win && (sure || dice() < T.armor.dropChance)) {
+      const p = rollPart(dice, s.nextId++, playerLevel(s), r.name === 'The Foreman' ? 2 : 1);
+      if (s.parts.length < partBag(s)) { s.parts.push(p); parts.push(p); } else { s.res.machinery += partScrap(p); scrapped++; }
+    }
     if (r.win && r.rival) s.rivalSeed++;
   }
   if (r.win) s.cleared[r.name] = (s.cleared[r.name] ?? 0) + 1;
-  return { levelBefore, levelAfter: playerLevel(s), scrapped };
+  return { levelBefore, levelAfter: playerLevel(s), scrapped, parts };
 }
 
 export function notify(s: GameState, type: 'collect' | 'produce', target: string) {
