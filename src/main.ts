@@ -20,7 +20,8 @@ import { touchControls } from './ui/touch';
 import { buildingPanel, dock, panel, questCard, report, rivals, settingsBody, signs, topbar } from './ui/panels';
 import { usePictures } from './ui/pictures';
 
-const SAVE = 'hordemaster-save', canvas = document.getElementById('view') as HTMLCanvasElement, ui = document.getElementById('ui')!;
+/** The test site shares its origin with the real one, so it keeps its own save. */
+const STAGING = location.pathname.includes('-staging'), SAVE = `hordemaster-save${STAGING ? '-staging' : ''}`, canvas = document.getElementById('view') as HTMLCanvasElement, ui = document.getElementById('ui')!;
 await Promise.all([document.fonts.load('20px "Jockey One"'), document.fonts.load('600 18px "Barlow Condensed"')]);
 const pipe = new Pipeline(canvas), input = new Input(canvas); usePictures(pipe);
 const read = () => { try { return localStorage.getItem(SAVE); } catch { return null; } };
@@ -131,5 +132,6 @@ let stirred = performance.now(); for (const t of ['resize', 'pointerdown', 'keyd
 if (!touch) addEventListener('blur', () => { if (raid && !paused) pause(true); });
 function asleep(n: number) { const away = !document.hasFocus(); if (!away && !paused && screen !== 'report') stirred = n; const still = n - stirred > 3000; sound.rest(still && away); return still; }
 function loop() { requestAnimationFrame(loop); const n = performance.now(); if (asleep(n)) { last = n; return; } if (n - last < 10.5) return; /* a 120 Hz screen would cost twice the work */ const dt = Math.min(0.05, (n - last) / 1000); pipe.watch((n - last) / 1000); last = n; if (!manual) frame(dt); }
+if (STAGING) document.title = 'Hordemaster staging';
 applySettings(); title(); loop();
 if (import.meta.env.DEV) Object.assign(window, { hm: { get s() { return s; }, get raid() { return raid; }, get base() { return base; }, get leaving() { return leaving; }, attack, input, pipe, hud, ACT, draw, set manual(v: boolean) { manual = v; }, step(n: number, dt = 1 / 60, each?: (i: number) => void) { for (let i = 0; i < n && raid && screen === 'raid'; i++) { each?.(i); raid.update(dt); input.endFrame(); } raid?.render(dt); } } });
