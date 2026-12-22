@@ -3,6 +3,8 @@ import { SKILL_KEYS } from '../input';
 import { RES, SKILL_IDS, SKILL_INFO, short, clock, BUILDING_INFO, type Res } from '../rules/data';
 import { boost, count, STREAK, streakStep, type Boost } from '../rules/boosts';
 import { dps, itemName, POWERS, rarityColor } from '../rules/loot';
+import { sound } from '../audio';
+import type { Lesson } from '../raid/coach';
 import { RES_COLOR, type Raid } from '../raid/raid';
 import { sideDir } from '../gfx/rooms';
 import { touch } from '../mobile';
@@ -24,7 +26,7 @@ export class Hud {
       <div class="tally" data-k="tally"></div><div class="feed" data-k="feed"></div>
       <div class="vitals"><div class="skills" data-k="skills"></div><div class="bar hp"><i data-k="hpLag"></i><b data-k="hp"></b><span data-k="hpText"></span></div><div class="bar sta"><b data-k="sta"></b><span data-k="staText"></span></div></div>
       <div class="arms"><div class="gun" data-k="gun"></div><div class="ammo"><b data-k="ammo"></b><span data-k="reserve"></span></div><div class="racks" data-k="racks"></div></div>
-      <div class="banner" data-k="banner"><h2></h2><p></p></div><div class="toast" data-k="toast"></div><div class="near" data-k="near"></div>
+      <div class="banner" data-k="banner"><h2></h2><p></p></div><div class="toast" data-k="toast"></div><div class="near" data-k="near"></div><div class="coach" data-k="coach"></div>
       <div class="death" data-k="death"><h1>You're down</h1><p></p></div><div class="fade" data-k="fade"></div><div class="choose" data-k="choose"></div>
       <div class="keys" data-k="keys">${touch ? '<span>Push the stick far up to sprint</span><span>Hold dodge to crouch</span><span>Tap the gun to switch, its ammo to reload</span>' : `<span><kbd>W A S D</kbd>Move</span><span><kbd>Shift</kbd>Sprint</span><span><kbd>Space</kbd>Jump</span><span><kbd>C</kbd>Crouch</span><span><kbd>Alt</kbd>Dodge</span><span><kbd>LMB</kbd>Fire</span><span><kbd>RMB</kbd>Aim</span><span><kbd>R</kbd>Reload</span><span><kbd>1–4</kbd>Weapon</span><span><kbd>E</kbd>Take</span><span><kbd>V</kbd>View</span>`}</div>`;
     parent.append(this.el); this.el.querySelectorAll<HTMLElement>('[data-k]').forEach(e => { this.$[e.dataset.k!] = e; }); this.over = this.el.querySelector<HTMLCanvasElement>('.over')!.getContext('2d')!; this.map = this.el.querySelector<HTMLCanvasElement>('.map')!.getContext('2d')!;
@@ -34,10 +36,16 @@ export class Hud {
 
   start(r: Raid) {
     this.raid = r; this.el.hidden = false; this.nums = []; this.hurts = []; this.tally = {}; this.cache.clear(); this.stepKey = ''; this.$.tally.innerHTML = ''; this.$.feed.innerHTML = ''; this.feed = []; this.fade(false, 0.8); this.died(-1); this.lastNear = null; this.$.near.className = 'near';
-    this.$.keys.className = r.level < 3 ? 'keys on' : 'keys'; this.$.skills.innerHTML = '';
+    this.coach(null); this.$.keys.className = r.level < 3 && !r.coach ? 'keys on' : 'keys'; this.$.skills.innerHTML = '';
     this.choose(null); this.skillEls = SKILL_IDS.map(id => { const own = r.skills.some(s => s.id === id), e = el('div', `skill${own ? '' : ' off'}`, `${icon(own ? id : 'lock')}<i></i><em></em><kbd>${SKILL_KEYS[id].slice(3)}</kbd>`); e.dataset.tap = SKILL_KEYS[id]; e.style.setProperty('--c', SKILL_INFO[id].color); this.$.skills.append(e); return { id, el: e, fill: e.querySelector('i')!, num: e.querySelector('em')! }; }); this.weapon();
   }
   stop() { this.finale(false); this.raid = null; this.el.hidden = true; }
+
+  /** A lesson to follow, or none; `well` when the last one was done. */
+  coach(l: Lesson | null, well = false) {
+    const e = this.$.coach; this.el.querySelector('.show')?.classList.remove('show'); if (!l) { e.className = `coach${well ? ' well' : ''}`; if (well) sound.play('ping'); return; }
+    e.innerHTML = `${touch ? '' : l.keys.map(k => `<kbd>${k}</kbd>`).join('')}<span>${l[touch ? 'touch' : 'text']}</span>${icon('check')}`; e.className = 'coach on'; if (l.mark) this.el.querySelector(l.mark)?.classList.add('show');
+  }
 
   /** Three cards to pick a power from, or none. */
   choose(cards: Boost[] | null) {

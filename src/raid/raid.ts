@@ -21,6 +21,7 @@ import type { Gear } from '../rules/armor';
 import { gear, lookOf, maxHealth, maxStamina, playerLevel, VIEWS, type GameState, type RaidResult, type View } from '../rules/economy';
 import { itemName, POWERS, prizes, rarityColor, rollWeapon, stats, type WeaponItem } from '../rules/loot';
 import { atHome, type RaidSpec } from '../rules/raidspec';
+import { Coach } from './coach';
 import { count, offer, STREAK, streakStep, type Boost, type BoostId } from '../rules/boosts';
 import type { Hud } from '../ui/hud';
 import { Enemy, type Foe } from './enemy';
@@ -67,13 +68,14 @@ export class Raid {
   private debris = new Debris(); private stop = 0; private stopAt = -9; private shield: Shield | null = null; private mines: Mine[] = []; private twist = 0; private bolts: THREE.InstancedMesh; private orbMesh: THREE.InstancedMesh; private shakeK = 0; private kickP = 0; private bloom = 0; private camDist = 3.4; private camSide = 0.8; private fovNow = 68; private regenAt = 0; private stepT = 0; private hurtK = 0; private held = false; private tokens = 0; private lastTick = 99;
 
   /** Powers taken in this raid, and the three on the table. While there is a choice the world stands still. */
+  /** Somebody who has not been through all the lessons yet has one. */ coach: Coach | null = null;
   readonly boosts: BoostId[] = []; choice: { cards: Boost[]; on: number; t: number; x: number } | null = null; private offerIn = -1; private grit = false; private spikeAt = -9;
   has(id: BoostId) { return count(this.boosts, id); }
   /** Kills in a row, the seconds left to go on, and the longest row. */
   streak = { n: 0, t: 0, best: 0 };
 
   constructor(readonly spec: RaidSpec, private s: GameState, private pipe: Pipeline, private input: Input, readonly hud: Hud) {
-    this.rig = new Rig('hero', lookOf(s)); this.arms = new Arms(lookOf(s)); this.suit = gear(s); this.level = playerLevel(s); const hp = maxHealth(s), sta = maxStamina(s);
+    this.rig = new Rig('hero', lookOf(s)); this.arms = new Arms(lookOf(s)); this.suit = gear(s); this.level = playerLevel(s); if (s.taught && !atHome(spec)) this.coach = new Coach(s.taught); const hp = maxHealth(s), sta = maxStamina(s);
     this.owner = factionOf(spec); this.rooms = spec.rooms.map((r, i) => ({ room: buildRoom(r, i, spec.seed, this.owner), state: r.waves.length ? 'idle' : 'clear', wave: 0, queue: [], next: 0, looted: false, seen: i === 0, props: [], done: !r.goal, overload: -1, help: 9 }));
     for (const r of this.rooms) r.props = r.room.props.map(x => new Prop(x, r.room, x.kind === 'cooler' ? mutant('Grunt', Math.min(5, spec.level)).health * 14 : 1));
     const extra: Solid[] = [];
@@ -100,7 +102,7 @@ export class Raid {
     const pad = this.rooms[0].room, p = this.player; this.state = 'ride'; this.stateTime = 0; this.cur = 0; p.x = pad.x - 2; p.z = pad.z; p.vx = p.vz = p.aim = p.crouch = p.dodge = p.reload = p.rage = p.feet = p.vy = 0; this.rooms.forEach(r => { r.room.group.visible = true; }); this.doors.forEach(d => { d.group.visible = true; }); this.outside.visible = true;
     for (const x of this.shots) if (x.mesh) this.scene.remove(x.mesh); this.shots = []; this.bolts.count = 0; const kinds = RES.filter(k => this.loot[k]), haul = kind === 'pickup' && kinds.length ? new Haul(kinds, 6.4) : null; if (haul) pad.group.add(haul.group); this.ride = new Flight(kind, pad.ship!, this.rig, this.fx, this.camera, pad, this.owner.land, haul); this.ride.update(0); this.updateLight(1, true); this.onRide();
   }
-  private begin() { const p = this.player, pad = this.rooms[0].room; if (this.ride) { p.x = pad.x + DROP - 6.5; p.z = pad.z; this.ride = null; } if (this.spec.defend) this.standGuard(); this.state = 'play'; this.began = this.time; this.rig.root.visible = true; this.rig.root.position.set(p.x, 0, p.z); this.updateCamera(1, true); this.hud.banner(this.spec.defend ? `${this.spec.name} is here` : this.spec.name, this.spec.drill ? 'Break into your own base' : this.spec.faction); if (this.level > 1) this.offerIn = 1.6; this.onRide(); }
+  private begin() { const p = this.player, pad = this.rooms[0].room; if (this.ride) { p.x = pad.x + DROP - 6.5; p.z = pad.z; this.ride = null; } if (this.spec.defend) this.standGuard(); this.state = 'play'; this.began = this.time; this.rig.root.visible = true; this.rig.root.position.set(p.x, 0, p.z); this.updateCamera(1, true); this.hud.banner(this.spec.defend ? `${this.spec.name} is here` : this.spec.name, this.spec.drill ? 'Break into your own base' : this.spec.faction); if (this.level > 1 && this.rooms.some(r => r.state !== 'clear')) this.offerIn = 1.6; this.onRide(); }
   /* ---------- the player's own base under attack ---------- */
   /** Guards from the player's rooms, on the player's side. */ allies: Enemy[] = [];
   /** What the attackers came for. When none is left, they have won. */ stock: (Foe & { left: number; hitAt: number }) | null = null; private thieves = 0;
@@ -143,7 +145,7 @@ export class Raid {
   get step(): Step {
     if (this.stock) { const r = this.room, all = r.room.spec.waves.length; return { id: 'defend', verb: 'Defend', text: `Hold off wave ${r.wave} of ${all}`, count: `${this.alive + r.queue.length} left`, how: 'Keep them away from your stock', at: r.wave - 1, of: all }; }
     const r = this.room, { part, core } = this.job, parts = r.props.filter(x => x.kind === 'cooler'), up = parts.filter(x => !x.dead).length, boss = this.enemies.find(e => e.role === 'Boss' && !e.dead);
-    const last = !!r.room.haul && !this.rooms.some(x => x.state === 'idle'), chest = !!r.room.chest && !!this.cur, plan = [...(parts.length ? ['shoot', 'run'] : []), ...(this.cur ? ['clear'] : []), ...(chest ? ['chest'] : []), last ? 'haul' : 'door'];
+    const last = !!r.room.haul, chest = !!r.room.chest && !!this.cur, plan = [...(parts.length ? ['shoot', 'run'] : []), ...(this.cur ? ['clear'] : []), ...(chest ? ['chest'] : []), last ? 'haul' : 'door'];
     const now = r.state === 'fight' ? !r.done ? r.overload >= 0 ? 'run' : 'shoot' : 'clear' : r.state === 'clear' && this.cur && !r.looted ? 'chest' : last ? 'haul' : 'door', rooms = this.rooms.length - 1, done = this.rooms.slice(1).filter(x => x.state === 'clear').length;
     const say: Record<string, Omit<Step, 'at' | 'of'>> = {
       shoot: { id: 'shoot', verb: 'Shoot', text: `Shoot the ${part}s`, count: `${parts.length - up}/${parts.length}`, how: 'Follow the yellow markers' },
@@ -267,7 +269,7 @@ export class Raid {
   private clearRoom(r: RoomState) {
     r.state = 'clear'; this.cleared++; this.clock += R.secondsPerRoom; this.xp += R.xpPerRoom * this.scaleXp; this.shots = this.shots.filter(s => s.kind !== 'enemy'); this.strikes = []; sound.play('clear'); this.hud.fight(false); const hq = r.room.spec.type === 'hq';
     if (this.stock) { this.bankLoot(r); r.looted = true; this.hud.banner('Base defended', `${this.spec.name} runs for the hills`); this.state = 'haul'; this.stateTime = -1; return; }
-    this.hud.banner(hq ? 'Base cleared' : 'Room cleared', hq ? 'The ship is coming for the haul' : `+${R.secondsPerRoom} seconds`); if (!r.room.chest) { this.bankLoot(r); r.looted = true; } if (this.rooms.some(x => x.state === 'idle')) this.offerIn = 1.1;
+    this.hud.banner(hq ? 'Base cleared' : 'Room cleared', hq ? 'The ship is coming for the haul' : `+${R.secondsPerRoom} seconds`); if (!r.room.chest) { this.bankLoot(r); r.looted = true; } if (!hq && this.rooms.some(x => x.state === 'idle')) this.offerIn = 1.1;
     for (const s of this.slots) if (s) s.reserve = Math.min(s.w.magazine * P.reserveMagazines, s.reserve + s.w.magazine);
   }
   /* ---------- powers between rooms ---------- */
@@ -558,7 +560,7 @@ export class Raid {
     if (this.away >= 0) { this.away += dt; const s = this.rooms[0].room.ship!, g = s.group.position; s.leave(this.away, this.time); if (this.away < 5) sound.engine(s.power, Math.hypot(this.rooms[0].room.x + g.x - this.camera.position.x, g.y, this.rooms[0].room.z + g.z - this.camera.position.z)); if (this.away > 7) this.away = -1; }
     this.time += dt; this.stateTime += dt; const p = this.player; this.tokens = Math.min(3, this.tokens + dt * (R.shotsPerSec + R.shotsPerLevel * this.spec.level));
     if (this.state === 'play') {
-      if (this.last) this.updateFinale(real); else this.updatePlayer(dt, real); if (!this.stock) this.clock -= dt; const c = Math.ceil(this.clock); if (c <= 10 && c !== this.lastTick && c >= 0) { this.lastTick = c; sound.play('tick'); } if (this.clock <= 0) { this.hud.toast('Out of time', 'warn'); this.end(false); }
+      if (this.last) this.updateFinale(real); else { this.updatePlayer(dt, real); this.coach?.update(this, real); } if (!this.stock && !this.coach?.holds(this)) this.clock -= dt; const c = Math.ceil(this.clock); if (c <= 10 && c !== this.lastTick && c >= 0) { this.lastTick = c; sound.play('tick'); } if (this.clock <= 0) { this.hud.toast('Out of time', 'warn'); this.end(false); }
     } else if (this.state === 'dead') { p.vx = p.vz = 0; if (this.stateTime > 3) { if (this.lives >= 0) this.revive(); else this.end(false); } }
     else if (this.state === 'haul') { // the hero stays on the ground and watches it go
       const h = this.room.room.haul!, by = Math.atan2(h.x - p.x, h.z - p.z) - p.yaw, t = this.stateTime; p.vx = damp(p.vx, 0, 12, dt); p.vz = damp(p.vz, 0, 12, dt); p.sprint = p.aim = p.crouch = 0; p.yaw += Math.atan2(Math.sin(by), Math.cos(by)) * (1 - Math.exp(-dt * 5)); p.pitch = damp(p.pitch, 0.16, 3, dt); if (t >= 1.5 && t - dt < 1.5) this.hud.fade(true, 0.7); if (t > 2.25) this.end(true); }

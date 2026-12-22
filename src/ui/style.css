@@ -163,3 +163,10 @@ input[type=range] { accent-color: var(--y); height: 26px; }
 .prefs { display: grid; gap: 18px; justify-items: center; } .again { display: flex; align-items: center; justify-content: space-between; gap: 18px; width: min(900px, 100%); color: var(--dim); }
 .pause { width: min(980px, 96vw); } .ways { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 16px; }
 .touch .pause { padding: 12px 26px 14px; gap: 10px; } .touch .pause h1 { font-size: 36px; } .touch .settings { gap: 8px 12px; } .touch .settings section { padding: 7px 16px 9px; gap: 4px; } .touch .settings h3 { font-size: 19px; } .touch .prefs { gap: 8px; } .touch .sheet .body:has(.prefs) { padding-top: 12px; padding-bottom: 10px; } .touch .ways .btn { min-height: 48px; padding: 6px 26px; }
+
+/* lessons of the first raid */
+.coach { position: absolute; left: 50%; bottom: 128px; transform: translate(-50%, 14px); display: flex; gap: 12px; align-items: center; padding: 11px 22px; background: #0b0d16e6; border-left: 6px solid var(--y); font-size: 25px; font-weight: 700; white-space: nowrap; opacity: 0; transition: opacity .25s, transform .25s; } .coach.on, .coach.well { opacity: 1; transform: translate(-50%, 0); } .coach kbd { font-size: 21px; padding: 3px 11px; } .coach .ico { display: none; color: var(--good); font-size: 26px; }
+.coach.well { border-color: var(--good); animation: well .8s forwards; } .coach.well .ico { display: block; } @keyframes well { 60% { opacity: 1; } to { opacity: 0; } } .hud.finale .coach, .hud.choosing .coach { visibility: hidden; }
+.show { animation: show .7s infinite alternate ease-in-out; } @keyframes show { to { filter: brightness(1.5) drop-shadow(0 0 9px var(--y)); scale: 1.14; } } .touch .tb.show { border-color: var(--y); color: var(--y); }
+.touch .coach { bottom: calc(var(--b) + 84px); left: 45%; font-size: 20px; padding: 7px 16px; } .touch .near.on ~ .coach { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .show { animation: none; filter: brightness(1.5) drop-shadow(0 0 9px var(--y)); } }

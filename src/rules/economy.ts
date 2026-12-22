@@ -25,7 +25,7 @@ export interface GameState {
   skills: Partial<Record<SkillId, number>>;
   techs: string[]; mutants: Partial<Record<GuardRole, number>>;
   jobs: Partial<Record<JobKind, Job>>;
-  quest: number; progress: number; cleared: Record<string, number>; rivalSeed: number; /** Special mutants already met, so each is introduced once. */ met?: string[]; /** A horde master on the way to the player's base. */ revenge?: NpcBase; /** Stars won, one bit each, by base. */ stars?: Record<string, number>;
+  quest: number; progress: number; cleared: Record<string, number>; rivalSeed: number; /** Lessons of the first raid already learned; bases from before there were any have none. */ taught?: string[]; /** Special mutants already met, so each is introduced once. */ met?: string[]; /** A horde master on the way to the player's base. */ revenge?: NpcBase; /** Stars won, one bit each, by base. */ stars?: Record<string, number>;
   settings: { music: number; sfx: number; sensitivity: number; quality: 'high' | 'low'; view?: View; /** Phones: pull the aim to the nearest mutant (on unless switched off), and shoot by itself when it is there. */ aimAssist?: boolean; autoFire?: boolean };
 }
 
@@ -39,7 +39,7 @@ export function newGame(now: number, seed = 20140925): GameState {
     weapons: [makeWeapon(r, 10, 'BalancedSMG_Mk1', 0), makeWeapon(r, 11, 'BalancedPistol_Mk1', 1)], equipped: [10, 11, null, null],
     ...suitUp(['BalancedProtection_Mk1'], 'BalancedProtection_Mk1', 12),
     skills: { heal: 1, grenade: 1, frost: 1, shield: 1, dive: 1 }, techs: ['Research_1', 'Research_A'], mutants: {}, jobs: {},
-    quest: 0, progress: 0, cleared: {}, rivalSeed: 1,
+    quest: 0, progress: 0, cleared: {}, rivalSeed: 1, taught: [],
     settings: { music: 0.5, sfx: 0.8, sensitivity: 1, quality: 'high' },
   };
 }
