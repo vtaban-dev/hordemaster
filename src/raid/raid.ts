@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { sound, type Sfx } from '../audio';
 import { Rig } from '../gfx/characters';
+import { Debris } from '../gfx/debris';
 import { Fx } from '../gfx/fx';
 import { beamMaterial, INFO_OUT, inkMaterial, env, motes } from '../gfx/ink';
 import { Kit } from '../gfx/kit';
@@ -13,15 +14,16 @@ import { APOTHEM, buildDoor, buildRoom, inkWorld, sideDir, type Door, type Room 
 import { weaponMesh } from '../gfx/weapons';
 import type { Input } from '../input';
 import { damageTaken, playerDR } from '../rules/combat';
-import { RES, SKILLS, SKILL_IDS, T, type Cost, type Res, type Role, type SkillId, type WeaponClass } from '../rules/data';
+import { mutant, RES, SKILLS, SKILL_IDS, T, type Cost, type Res, type Role, type SkillId, type WeaponClass } from '../rules/data';
 import type { Gear } from '../rules/armor';
 import { gear, lookOf, maxHealth, maxStamina, playerLevel, type GameState, type RaidResult } from '../rules/economy';
-import { itemName, rarityColor, rollWeapon, stats, type WeaponItem } from '../rules/loot';
+import { itemName, POWER_IDS, POWERS, rarityColor, rollWeapon, specialWeapon, stats, type WeaponItem } from '../rules/loot';
 import type { RaidSpec } from '../rules/raidspec';
 import type { Hud } from '../ui/hud';
 import { Enemy } from './enemy';
 import { DROP, Flight, LIFTOFF } from './flight';
 import { Mine, Shield } from './gadgets';
+import { burntCore, Prop } from './props';
 import { pushOut, rayCapsule, raySphere, rayWorld, type Solid } from './world';
 
 const P = T.player, R = T.raid, S = T.skills;
@@ -32,11 +34,17 @@ const GUN_SFX: Record<WeaponClass, Sfx> = { Pistol: 'pistol', SMG: 'smg', Shotgu
 const damp = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 - Math.exp(-dt * k));
 
 export interface Shot { at: THREE.Vector3; dir: THREE.Vector3; speed: number; damage: number; meta: number; color: string; size: number; splash: number; gravity: number }
-interface Live extends Shot { age: number; kind: 'enemy' | 'grenade' | 'fire' }
-export interface Slot { item: WeaponItem; w: ReturnType<typeof stats>; ammo: number; reserve: number }
+interface Live extends Shot { age: number; kind: 'enemy' | 'grenade' | 'fire'; mesh?: THREE.Object3D }
+export interface Slot { item: WeaponItem; w: ReturnType<typeof stats>; ammo: number; reserve: number; /** Thrown away, and the next one is not out yet. */ thrown?: boolean }
 interface Orb { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; res: Res | 'gold' | 'ammo'; amount: number; home: boolean }
 export interface Drop { item: WeaponItem; x: number; z: number; group: THREE.Group; beam: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; age: number }
-export interface RoomState { room: Room; state: 'idle' | 'fight' | 'clear'; wave: number; queue: { role: Role; level: number }[]; next: number; looted: boolean; seen: boolean }
+export interface RoomState { room: Room; state: 'idle' | 'fight' | 'clear'; wave: number; queue: { role: Role; level: number }[]; next: number; looted: boolean; seen: boolean; props: Prop[]; /** The room's job is done, or it has none. */ done: boolean; /** Seconds until the furnace blows, or -1. */ overload: number; /** Help the mutants can still call while the job is open. */ help: number }
+
+const PLATES: Record<Role, string[]> = { Grunt: ['#5f7a4a', '#8792b0', '#3a4058'], Flusher: ['#a8323a', '#5c6474', '#2a2f3e'], Support: ['#dfe5f2', '#3f9a6a', '#4a5470'], Sniper: ['#8a6a3a', '#4a5470', '#c9b27a'], Boss: ['#ff8a1f', '#5c6474', '#ffd23c'] };
+/** What the job in a room asks for. */
+/** The leap: seconds in the air in the world's own time, metres per second, metres up. How long it feels is the skill's duration. */
+const LEAP = { air: 0.8, speed: 7.6, up: 0.72 };
+const BLAST = { barrel: 4.4, furnace: 8.5, countdown: 3.2 };
 
 /** One raid from landing to report: world, player, mutants, loot and clock. */
 export class Raid {
@@ -49,20 +57,21 @@ export class Raid {
   ride: Flight | null = null; onRide: () => void = () => undefined; private away = -1; private won = false; private began = 0; private seconds = 0; private owner: Faction;
   private rig: Rig; private suit: Gear; private shots: Live[] = []; private orbs: Orb[] = []; private doorSolids: Solid[]; private outside: THREE.Group;
   private air = motes(); private sun = new THREE.DirectionalLight('#fff', 2.4); private hemi = new THREE.HemisphereLight('#9db4ff', '#5a4030', 1); private lamp = new THREE.PointLight('#fff', 60, 40, 1.4); private flash = new THREE.PointLight('#ffb43c', 0, 14, 1.8);
-  private shield: Shield | null = null; private mines: Mine[] = []; private twist = 0; private bolts: THREE.InstancedMesh; private orbMesh: THREE.InstancedMesh; private shakeK = 0; private kickP = 0; private bloom = 0; private camDist = 3.4; private camSide = 0.8; private fovNow = 68; private regenAt = 0; private stepT = 0; private hurtK = 0; private tokens = 0; private lastTick = 99;
+  private debris = new Debris(); private stop = 0; private stopAt = -9; private shield: Shield | null = null; private mines: Mine[] = []; private twist = 0; private bolts: THREE.InstancedMesh; private orbMesh: THREE.InstancedMesh; private shakeK = 0; private kickP = 0; private bloom = 0; private camDist = 3.4; private camSide = 0.8; private fovNow = 68; private regenAt = 0; private stepT = 0; private hurtK = 0; private tokens = 0; private lastTick = 99;
 
   constructor(readonly spec: RaidSpec, private s: GameState, private pipe: Pipeline, private input: Input, readonly hud: Hud) {
     this.rig = new Rig('hero', lookOf(s)); this.suit = gear(s); this.level = playerLevel(s); const hp = maxHealth(s), sta = maxStamina(s);
-    this.owner = factionOf(spec); this.rooms = spec.rooms.map((r, i) => ({ room: buildRoom(r, i, spec.seed, this.owner), state: r.waves.length ? 'idle' : 'clear', wave: 0, queue: [], next: 0, looted: false, seen: i === 0 }));
+    this.owner = factionOf(spec); this.rooms = spec.rooms.map((r, i) => ({ room: buildRoom(r, i, spec.seed, this.owner), state: r.waves.length ? 'idle' : 'clear', wave: 0, queue: [], next: 0, looted: false, seen: i === 0, props: [], done: !r.goal, overload: -1, help: 9 }));
+    for (const r of this.rooms) r.props = r.room.props.map(x => new Prop(x, r.room, x.kind === 'cooler' ? mutant('Grunt', Math.min(5, spec.level)).health * 14 : 1));
     const extra: Solid[] = [];
     spec.rooms.forEach((r, i) => r.links.forEach(l => { if (l.to > i) { const d = buildDoor(this.rooms[i].room, this.rooms[l.to].room, l.side); this.doors.push(d.door); extra.push(...d.solids); this.scene.add(d.door.group); } })); this.doorSolids = extra;
     for (const r of this.rooms) this.scene.add(r.room.group);
     const pad = this.rooms[0].room; this.outside = desert(this.rooms.map(r => ({ x: r.room.x - pad.x, z: r.room.z - pad.z })), 27, this.owner.land); this.outside.add(stronghold(this.owner)); this.outside.position.set(pad.x, 0, pad.z); this.scene.add(this.outside);
     const first = sideDir(spec.rooms[0].links[0]?.side ?? 0);
-    this.player = { x: pad.x + DROP - 6.5, z: pad.z, vx: 0, vz: 0, yaw: Math.atan2(first.x, first.z), pitch: -0.04, crouch: 0, aim: 0, sprint: 0, hp, maxHp: hp, sta, maxSta: sta, dodge: 0, dodgeCd: 0, ddx: 0, ddz: 0, alive: true, reload: 0, cool: 0, burst: 0, burstT: 0, throwing: 0, rage: 0, wantCrouch: false, swap: 0, roll: true };
+    this.player = { x: pad.x + DROP - 6.5, z: pad.z, vx: 0, vz: 0, yaw: Math.atan2(first.x, first.z), pitch: -0.04, crouch: 0, aim: 0, sprint: 0, hp, maxHp: hp, sta, maxSta: sta, dodge: 0, dodgeCd: 0, ddx: 0, ddz: 0, alive: true, reload: 0, cool: 0, burst: 0, burstT: 0, throwing: 0, rage: 0, wantCrouch: false, swap: 0, roll: true, /** Through the leap, 0 to 1; on the ground after it, seconds or -1. */ dive: 0, prone: -1, lay: 0, lift: 0 };
     this.slots = s.equipped.map(uid => { const item = s.weapons.find(w => w.uid === uid); return item ? this.load(item) : null; }); this.slot = Math.max(0, this.slots.findIndex(Boolean));
     this.skills = SKILL_IDS.filter(id => s.skills[id]).map(id => { const l = SKILLS[id][s.skills[id]! - 1]; return { id, level: s.skills[id]!, ready: 0, cost: l.stamina, cooldown: l.cooldown }; });
-    this.rig.setWeapon(this.gun.item.alias, this.gun.item.rarity); this.scene.add(this.rig.root, this.fx.group);
+    this.rig.setWeapon(this.gun.item.alias, this.gun.item.rarity); this.scene.add(this.rig.root, this.fx.group, this.debris.mesh);
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); Object.assign(this.sun.shadow.camera, { left: -19, right: 19, top: 19, bottom: -19, near: 1, far: 70 }); this.sun.shadow.normalBias = 0.04; this.sun.shadow.bias = -0.0004;
     this.scene.add(this.air, this.sun, this.sun.target, this.hemi, this.lamp, this.flash);
     const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, vertexShader: 'varying vec3 vC; varying vec3 vP; void main() { vC = instanceColor; vP = position; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0); }', fragmentShader: INFO_OUT + 'varying vec3 vC; varying vec3 vP; void main() { gl_FragColor = vec4(vC * (0.5 + 0.9 * smoothstep(-0.5, 0.5, vP.z)), 0.0); gInfo = vec4(0.0); }' });
@@ -76,7 +85,7 @@ export class Raid {
   /** Hands the scene to the ship. */
   private board(kind: 'arrive' | 'pickup') {
     const pad = this.rooms[0].room, p = this.player; this.state = 'ride'; this.stateTime = 0; this.cur = 0; p.x = pad.x - 2; p.z = pad.z; p.vx = p.vz = p.aim = p.crouch = p.dodge = p.reload = p.rage = 0; this.rooms.forEach(r => { r.room.group.visible = true; }); this.doors.forEach(d => { d.group.visible = true; }); this.outside.visible = true;
-    this.shots = []; this.bolts.count = 0; const kinds = RES.filter(k => this.loot[k]), haul = kind === 'pickup' && kinds.length ? new Haul(kinds, 6.4) : null; if (haul) pad.group.add(haul.group); this.ride = new Flight(kind, pad.ship!, this.rig, this.fx, this.camera, pad, this.owner.land, haul); this.ride.update(0); this.updateLight(1, true); this.onRide();
+    for (const x of this.shots) if (x.mesh) this.scene.remove(x.mesh); this.shots = []; this.bolts.count = 0; const kinds = RES.filter(k => this.loot[k]), haul = kind === 'pickup' && kinds.length ? new Haul(kinds, 6.4) : null; if (haul) pad.group.add(haul.group); this.ride = new Flight(kind, pad.ship!, this.rig, this.fx, this.camera, pad, this.owner.land, haul); this.ride.update(0); this.updateLight(1, true); this.onRide();
   }
   private begin() { const p = this.player, pad = this.rooms[0].room; if (this.ride) { p.x = pad.x + DROP - 6.5; p.z = pad.z; this.ride = null; } this.state = 'play'; this.began = this.time; this.rig.root.visible = true; this.rig.root.position.set(p.x, 0, p.z); this.updateCamera(1, true); this.hud.banner(this.spec.name, this.spec.drill ? 'Break into your own base' : this.spec.faction); this.onRide(); }
   /** Any key ends the ride early. */
@@ -90,6 +99,39 @@ export class Raid {
   get holsters() { return this.suit.weaponSlots; }
   get room() { return this.rooms[this.cur]; }
   get scoped() { return this.player.aim > 0.8 && this.gun.w.cls === 'Rifle' && this.player.reload <= 0; }
+  get props() { return this.room.props; }
+  /** The job in one line, for the top of the screen. */
+  get task() { const r = this.room, n = r.props.filter(x => x.kind === 'cooler' && !x.dead).length; return r.done ? '' : r.overload >= 0 ? `Furnace blows in ${Math.ceil(r.overload)}` : `Shoot the coolers: ${n} left`; }
+  /** How fast the world runs: slower in a leap, and when the last mutant of a room falls. */
+  private warp = 1; private last: { e: Enemy; t: number; len: number; eye: { a: number; r: number } | null; cool: number } | null = null;
+  get finale() { return !!this.last; }
+  private pace(real: number) {
+    const p = this.player, to = this.last ? 0.12 + 0.5 * (this.last.t / this.last.len) ** 1.5 : p.dive > 0 ? LEAP.air / SKILLS.dive[(this.s.skills.dive ?? 1) - 1].duration : 1; this.warp = to === 1 && this.warp > 0.985 ? 1 : damp(this.warp, to, to < this.warp ? 22 : 8, real); sound.slow(this.warp); return real * this.warp;
+  }
+  /** The last one falls slowly, seen from behind with the hero in the background. The trigger still works. */
+  private endFight(e: Enemy) {
+    const p = this.player, to = Math.atan2(p.x - e.x, p.z - e.z), o = { x: e.x, y: 1.2, z: e.z }; let eye: { a: number; r: number } | null = null;
+    for (const turn of [2.5, -2.5, 2, -2, 1.3, -1.3]) { const a = to + turn, r = Math.min(3.6, rayWorld(o, { x: Math.sin(a), y: 0, z: Math.cos(a) }, 4, this.solids) - 0.35); if (r > 1.8 && (!eye || r > eye.r + 0.5)) eye = { a, r }; }
+    this.last = { e, t: 0, len: this.room.room.spec.type === 'hq' ? 2.7 : 2, eye, cool: 0.15 }; e.rig.mat.fx.uFlashAmount.value = 0.2; this.hud.finale(!!eye); sound.play('slam', 0, 0, 0.8);
+  }
+  private updateFinale(real: number) {
+    const l = this.last!, p = this.player, i = this.input, w = this.gun.w; p.vx = damp(p.vx, 0, 12, real); p.vz = damp(p.vz, 0, 12, real); l.t += real; l.cool -= real;
+    if ((i.buttons.has(0) || i.clicked.has(0)) && l.cool <= 0 && l.e.rig.root.visible && !this.gun.thrown) {
+      l.cool = Math.max(0.09, 1 / w.rate); const at = l.e.rig.root.position.clone(); at.y += 0.5 + Math.random() * 0.5; const muzzle = this.rig.muzzleWorld(new THREE.Vector3()), d = at.clone().sub(muzzle).normalize(); this.fx.tracer(muzzle, at, '#ffd88a', 0.05); this.fx.muzzle(muzzle, d, 1); this.flash.position.copy(muzzle); this.flash.intensity = 26; this.fx.blood(at, d, 4, l.e.role === 'Flusher' ? '#c9303c' : '#3dbb52'); this.debris.burst(at, 1, PLATES[l.e.role], 4); l.e.rig.shove(new THREE.Vector3(d.x * 1.3, 1.1, d.z * 1.3)); this.rig.recoil(0.6); sound.play(GUN_SFX[w.cls]); sound.play('hit');
+    }
+    if (l.t > l.len || (l.t > 0.3 && i.pressed.has('Space')) || this.state !== 'play') { this.last = null; this.hud.finale(false); }
+  }
+  /** The leap itself, and getting up after it. */
+  private updateDive(dt: number) {
+    const p = this.player, down = p.alive && this.state === 'play' && (p.dive > 0 || p.prone >= 0);
+    if (!down) { p.dive = 0; p.prone = -1; }
+    else if (p.dive > 0) { p.dive += dt / LEAP.air; p.vx = p.ddx * LEAP.speed; p.vz = p.ddz * LEAP.speed; if (p.dive >= 1) { p.dive = 0; p.prone = 0; sound.play('dodge', 0, 0, 0.8); this.shake(0.25); for (let i = 0; i < 6; i++) this.fx.add({ at: { x: p.x, y: 0.1, z: p.z }, vel: { x: Math.random() * 4 - 2, y: 0.8, z: Math.random() * 4 - 2 }, drag: 3, size: 0.2, end: 0.6, life: 0.6, sprite: 'puff', color: '#9aa3b4' }); } }
+    else { p.prone += dt; p.vx = damp(p.vx, 0, 7, dt); p.vz = damp(p.vz, 0, 7, dt); const i = this.input, go = ['KeyW', 'KeyA', 'KeyS', 'KeyD'].some(k => i.down.has(k)) || Math.hypot(i.stick.x, i.stick.y) > 0.2 || i.pressed.has('KeyC') || i.pressed.has('Space'); if (p.prone > 0.35 && go) p.prone = -1; }
+    if (down) { p.x += p.vx * dt; p.z += p.vz * dt; this.push(p, 0.42); }
+    p.lay = damp(p.lay, down ? 1 : 0, down ? 11 : 9, dt); if (p.lay < 0.005) p.lay = 0; p.lift = p.dive > 0 ? 4 * LEAP.up * p.dive * (1 - p.dive) : damp(p.lift, 0, 20, dt);
+  }
+  /** The world holds its breath for a moment when something big lands. */
+  private hold(s: number) { if (this.time - this.stopAt < 0.2) return; this.stop = s; this.stopAt = this.time; }
   shake(k: number) { this.shakeK = Math.min(1.4, this.shakeK + k); }
   hear(name: Sfx, x: number, z: number) { const p = this.player, dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz) || 1; sound.play(name, d, (dx * -Math.cos(p.yaw) + dz * Math.sin(p.yaw)) / d); }
   push(p: { x: number; z: number }, r: number) { pushOut(p, r, this.solids); }
@@ -101,7 +143,7 @@ export class Raid {
   /* ---------- rooms ---------- */
   private enterRoom(i: number, first = false) {
     this.cur = i; const r = this.rooms[i], n = i ? this.spec.rooms[i].type : ''; r.seen = true;
-    if (r.state === 'idle') { r.state = 'fight'; r.wave = 0; this.queueWave(r); this.hud.fight(true); sound.play('alarm'); sound.play('lock'); this.hud.toast(n === 'hq' ? 'Construction Yard: clear it to win' : 'Doors locked. Clear the room.', 'warn'); }
+    if (r.state === 'idle') { r.state = 'fight'; r.wave = 0; this.queueWave(r); this.hud.fight(true); sound.play('alarm'); sound.play('lock'); this.hud.toast(n === 'hq' ? 'Construction Yard: clear it to win' : !r.done ? 'Shoot the 3 coolers to blow the furnace' : 'Doors locked. Clear the room.', 'warn'); }
     else if (!first) this.hud.fight(false);
   }
   private queueWave(r: RoomState) { for (const u of r.room.spec.waves[r.wave]) for (let i = 0; i < u.count; i++) r.queue.push({ role: u.role, level: u.level }); r.queue.sort(() => Math.random() - 0.5); r.wave++; }
@@ -121,7 +163,8 @@ export class Raid {
         if (u.role === 'Boss') { this.hud.banner('The Foreman', 'Mind the drill'); this.shake(0.6); sound.play('roar'); }
       }
       if (!r.queue.length && r.wave < r.room.spec.waves.length && this.alive <= R.nextWaveAt) { this.queueWave(r); r.next = 1; this.hud.toast(`Wave ${r.wave} of ${r.room.spec.waves.length}`, 'warn'); }
-      if (!r.queue.length && !this.alive && r.wave >= r.room.spec.waves.length) this.clearRoom(r);
+      if (!r.done && r.overload < 0 && !r.queue.length && r.help > 0 && this.alive < 4) { r.help--; r.queue.push({ role: 'Grunt', level: r.room.spec.waves[0][0].level }); r.next = 2.4; }
+      if (r.done && !this.last && !r.queue.length && !this.alive && r.wave >= r.room.spec.waves.length) this.clearRoom(r);
     }
     for (const x of this.rooms) for (const s of x.room.spawns) { if (s.open > 0) s.open = Math.max(0, s.open - dt / 1.3); s.door.position.y = 1.75 + Math.min(1, Math.sin(Math.min(1, (1 - s.open) * 1.3) * Math.PI) * 1.6) * (s.open > 0 ? 2.6 : 0); }
     for (const d of this.doors) {
@@ -149,15 +192,46 @@ export class Raid {
   private openChest(r: RoomState) {
     r.looted = true; const c = r.room.chest!, l = r.room.spec.loot; this.hear('chest', c.x, c.z); this.fx.add({ at: { x: c.x, y: 1, z: c.z }, size: 0.8, end: 1.8, life: 0.25, sprite: 'star', color: '#ffd23c', glow: 2 });
     for (const k of RES) if (l[k]) for (let i = 0; i < 9; i++) this.orb(c.x, 0.9, c.z, k, l[k]! / 9, true); for (let i = 0; i < 3; i++) this.orb(c.x, 0.9, c.z, 'ammo', 0.34, true);
+    const fresh = r.room.spec.goal ? POWER_IDS.filter(p => !this.s.weapons.some(w => w.power === p)) : []; if (fresh.length) { const a = Math.atan2(r.room.z - c.z, r.room.x - c.x); fresh.forEach((p, i) => this.lay(specialWeapon(p), c.x + Math.cos(a + (i - (fresh.length - 1) / 2) * 0.95) * 2.5, c.z + Math.sin(a + (i - (fresh.length - 1) / 2) * 0.95) * 2.5)); return; }
     if (!this.spec.drill && Math.random() < R.chestWeaponChance + (r.room.spec.type === 'hq' ? 0.65 : 0)) this.drop(c.x, c.z, r.room.spec.type === 'hq' ? 1 : 0);
   }
   private orb(x: number, y: number, z: number, res: Orb['res'], amount: number, home: boolean) { const a = Math.random() * 6.28, k = 1.5 + Math.random() * 3; this.orbs.push({ x, y, z, vx: Math.cos(a) * k, vy: 4 + Math.random() * 3, vz: Math.sin(a) * k, age: 0, res, amount, home }); }
   private drop(x: number, z: number, min = 0) {
-    const item = rollWeapon(Math.random, 0, this.level + Math.floor(this.spec.level / 3), min), a = Math.random() * 6.28, pos = { x: x + Math.cos(a) * 1.5, z: z + Math.sin(a) * 1.5 }; this.push(pos, 0.7); const group = new THREE.Group(), color = rarityColor(item.rarity), mesh = weaponMesh(item.alias, item.rarity);
+    const item = rollWeapon(Math.random, 0, this.level + Math.floor(this.spec.level / 3), min), a = Math.random() * 6.28; this.lay(item, x + Math.cos(a) * 1.5, z + Math.sin(a) * 1.5);
+  }
+  private lay(item: WeaponItem, x: number, z: number) {
+    const pos = { x, z }; this.push(pos, 0.7); const group = new THREE.Group(), color = rarityColor(item.rarity), mesh = weaponMesh(item.alias, item.rarity);
     mesh.scale.setScalar(1.15); mesh.position.y = 0.95; const tall = 2.2 + item.rarity * 0.9, beam = new THREE.Mesh(new THREE.CylinderGeometry(0.12 + item.rarity * 0.05, 0.3, tall, 12, 1, true), beamMaterial(color)); beam.position.y = tall / 2; group.add(mesh, beam); group.position.set(pos.x, 0, pos.z); this.scene.add(group); this.drops.push({ item, x: pos.x, z: pos.z, group, beam, age: 0 }); this.hear(item.rarity > 1 ? 'rare' : 'loot', pos.x, pos.z);
   }
 
-  onKill(e: Enemy, head: boolean) {
+  /** A lit barrel, a hit cooler: everything breakable takes damage here. */
+  private strike(q: Prop, damage: number) {
+    if (q.dead) return; q.hurtAt = this.time; if (q.kind === 'barrel') { q.fuse = q.fuse < 0 ? 0.45 : 0; this.hear('ping', q.at.x, q.at.z); return; }
+    q.hp -= damage; this.hud.number(new THREE.Vector3(q.at.x, 2.7, q.at.z), Math.max(1, Math.round(damage)), false); this.hud.mark(q.hp > 0 ? 'hit' : 'kill'); if (q.hp > 0) { this.hear('ping', q.at.x, q.at.z); return; }
+    q.break(); const r = this.room, n = this.props.filter(x => x.kind === 'cooler' && !x.dead).length; this.fx.explode(q.at, 1.6, '#3cdcff'); this.fx.shell(q.at, 0.4, 3, 0.5, '#8fe8ff', 2); this.debris.burst(q.at, 8, ['#dfe5f2', '#3cdcff', '#2a2f46'], 5); this.shake(0.5); this.hold(0.07); this.hear('boom', q.at.x, q.at.z);
+    if (n) this.hud.toast(n === 1 ? 'One cooler left' : `${n} coolers left`, 'good'); else { r.overload = BLAST.countdown; r.queue.length = 0; this.hud.banner('Overload', 'Get away from the furnace'); this.telegraph(r.room.x, r.room.z, BLAST.furnace, BLAST.countdown); sound.play('alarm'); }
+  }
+  /** A blast that does not care whose side anybody is on: `share` is the part of a mutant's health it takes. */
+  private wreck(at: THREE.Vector3, r: number, share: number, skip: Prop | null) {
+    for (const e of this.enemies) { if (e.dead) continue; const dx = e.x - at.x, dz = e.z - at.z, d = Math.hypot(dx, dz); if (d > r + e.radius) continue; const l = Math.max(0.2, d), k = e.role === 'Boss' ? 0.12 : 1; this.report(e, e.hurt(e.maxHp * share * k * (1 - d / r * 0.4) / (1 - e.dr), { x: dx / l * 2.4, z: dz / l * 2.4 }, false), false); if (!e.dead) { e.burn = 2.5; e.burnDps = e.maxHp * 0.12 * k; } }
+    for (const q of this.props) if (q !== skip && !q.dead && Math.hypot(q.at.x - at.x, q.at.z - at.z) < r) { if (q.kind === 'barrel') q.fuse = q.fuse < 0 ? 0.1 + Math.random() * 0.12 : q.fuse; else this.strike(q, q.maxHp * 0.4); }
+    const p = this.player, d = Math.hypot(p.x - at.x, p.z - at.z); if (d < r * 0.85) this.hurtPlayer(p.maxHp * 0.6 * (1 - d / r * 0.5), this.spec.level * 10, at.x, at.z);
+  }
+  private updateProps(dt: number) {
+    const r = this.room, c = r.room;
+    for (const q of r.props) {
+      if (q.dead || q.fuse < 0) continue; q.fuse -= dt; this.fx.add({ at: { x: q.at.x, y: 1.25, z: q.at.z }, vel: { x: Math.random() - 0.5, y: 3, z: Math.random() - 0.5 }, size: 0.22, end: 0.05, life: 0.3, sprite: 'puff', color: '#ff8a1f', glow: 2 }); if (q.fuse > 0) continue;
+      q.break(); this.fx.explode(q.at, 3.4, '#ff6a1a'); this.fx.shell(q.at, 0.5, BLAST.barrel, 0.4, '#ffb04a', 2.2); this.debris.burst(q.at, 9, ['#e8202a', '#ffd23c', '#3a2a30'], 7); this.shake(0.7); this.hold(0.06); this.hear('boom', q.at.x, q.at.z); this.flash.position.set(q.at.x, 1.6, q.at.z); this.flash.intensity = 120; this.wreck(q.at, BLAST.barrel, 1.5, q);
+    }
+    if (r.overload < 0) return; const was = Math.ceil(r.overload); r.overload -= dt; this.shakeK = Math.max(this.shakeK, 0.25 + (1 - r.overload / BLAST.countdown) * 0.35); if (Math.ceil(r.overload) < was && r.overload > 0) sound.play('tick');
+    const a = Math.random() * 6.28; this.fx.add({ at: { x: c.x + Math.cos(a) * 2.6, y: 1.5 + Math.random() * 4, z: c.z + Math.sin(a) * 2.6 }, vel: { x: Math.cos(a) * 5, y: 1.5, z: Math.sin(a) * 5 }, drag: 2, size: 0.3, end: 0.8, life: 0.5, sprite: 'puff', color: Math.random() < 0.5 ? '#ff8a1f' : '#e8e4f0', glow: 1.4 });
+    if (r.overload > 0) return; r.overload = -1; r.done = true; const at = new THREE.Vector3(c.x, 2.2, c.z); burntCore(c); this.fx.explode(at, 7, '#ff6a1a'); for (let i = 0; i < 6; i++) this.fx.explode(new THREE.Vector3(c.x + Math.cos(i * 1.047) * 4.5, 0.8, c.z + Math.sin(i * 1.047) * 4.5), 2.6, '#ff8a1f');
+    this.fx.shell(at, 1, 17, 0.8, '#ffb04a', 2.4); this.debris.burst(at, 26, ['#33261f', '#ff7a1e', '#8792b0'], 10); this.shake(1.4); this.hold(0.12); sound.play('boom'); sound.play('slam'); this.wreck(at, BLAST.furnace, 1.5, null); for (const e of this.enemies) if (!e.dead) { const dx = e.x - c.x, dz = e.z - c.z, l = Math.hypot(dx, dz) || 1; e.hurt(1e6, { x: dx / l * 2.4, z: dz / l * 2.4 }, false); }
+  }
+  onKill(e: Enemy, head: boolean, iced = false, dir = { x: 0, z: 0 }) {
+    const p = this.player, mid = { x: e.x, y: e.height * 0.65, z: e.z }; this.hold(head || e.role === 'Boss' ? 0.08 : 0.045); if (head) this.fovNow -= 3; const r = this.room, dive = p.dive > 0 && this.skills.find(k => k.id === 'dive'); if (dive) dive.ready -= 3;
+    if (p.alive && this.state === 'play' && !this.last && r.state === 'fight' && r.done && !r.queue.length && r.wave >= r.room.spec.waves.length && !this.alive) this.endFight(e);
+    if (iced) { this.debris.burst(mid, 14, ['#9fe6ff', '#dff7ff', '#4ab4ea'], 5); this.fx.shell(mid, 0.3, 3, 0.4, '#8fe8ff', 2); sound.play('frost'); this.blast(new THREE.Vector3(mid.x, mid.y, mid.z), 3, e.maxHp * 0.8, e); } else this.debris.burst(mid, e.role === 'Boss' ? 20 : 6, PLATES[e.role], 4.2, { x: dir.x * 0.4, z: dir.z * 0.4 });
     this.kills++; if (head) this.headshots++; this.xp += R.xpPerKill[e.role] * (1 + 0.5 * (e.level - 1)); this.hear('kill', e.x, e.z); this.hud.mark('kill'); this.hud.kill(e.name, head); const h = new THREE.Vector3(e.x, e.height * 0.7, e.z); this.fx.blood(h, new THREE.Vector3(0, 0, 0), 12, '#3dbb52'); this.fx.stain(e.x, e.z, 0.7 * e.scale, '#1d6b34');
     if (head) { this.fx.blood(new THREE.Vector3(e.x, e.height, e.z), new THREE.Vector3(0, 0.4, 0), 9, '#5fe07a'); sound.play('head'); }
     if (Math.random() < R.ammoDropChance) this.orb(e.x, 1, e.z, 'ammo', 0.4, false); if (!this.spec.drill && Math.random() < 0.06) this.orb(e.x, 1, e.z, 'gold', 1, false);
@@ -166,7 +240,7 @@ export class Raid {
 
   /* ---------- player ---------- */
   hurtPlayer(raw: number, meta: number, fromX: number, fromZ: number) {
-    const p = this.player; if (!p.alive || this.state !== 'play' || p.dodge > 0.25) return;
+    const p = this.player; if (this.last || !p.alive || this.state !== 'play' || p.dodge > 0.25) return;
     p.hp -= damageTaken(raw, playerDR(this.suit.defense, meta)); this.regenAt = this.time + P.regenDelay; this.hurtK = 1; this.rig.hit(); this.shake(0.22); sound.play('hurt'); this.hud.hurtFrom(fromX, fromZ);
     if (p.hp > 0) return; p.hp = 0; p.alive = false; this.state = 'dead'; this.stateTime = 0; this.lives--; this.rig.die(new THREE.Vector3((p.x - fromX) * 0.3, 2, (p.z - fromZ) * 0.3).clampLength(1, 3.5), false); this.hud.died(this.lives);
   }
@@ -181,39 +255,51 @@ export class Raid {
   /** Thumbs are less exact than a mouse. While firing or aiming, the view leans towards the mutant next to the crosshair, and swipes slow down over it. Returns that slowdown. */
   private assist(dt: number) {
     const p = this.player, i = this.input; if (!i.buttons.has(0) && !i.buttons.has(2)) return 1; const o = this.camera.position, to = new THREE.Vector3(); let best = 0.13, yaw = 0, pitch = 0;
-    for (const e of this.enemies) {
-      if (e.dead) continue; to.set(e.x - o.x, e.height * 0.68 - o.y, e.z - o.z); const d = to.length(), turn = Math.atan2(to.x, to.z) - p.yaw, a = Math.atan2(Math.sin(turn), Math.cos(turn)), b = Math.atan2(to.y, Math.hypot(to.x, to.z)) - p.pitch, off = Math.hypot(a, b);
-      if (d > 45 || off >= best || Math.cos(turn) < 0) continue; const dir = to.divideScalar(d), from = o.clone().addScaledVector(dir, this.camDist + 0.2); if (rayWorld(from, dir, d - this.camDist, this.solids) < d - this.camDist - 0.6) continue; best = off; yaw = a; pitch = b;
+    const marks = [...this.enemies.filter(e => !e.dead).map(e => ({ x: e.x, y: e.height * 0.68, z: e.z, r: 0.6 })), ...this.props.filter(q => !q.dead).map(q => ({ x: q.at.x, y: q.at.y, z: q.at.z, r: 1.2 }))];
+    for (const e of marks) {
+      to.set(e.x - o.x, e.y - o.y, e.z - o.z); const d = to.length(), turn = Math.atan2(to.x, to.z) - p.yaw, a = Math.atan2(Math.sin(turn), Math.cos(turn)), b = Math.atan2(to.y, Math.hypot(to.x, to.z)) - p.pitch, off = Math.hypot(a, b);
+      if (d > 45 || off >= best || Math.cos(turn) < 0) continue; const dir = to.divideScalar(d), from = o.clone().addScaledVector(dir, this.camDist + 0.2); if (rayWorld(from, dir, d - this.camDist, this.solids) < d - this.camDist - e.r) continue; best = off; yaw = a; pitch = b;
     }
     if (best >= 0.13) return 1; const k = 1 - Math.exp(-dt * (i.dx || i.dy ? 2.5 : 6)); p.yaw += yaw * k; p.pitch += pitch * k; return 0.6;
   }
-  private updatePlayer(dt: number) {
-    const p = this.player, i = this.input, k = i.down, g = this.gun, w = g.w, sens = 0.0021 * this.s.settings.sensitivity * (this.fovNow / 68);
-    const slow = touch ? this.assist(dt) : 1; p.yaw -= i.dx * sens * slow; p.pitch = THREE.MathUtils.clamp(p.pitch - i.dy * sens * slow, -1.15, 1.1);
+  private updatePlayer(dt: number, real: number) {
+    const p = this.player, hands = dt + (real - dt) * 0.35, down = p.dive > 0 || p.prone >= 0, i = this.input, k = i.down, g = this.gun, w = g.w, sens = 0.0021 * this.s.settings.sensitivity * (this.fovNow / 68);
+    const slow = touch ? this.assist(real) : 1; p.yaw -= i.dx * sens * slow; p.pitch = THREE.MathUtils.clamp(p.pitch - i.dy * sens * slow, -1.15, 1.1);
     let mx = +k.has('KeyD') - +k.has('KeyA') + i.stick.x, mz = +k.has('KeyW') - +k.has('KeyS') + i.stick.y; const l = Math.max(1, Math.hypot(mx, mz)); mx /= l; mz /= l; const s = Math.sin(p.yaw), c = Math.cos(p.yaw), moving = !!(mx || mz), wx = s * mz - c * mx, wz = c * mz + s * mx;
     if (i.pressed.has('KeyC') || i.pressed.has('ControlLeft')) p.wantCrouch = !p.wantCrouch;
-    const aiming = i.buttons.has(2) && p.reload <= 0, sprint = k.has('ShiftLeft') && mz > 0.3 && !aiming && !i.buttons.has(0) && p.reload <= 0; if (sprint) p.wantCrouch = false;
-    p.dodgeCd -= dt; if (i.pressed.has('Space') && p.dodgeCd <= 0) { p.dodge = 1; p.dodgeCd = P.dodgeCooldown; const n = Math.hypot(wx, wz); p.ddx = moving ? wx / n : -s; p.ddz = moving ? wz / n : -c; p.roll = p.ddx * s + p.ddz * c > 0.3; p.wantCrouch = false; p.reload = 0; sound.play('dodge'); }
-    p.crouch = damp(p.crouch, p.wantCrouch ? 1 : 0, 12, dt); p.aim = damp(p.aim, aiming ? 1 : 0, 15, dt); p.sprint = damp(p.sprint, sprint && moving ? 1 : 0, 10, dt);
-    let sp = aiming ? P.aimSpeed : p.wantCrouch ? P.crouchSpeed : sprint ? P.sprint : P.walk; if (p.dodge > 0) { p.dodge -= dt / P.dodgeTime; sp = P.dodgeSpeed * (0.62 + 0.76 * Math.max(0, p.dodge)); p.vx = p.ddx * sp; p.vz = p.ddz * sp; } else { p.vx = damp(p.vx, wx * sp * +moving, 13, dt); p.vz = damp(p.vz, wz * sp * +moving, 13, dt); }
-    p.x += p.vx * dt; p.z += p.vz * dt; this.push(p, 0.42);
-    const v = Math.hypot(p.vx, p.vz); if (v > 1 && p.dodge <= 0 && (this.stepT -= dt * v) < 0) { this.stepT = 2.3; sound.play('step'); if (p.sprint > 0.5) this.fx.add({ at: { x: p.x, y: 0.1, z: p.z }, vel: { x: 0, y: 0.5, z: 0 }, size: 0.12, end: 0.35, life: 0.4, sprite: 'puff', color: '#9aa3b4' }); }
+    const aiming = i.buttons.has(2) && p.reload <= 0, sprint = !down && k.has('ShiftLeft') && mz > 0.3 && !aiming && !i.buttons.has(0) && p.reload <= 0; if (sprint) p.wantCrouch = false;
+    p.dodgeCd -= dt; if (i.pressed.has('Space') && p.dodgeCd <= 0 && !down) { p.dodge = 1; p.dodgeCd = P.dodgeCooldown; const n = Math.hypot(wx, wz); p.ddx = moving ? wx / n : -s; p.ddz = moving ? wz / n : -c; p.roll = p.ddx * s + p.ddz * c > 0.3; p.wantCrouch = false; p.reload = 0; if (this.gun.thrown) this.draw(); sound.play('dodge'); }
+    p.crouch = damp(p.crouch, p.wantCrouch || down ? 1 : 0, 12, dt); p.aim = damp(p.aim, aiming ? 1 : 0, 15, real); p.sprint = damp(p.sprint, sprint && moving ? 1 : 0, 10, dt);
+    if (!down) { let sp = aiming ? P.aimSpeed : p.wantCrouch ? P.crouchSpeed : sprint ? P.sprint : P.walk; if (p.dodge > 0) { p.dodge -= dt / P.dodgeTime; sp = P.dodgeSpeed * (0.62 + 0.76 * Math.max(0, p.dodge)); p.vx = p.ddx * sp; p.vz = p.ddz * sp; } else { p.vx = damp(p.vx, wx * sp * +moving, 13, dt); p.vz = damp(p.vz, wz * sp * +moving, 13, dt); }
+    p.x += p.vx * dt; p.z += p.vz * dt; this.push(p, 0.42); }
+    const v = Math.hypot(p.vx, p.vz); if (v > 1 && p.dodge <= 0 && !down && (this.stepT -= dt * v) < 0) { this.stepT = 2.3; sound.play('step'); if (p.sprint > 0.5) this.fx.add({ at: { x: p.x, y: 0.1, z: p.z }, vel: { x: 0, y: 0.5, z: 0 }, size: 0.12, end: 0.35, life: 0.4, sprite: 'puff', color: '#9aa3b4' }); }
     // health and stamina
     const a = this.suit; if (this.time > this.regenAt) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * P.regenPerSec * dt); p.hp = Math.min(p.maxHp, p.hp + a.healthRegen * dt * 0.5); p.sta = Math.min(p.maxSta, p.sta + (p.maxSta * P.staminaRegen + a.staminaRegen) * dt); p.rage = Math.max(0, p.rage - dt);
     // weapon change
     const pick = (n: number) => { if (n !== this.slot && this.slots[n]) { this.slot = n; p.reload = 0; p.burst = 0; p.cool = 0.25; this.rig.setWeapon(this.gun.item.alias, this.gun.item.rarity); sound.play('swap'); this.hud.weapon(); } };
     const step = (i.wheel > 0 || i.pressed.has('KeyE') ? 1 : 0) - (i.wheel < 0 || i.pressed.has('KeyQ') ? 1 : 0); if (step) for (let n = 1; n < 4; n++) { const at = (this.slot + step * n + 8) % 4; if (this.slots[at]) { pick(at); break; } }
     // reload and fire
-    if ((i.pressed.has('KeyR') || (g.ammo === 0 && p.burst === 0)) && p.reload <= 0 && g.ammo < w.magazine && g.reserve > 0 && p.dodge <= 0) { p.reload = 1; p.burst = 0; sound.play('reload'); }
-    if (p.reload > 0) { p.reload -= dt / w.reload; if (p.reload <= 0) { const n = Math.min(w.magazine - g.ammo, g.reserve); g.ammo += n; g.reserve -= n; p.reload = 0; sound.play('loaded'); } }
-    p.cool -= dt; p.burstT -= dt; const trig = w.auto ? i.buttons.has(0) || i.clicked.has(0) : i.clicked.has(0) || (i.buttons.has(0) && p.cool < -0.12);
+    if ((i.pressed.has('KeyR') || (g.ammo === 0 && p.burst === 0)) && p.reload <= 0 && g.ammo < w.magazine && g.reserve > 0 && p.dodge <= 0) { p.reload = 1; p.burst = 0; if (g.item.power === 'toss' && !g.thrown) this.toss(); else sound.play('reload'); }
+    if (p.reload > 0) { p.reload -= hands / w.reload; if (p.reload <= 0) { const n = Math.min(w.magazine - g.ammo, g.reserve); g.ammo += n; g.reserve -= n; p.reload = 0; if (g.thrown) { g.thrown = false; this.draw(); } sound.play('loaded'); } }
+    p.cool -= hands; p.burstT -= hands; const trig = w.auto ? i.buttons.has(0) || i.clicked.has(0) : i.clicked.has(0) || (i.buttons.has(0) && p.cool < -0.12);
     if (trig && p.cool <= 0 && p.reload <= 0 && p.dodge <= 0 && !p.burst) { if (g.ammo) { p.burst = Math.min(w.burst, g.ammo); p.burstT = 0; p.cool = 1 / w.rate; } else if (i.clicked.has(0)) { sound.play('empty'); this.hud.toast('Out of ammo. Switch weapon.', 'warn'); } }
     if (p.burst > 0 && p.burstT <= 0) { p.burst--; p.burstT = 0.065; this.fire(); }
     if (i.pressed.has('KeyF') && this.near) this.take(this.near);
-    SKILL_IDS.forEach((id, n) => { if (i.pressed.has(`Digit${n + 1}`)) this.useSkill(id); });
+    SKILL_IDS.forEach((id, n) => { if (i.pressed.has(`Digit${n + 1}`) || (id === 'dive' && i.pressed.has('KeyV'))) this.useSkill(id); });
   }
 
-  private eye() { const p = this.player; return new THREE.Vector3(p.x - Math.cos(p.yaw) * 0.3, 1.52 - p.crouch * 0.52, p.z + Math.sin(p.yaw) * 0.3); }
+  private draw() { this.rig.setWeapon(this.gun.item.alias, this.gun.item.rarity); }
+  /** Hot Potato: the gun itself is the grenade, and the rounds still in it make it worse. */
+  private toss() {
+    const g = this.gun, w = g.w, o = this.eye(), d = this.aimPoint().at.sub(o), t = Math.min(24, d.length()) / 21, mesh = weaponMesh(g.item.alias, g.item.rarity); d.normalize(); d.y += 0.5 * 14 * t / 21; o.y += 0.2;
+    this.scene.add(mesh); this.shots.push({ at: o, dir: d.normalize(), speed: 21, damage: w.damage * w.magazine * (0.35 + 0.5 * g.ammo / w.magazine) * (1 + this.suit.gunDamage), meta: 0, color: POWERS.toss.color, size: 0.5, splash: 3.6, gravity: 14, age: 0, kind: 'grenade', mesh }); g.ammo = 0; g.thrown = true; this.rig.setWeapon(null); this.player.throwing = 1; sound.play('throw'); this.hud.weapon();
+  }
+  private propAt(o: THREE.Vector3, d: THREE.Vector3, max: number) { let best: Prop | null = null, t = max; for (const q of this.props) { const x = q.hit(o, d); if (x < t) { t = x; best = q; } } return best && { q: best, t }; }
+  /** Where a bouncing bullet goes from here: the nearest mutant it can reach. */
+  private bounce(from: THREE.Vector3, skip: Enemy | null) {
+    let best: Enemy | null = null, near = 16, at = from; for (const e of this.enemies) { if (e.dead || e === skip) continue; const to = new THREE.Vector3(e.x, e.top * 0.7, e.z), d = to.clone().sub(from), l = d.length(); if (l < near && rayWorld(from, d.divideScalar(l), l, this.solids) >= l - 0.05) { near = l; best = e; at = to; } } return best && { e: best, at };
+  }
+  private eye() { const p = this.player; return new THREE.Vector3(p.x - Math.cos(p.yaw) * 0.3, THREE.MathUtils.lerp(1.52 - p.crouch * 0.52, 0.42 + p.lift, p.lay), p.z + Math.sin(p.yaw) * 0.3); }
   private hitEnemy(o: THREE.Vector3, d: THREE.Vector3, max: number) {
     let best: Enemy | null = null, dist = max, head = false; const h = new THREE.Vector3();
     for (const e of this.enemies) { if (e.dead) continue; const b = rayCapsule(o, d, e.x, e.z, 0, e.top, e.radius), a = raySphere(o, d, e.headAt(h), 0.21 * e.scale), t = Math.min(a, b); if (t < dist) { dist = t; best = e; head = a <= b + 0.25; } }
@@ -224,26 +310,30 @@ export class Raid {
 
   private fire() {
     const p = this.player, g = this.gun, w = g.w, o = this.eye(), to = this.aimPoint().at.sub(o).normalize(), muzzle = this.rig.muzzleWorld(new THREE.Vector3()); g.ammo--;
-    const move = Math.min(1, Math.hypot(p.vx, p.vz) / 6), spread = ((1 - w.accuracy) * P.spreadScale * (w.pellets > 1 ? 1.5 : 1) + this.bloom * 0.02) * (1 - p.aim * 0.55) * (1 + move * 0.4) * (1 - p.crouch * 0.2), rage = p.rage > 0, sum = new Map<Enemy, { d: number; head: boolean }>();
+    const move = Math.min(1, Math.hypot(p.vx, p.vz) / 6), spread = ((1 - w.accuracy) * P.spreadScale * (w.pellets > 1 ? 1.5 : 1) + this.bloom * 0.02) * (1 - p.aim * 0.55) * (1 + move * 0.4) * (1 - p.crouch * 0.2), rage = p.rage > 0, sum = new Map<Enemy, { d: number; head: boolean }>(), hits = new Map<Prop, number>(), power = g.item.power;
     const mul = (1 + this.suit.gunDamage) * (rage ? 2 + SKILLS.rage[(this.s.skills.rage ?? 1) - 1].value / 100 : 1);
     for (let n = 0; n < w.pellets; n++) {
       const a = Math.random() * 6.28, q = Math.sqrt(Math.random()) * spread, side = new THREE.Vector3(-Math.cos(p.yaw), 0, Math.sin(p.yaw)), up = new THREE.Vector3().crossVectors(side, to), d = to.clone().addScaledVector(side, Math.cos(a) * q).addScaledVector(up, Math.sin(a) * q).normalize();
-      const wall = rayWorld(o, d, 90, this.solids), h = this.hitEnemy(o, d, wall), at = o.clone().addScaledVector(d, h.dist); this.fx.tracer(muzzle, at, rage ? '#ff5a1e' : '#ffd88a', w.cls === 'Rifle' ? 0.07 : 0.035);
-      if (h.e) { const x = sum.get(h.e) ?? { d: 0, head: false }; x.d += h.e.hurt(w.damage * mul, { x: d.x, z: d.z }, h.head); x.head ||= h.head; sum.set(h.e, x); this.fx.blood(at, d, h.head ? 6 : 3, h.e.role === 'Flusher' ? '#c9303c' : '#3dbb52'); } else if (h.dist < 89) this.fx.spark(at);
+      const wall = rayWorld(o, d, 90, this.solids), q0 = this.propAt(o, d, wall + 0.2), h = this.hitEnemy(o, d, q0?.t ?? wall), at = o.clone().addScaledVector(d, h.dist); this.fx.tracer(muzzle, at, rage ? '#ff5a1e' : power ? POWERS[power].color : '#ffd88a', w.cls === 'Rifle' ? 0.07 : 0.035);
+      if (h.e) { const x = sum.get(h.e) ?? { d: 0, head: false }; x.d += h.e.hurt(w.damage * mul, { x: d.x, z: d.z }, h.head); x.head ||= h.head; sum.set(h.e, x); this.fx.blood(at, d, h.head ? 6 : 3, h.e.role === 'Flusher' ? '#c9303c' : '#3dbb52'); if (power === 'cryo' && !h.e.dead && h.e.freeze <= 0 && (h.e.chill += 0.12) >= 1) { h.e.chill = 0; h.e.freeze = h.e.role === 'Boss' ? 0.7 : 2.4; this.fx.shell(at, 0.2, 1.4, 0.35, '#8fe8ff', 2); sound.play('frost'); } } else if (q0) { hits.set(q0.q, (hits.get(q0.q) ?? 0) + w.damage * mul); this.fx.spark(at, q0.q.kind === 'cooler' ? '#8fe8ff' : '#ffc46a'); } else if (h.dist < 89) this.fx.spark(at, power ? POWERS[power].color : undefined);
+      if (power === 'bounce' && !q0 && h.dist < 89) { const from = at.clone().addScaledVector(d, -0.12), b = this.bounce(from, h.e); if (b) { this.fx.tracer(from, b.at, POWERS.bounce.color, 0.05); const x = sum.get(b.e) ?? { d: 0, head: false }, v = b.at.clone().sub(from).normalize(); x.d += b.e.hurt(w.damage * mul * 0.8, { x: v.x, z: v.z }, false); sum.set(b.e, x); this.fx.blood(b.at, v, 3, '#3dbb52'); this.hear('ping', from.x, from.z); } }
       if (rage && n === 0) { this.fx.explode(at, 1.1); this.blast(at, S.rageSplashRadius, w.damage * mul * S.rageSplashShare, h.e); }
     }
-    for (const [e, x] of sum) this.report(e, x.d, x.head);
+    for (const [e, x] of sum) this.report(e, x.d, x.head); for (const [q, d] of hits) this.strike(q, d);
     this.rig.recoil(0.5 + w.recoil * 0.03); this.kickP += w.recoil * P.recoilScale * (1 - p.aim * 0.35) * (1 - p.crouch * 0.25); p.yaw += (Math.random() - 0.5) * w.recoil * P.recoilScale * 0.5; this.bloom = Math.min(1, this.bloom + 0.12); this.shakeK = Math.max(this.shakeK, Math.min(0.35, w.recoil * 0.008));
     const f = this.camera.getWorldDirection(new THREE.Vector3()); this.fx.muzzle(muzzle, f, w.pellets > 1 || w.cls === 'Rifle' ? 1.7 : 1, rage ? '#ff5a1e' : '#ffb43c'); this.flash.position.copy(muzzle); this.flash.intensity = 26; sound.play(GUN_SFX[w.cls], 0, 0, VOICE[/^[A-Z][a-z]+/.exec(g.item.alias)![0]] ?? 1); sound.play('casing', 0, 0.25, 1, w.cls === 'Shotgun' ? 0.65 : 0.42);
     this.fx.add({ at: muzzle.clone().addScaledVector(f, -0.5), vel: { x: -Math.cos(p.yaw) * 2 + Math.random(), y: 2 + Math.random(), z: Math.sin(p.yaw) * 2 + Math.random() }, g: 12, size: 0.035, end: 0.035, life: 0.7, sprite: 'shard', color: '#ffc83c', spin: 14 }); this.hud.weapon();
   }
   private report(e: Enemy, d: number, head: boolean) { this.hud.number(new THREE.Vector3(e.x, e.height + 0.15, e.z), Math.max(1, Math.round(d)), head); this.hud.mark(e.dead ? 'kill' : head ? 'head' : 'hit'); if (!e.dead) sound.play(head ? 'head' : 'hit'); }
-  private blast(at: THREE.Vector3, r: number, damage: number, skip: Enemy | null = null) { for (const e of this.enemies) { if (e.dead || e === skip) continue; const dx = e.x - at.x, dz = e.z - at.z, d = Math.hypot(dx, dz) - e.radius; if (d < r) this.report(e, e.hurt(damage * (1 - Math.max(0, d) / r * 0.5), { x: dx, z: dz }, false), false); } }
+  private blast(at: THREE.Vector3, r: number, damage: number, skip: Enemy | null = null) { for (const q of this.props) if (!q.dead && Math.hypot(q.at.x - at.x, q.at.z - at.z) < r + q.r) this.strike(q, damage); for (const e of this.enemies) { if (e.dead || e === skip) continue; const dx = e.x - at.x, dz = e.z - at.z, d = Math.hypot(dx, dz) - e.radius; if (d < r) this.report(e, e.hurt(damage * (1 - Math.max(0, d) / r * 0.5), { x: dx, z: dz }, false), false); } }
 
   private useSkill(id: SkillId) {
     const k = this.skills.find(x => x.id === id), p = this.player; if (!k) { sound.play('no'); return; }
     if (k.ready > this.time || p.sta < k.cost || (id === 'heal' && p.hp >= p.maxHp)) { sound.play('no'); this.hud.toast(k.ready > this.time ? 'Still cooling down' : p.sta < k.cost ? 'Not enough stamina' : 'Health is full', 'warn'); return; }
     p.sta -= k.cost; k.ready = this.time + k.cooldown; const l = SKILLS[id][k.level - 1], grow = (1 + S.damagePerPlayerLevel * (this.level - 1)) * (1 + this.suit.skillDamage), at = { x: p.x, y: 1, z: p.z };
+    if (id === 'dive') { // where the feet want to go, or straight ahead
+      const i = this.input, mx = +i.down.has('KeyD') - +i.down.has('KeyA') + i.stick.x, mz = +i.down.has('KeyW') - +i.down.has('KeyS') + i.stick.y, n = Math.hypot(mx, mz), sin = Math.sin(p.yaw), cos = Math.cos(p.yaw), x = n > 0.1 ? mx / n : 0, z = n > 0.1 ? mz / n : 1, g = this.gun; p.ddx = sin * z - cos * x; p.ddz = cos * z + sin * x; p.dive = 0.001; p.prone = -1; p.dodge = 0; p.wantCrouch = false; p.reload = p.burst = p.cool = 0;
+      const fill = Math.min(g.w.magazine - g.ammo, g.reserve); g.ammo += fill; g.reserve -= fill; if (g.thrown) { g.thrown = false; this.draw(); } this.hud.weapon(); sound.play('whoosh', 0, 0, 1.3); }
     if (id === 'heal') { p.hp = Math.min(p.maxHp, p.hp + p.maxHp * l.value / 100); sound.play('heal'); this.fx.shell(at, 0.4, 2.4, 0.6, '#5fe07a', 1.8); for (let i = 0; i < 14; i++) this.fx.add({ at: { x: p.x + Math.random() * 1.4 - 0.7, y: 0.3 + Math.random(), z: p.z + Math.random() * 1.4 - 0.7 }, vel: { x: 0, y: 1.6, z: 0 }, size: 0.1, end: 0.02, life: 0.9, sprite: 'plus', color: '#5fe07a', glow: 1.8 }); }
     if (id === 'frost') { sound.play('frost'); this.shake(0.3); this.fx.shell(at, 0.5, S.frostRadius, 0.7, '#5fd4ff', 2.2); for (let i = 0; i < 26; i++) { const a = i / 26 * 6.28; this.fx.add({ at, vel: { x: Math.cos(a) * 13, y: 1, z: Math.sin(a) * 13 }, drag: 1.2, g: 3, size: 0.16, end: 0.03, life: 0.8, sprite: 'shard', color: '#bff0ff', glow: 1.5, spin: 5 }); } for (const e of this.enemies) if (!e.dead && Math.hypot(e.x - p.x, e.z - p.z) < S.frostRadius) { e.freeze = l.duration * (e.role === 'Boss' ? 0.4 : 1); this.report(e, e.hurt(4 * grow, { x: 0, z: 0 }, false), false); } }
     if (id === 'rage') { p.rage = l.duration; sound.play('rage'); this.shake(0.5); this.fx.shell(at, 0.4, 4, 0.5, '#ff5a1e', 2.4); this.hud.toast('Rage: double damage, explosive rounds', 'good'); }
@@ -254,7 +344,7 @@ export class Raid {
 
   take(d: Drop) {
     const item = { ...d.item, uid: -1 - this.found.length }; this.found.push(item); const free = this.slots.findIndex((x, n) => !x && n < this.suit.weaponSlots); if (free >= 0) this.slot = free; this.slots[this.slot] = this.load(item);
-    this.rig.setWeapon(item.alias, item.rarity); this.player.reload = 0; this.removeDrop(d); sound.play(item.rarity > 1 ? 'rare' : 'loot'); this.hud.weapon(); this.hud.toast(itemName(item), 'good');
+    this.rig.setWeapon(item.alias, item.rarity); this.player.reload = 0; this.removeDrop(d); sound.play(item.rarity > 1 ? 'rare' : 'loot'); this.hud.weapon(); this.hud.toast(item.power ? `${itemName(item)}: ${POWERS[item.power].text}` : itemName(item), 'good');
   }
   private removeDrop(d: Drop) { this.scene.remove(d.group); this.drops = this.drops.filter(x => x !== d); }
 
@@ -268,11 +358,11 @@ export class Raid {
 
   /* ---------- flying things ---------- */
   private updateShots(dt: number) {
-    const p = this.player, top = (1.8 - p.crouch * 0.55) * (p.dodge > 0 ? 0.6 : 1);
-    this.shots = this.shots.filter(s => {
+    const p = this.player, low = p.lift * p.lay, top = THREE.MathUtils.lerp((1.8 - p.crouch * 0.55) * (p.dodge > 0 ? 0.6 : 1), p.lift + 0.5, p.lay), before = this.shots;
+    this.shots = before.filter(s => {
       s.age += dt; const v = s.dir.clone().multiplyScalar(s.speed); if (s.gravity) v.y -= s.gravity * dt; s.speed = v.length(); s.dir.copy(v).divideScalar(s.speed || 1); const step = s.speed * dt, wall = rayWorld(s.at, s.dir, step, this.solids);
       let hit = wall < step ? wall : -1, me = false;
-      if (s.kind === 'enemy') { if (p.alive && !s.splash) { const t = rayCapsule(s.at, s.dir, p.x, p.z, 0, top, 0.4); if (t < (hit < 0 ? step : hit)) { hit = t; me = true; } } } else { const h = this.hitEnemy(s.at, s.dir, hit < 0 ? step : hit); if (h.e) hit = h.dist; }
+      if (s.kind === 'enemy') { if (p.alive && !s.splash) { const t = rayCapsule(s.at, s.dir, p.x, p.z, low, top, 0.4); if (t < (hit < 0 ? step : hit)) { hit = t; me = true; } } } else { const h = this.hitEnemy(s.at, s.dir, hit < 0 ? step : hit); if (h.e) hit = h.dist; }
       if (s.kind === 'enemy' && this.shield) { const t = this.shield.stops(s.at, s.dir, hit < 0 ? step : hit); if (t < Infinity) { const at = s.at.addScaledVector(s.dir, t); this.shield.ripple(at); this.hear('ping', at.x, at.z); this.fx.add({ at, size: 0.25, end: 0.7, life: 0.18, sprite: 'star', color: '#8affe0', glow: 2 }); if (s.splash) { this.fx.explode(at, s.splash * 0.8); this.hear('boom', at.x, at.z); } return false; } }
       if (hit < 0) { s.at.addScaledVector(s.dir, step); if (s.kind !== 'enemy' || s.splash) this.fx.add({ at: s.at, size: s.kind === 'fire' ? 0.45 : 0.16, end: 0.04, life: 0.35, sprite: 'puff', color: s.kind === 'grenade' ? '#d8d2c8' : '#ff8a1f', glow: s.kind === 'grenade' ? 0.8 : 1.8 }); return s.age < 6; }
       s.at.addScaledVector(s.dir, Math.max(0, hit - 0.05));
@@ -282,6 +372,7 @@ export class Raid {
       else this.fx.spark(s.at, s.color);
       return false;
     });
+    for (const s of before) if (s.mesh) { if (!this.shots.includes(s)) this.scene.remove(s.mesh); s.mesh.position.copy(s.at); s.mesh.rotation.x += dt * 16; s.mesh.rotation.y = p.yaw; }
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), z = new THREE.Vector3(0, 0, 1), col = new THREE.Color(); let n = 0;
     const put = (at: THREE.Vector3, d: THREE.Vector3, len: number, wide: number, color: string, k: number) => { if (n >= 160) return; m.compose(at, q.setFromUnitVectors(z, d), new THREE.Vector3(wide, wide, len)); this.bolts.setMatrixAt(n, m); this.bolts.setColorAt(n++, col.set(color).multiplyScalar(k)); };
     for (const s of this.shots) put(s.at, s.dir, s.splash ? 0.4 * s.size * 0.4 : 1.25 * Math.sqrt(s.size), 0.085 * s.size, s.color, 3);
@@ -308,37 +399,39 @@ export class Raid {
   /* ---------- camera and light ---------- */
   private updateCamera(dt: number, snap = false) {
     const p = this.player, scoped = this.scoped; this.kickP *= Math.exp(-dt * 9); p.pitch = Math.min(1.1, p.pitch + this.kickP * dt * 6); this.shakeK *= Math.exp(-dt * 5); this.bloom *= Math.exp(-dt * 5);
-    const pitch = p.pitch + this.kickP * 0.6, d = new THREE.Vector3(Math.sin(p.yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(p.yaw) * Math.cos(pitch)), side = new THREE.Vector3(-Math.cos(p.yaw), 0, Math.sin(p.yaw)), base = new THREE.Vector3(p.x, 1.66 - p.crouch * 0.5, p.z);
+    const pitch = p.pitch + this.kickP * 0.6, d = new THREE.Vector3(Math.sin(p.yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(p.yaw) * Math.cos(pitch)), side = new THREE.Vector3(-Math.cos(p.yaw), 0, Math.sin(p.yaw)), base = new THREE.Vector3(p.x, THREE.MathUtils.lerp(1.66 - p.crouch * 0.5, 1.2 + p.lift * 0.5, p.lay), p.z);
     const wantSide = 0.72 - p.aim * 0.14, sideHit = rayWorld(base, side, wantSide + 0.25, this.solids, false); this.camSide = snap ? wantSide : damp(this.camSide, Math.min(wantSide, sideHit - 0.25), 16, dt); const pivot = base.clone().addScaledVector(side, this.camSide);
     const want = scoped ? 0.05 : 2.9 - p.aim * 1.25 + p.sprint * 0.5, back = d.clone().negate(), free = Math.max(0.05, rayWorld(pivot, back, want + 0.3, this.solids) - 0.3); this.camDist = free < this.camDist ? free : damp(this.camDist, free, 9, dt); if (snap) this.camDist = free;
     this.camera.position.copy(pivot).addScaledVector(back, this.camDist); const j = this.shakeK * this.shakeK * 0.13; const q = this.time * 38; this.camera.position.addScaledVector(side, (Math.sin(q) + Math.sin(q * 1.7 + 1)) * 0.3 * j); this.camera.position.y += (Math.sin(q * 1.3 + 2) + Math.sin(q * 2.1)) * 0.3 * j; this.camera.position.y = Math.max(0.25, this.camera.position.y); this.camera.lookAt(this.camera.position.clone().add(d));
     if (this.state === 'dead') { this.camera.position.y += Math.min(2.4, this.stateTime * 1.4); this.camera.lookAt(p.x, 0.6, p.z); }
     this.fovNow = damp(this.fovNow, scoped ? 20 : 68 - p.aim * 17 + p.sprint * 7, 14, dt); if (Math.abs(this.camera.fov - this.fovNow) > 0.01 || snap) { this.camera.fov = this.fovNow; this.camera.updateProjectionMatrix(); }
     this.rig.root.visible = !scoped && this.camDist > 0.75;
+    const l = this.last; if (l?.eye) { const at = l.e.rig.root.position, a = l.eye.a + l.t * 0.16, r = l.eye.r - l.t * 0.25; this.camera.position.set(l.e.x + Math.sin(a) * r, 0.75 + l.t * 0.25, l.e.z + Math.cos(a) * r); this.camera.lookAt(at.x + (p.x - at.x) * 0.12, Math.min(0.5, at.y) + 0.8, at.z + (p.z - at.z) * 0.12); this.camera.fov = 52; this.camera.updateProjectionMatrix(); this.rig.root.visible = true; }
   }
   private updateLight(dt: number, snap = false) {
     const t = this.room.room.theme, pad = this.cur === 0, r = this.room.room, p = this.player, u = this.pipe.look.uniforms, k = snap ? 1 : 1 - Math.exp(-dt * 3), c = new THREE.Color();
-    this.sun.color.lerp(c.set(t.light), k); this.sun.intensity += ((pad ? 3.3 : 2.9) - this.sun.intensity) * k; this.hemi.color.lerp(c.set(t.fill).lerp(new THREE.Color('#ffffff'), 0.55), k); this.hemi.groundColor.lerp(c.set(t.fill), k); this.hemi.intensity = pad ? 1.25 : 1.05; this.lamp.color.lerp(c.set(t.accent), k); this.lamp.position.set(r.x, 6, r.z); this.lamp.intensity = pad ? 0 : 55; this.flash.intensity *= Math.exp(-dt * 26);
+    this.sun.color.lerp(c.set(t.light), k); this.sun.intensity += ((pad ? 3.3 : r.spec.goal ? 2.1 : 2.9) - this.sun.intensity) * k; this.hemi.color.lerp(c.set(t.fill).lerp(new THREE.Color('#ffffff'), 0.55), k); this.hemi.groundColor.lerp(c.set(t.fill), k); this.hemi.intensity = pad ? 1.25 : 1.05; this.lamp.color.lerp(c.set(t.accent), k); this.lamp.position.set(r.x, 6, r.z); this.lamp.intensity = pad ? 0 : !r.spec.goal ? 55 : this.room.overload >= 0 ? 190 + Math.sin(this.time * 24) * 90 : this.room.done ? 60 : 110; this.flash.intensity *= Math.exp(-dt * 26);
     this.sun.position.set(p.x - 9, 24, p.z + 7); this.sun.target.position.set(p.x, 0, p.z); (u.uFog.value as THREE.Color).lerp(c.set(t.fog), k); u.uFogNear.value += ((pad ? 45 : 14) - u.uFogNear.value) * k; u.uFogFar.value += ((pad ? 260 : 58) - u.uFogFar.value) * k; u.uFogMax.value += ((pad ? 0.85 : 0.42) - u.uFogMax.value) * k; u.uSkyTop.value.set(this.owner.land.skyTop); u.uSkyLow.value.set(this.owner.land.skyLow);
     env.uEnvAccent.value.lerp(c.set(t.accent), k); env.uEnvLamp.value.lerp(c.set(t.light), k); env.uEnvSky.value.lerp(c.set(pad ? '#6b9eff' : t.fill).lerp(new THREE.Color(this.owner.land.skyLow), pad && this.owner.id !== 'home' ? 0.45 : 0), k); env.uEnvGround.value.lerp(c.set(pad ? this.owner.land.bounce : t.floor), k); (this.air.material as THREE.ShaderMaterial).uniforms.uTime.value = this.time;
-    this.hurtK *= Math.exp(-dt * 2.6); u.uHurt.value = Math.min(1, this.hurtK * 0.45 + (p.hp / p.maxHp < 0.3 ? 0.4 + Math.sin(this.time * 6) * 0.1 : 0)); u.uRage.value = damp(u.uRage.value, p.rage > 0 ? 0.8 : 0, 6, dt); u.uGrey.value = damp(u.uGrey.value, p.alive ? 0 : 0.85, 5, dt);
+    this.hurtK *= Math.exp(-dt * 2.6); u.uHurt.value = Math.min(1, this.hurtK * 0.45 + (p.hp / p.maxHp < 0.3 ? 0.4 + Math.sin(this.time * 6) * 0.1 : 0)); u.uRage.value = damp(u.uRage.value, p.rage > 0 ? 0.8 : 0, 6, dt); u.uGrey.value = damp(u.uGrey.value, p.alive ? (1 - this.warp) * 0.45 : 0.85, 5, dt / this.warp);
   }
 
   update(dt: number) {
     sound.space(this.cur ? 'room' : 'open'); sound.heat(!this.ride && this.room.state === 'fight' && this.state !== 'over');
     if (this.ride) { this.time += dt; const done = this.ride.update(dt); this.fx.update(dt); this.updateLight(dt); if (done) { if (this.ride.kind === 'arrive') { this.away = this.ride.t - LIFTOFF; this.begin(); } else this.land(); } return; }
+    const real = dt; dt = this.pace(real); if (this.stop > 0) { this.stop -= real; dt *= 0.1; }
     if (this.away >= 0) { this.away += dt; const s = this.rooms[0].room.ship!, g = s.group.position; s.leave(this.away, this.time); if (this.away < 5) sound.engine(s.power, Math.hypot(this.rooms[0].room.x + g.x - this.camera.position.x, g.y, this.rooms[0].room.z + g.z - this.camera.position.z)); if (this.away > 7) this.away = -1; }
     this.time += dt; this.stateTime += dt; const p = this.player; this.tokens = Math.min(3, this.tokens + dt * (7 + this.spec.level));
     if (this.state === 'play') {
-      this.updatePlayer(dt); this.clock -= dt; const c = Math.ceil(this.clock); if (c <= 10 && c !== this.lastTick && c >= 0) { this.lastTick = c; sound.play('tick'); } if (this.clock <= 0) { this.hud.toast('Out of time', 'warn'); this.end(false); }
+      if (this.last) this.updateFinale(real); else this.updatePlayer(dt, real); this.clock -= dt; const c = Math.ceil(this.clock); if (c <= 10 && c !== this.lastTick && c >= 0) { this.lastTick = c; sound.play('tick'); } if (this.clock <= 0) { this.hud.toast('Out of time', 'warn'); this.end(false); }
     } else if (this.state === 'dead') { p.vx = p.vz = 0; if (this.stateTime > 3) { if (this.lives >= 0) this.revive(); else this.end(false); } }
     else if (this.state === 'haul') { // the hero stays on the ground and watches it go
       const h = this.room.room.haul!, by = Math.atan2(h.x - p.x, h.z - p.z) - p.yaw, t = this.stateTime; p.vx = damp(p.vx, 0, 12, dt); p.vz = damp(p.vz, 0, 12, dt); p.sprint = p.aim = p.crouch = 0; p.yaw += Math.atan2(Math.sin(by), Math.cos(by)) * (1 - Math.exp(-dt * 5)); p.pitch = damp(p.pitch, 0.16, 3, dt); if (t >= 1.5 && t - dt < 1.5) this.hud.fade(true, 0.7); if (t > 2.25) this.end(true); }
-    p.throwing = Math.max(0, p.throwing - dt * 2.4);
+    this.updateDive(dt); p.throwing = Math.max(0, p.throwing - dt * 2.4);
     this.updateRooms(dt); for (const e of this.enemies) e.update(dt); this.enemies = this.enemies.filter(e => { if (e.dead && e.rig.fallTime > 8) { this.scene.remove(e.rig.root); e.rig.dispose(); return false; } return true; });
     const s = Math.sin(p.yaw), c = Math.cos(p.yaw); if (p.alive) { this.rig.root.position.set(p.x, 0, p.z); const to = p.dodge > 0 && p.roll ? Math.atan2(p.ddx, p.ddz) - p.yaw : 0; this.twist = damp(this.twist, Math.atan2(Math.sin(to), Math.cos(to)), p.dodge > 0 ? 26 : 13, dt); this.rig.root.rotation.y = p.yaw + this.twist; }
-    this.rig.update({ vx: p.dodge > 0 ? 0 : p.vx * c - p.vz * s, vz: p.dodge > 0 ? 0 : p.vx * s + p.vz * c, crouch: p.crouch, pitch: -p.pitch, aim: Math.max(p.aim, this.input.buttons.has(0) ? 0.6 : 0), sprint: p.sprint, reload: p.reload > 0 ? p.reload : 0, roll: p.dodge > 0 && p.roll ? 1 - p.dodge : 0, dash: p.dodge > 0 && !p.roll ? 1 - p.dodge : 0, dashX: p.ddx * c - p.ddz * s, dashZ: p.ddx * s + p.ddz * c, throwing: p.throwing, dt });
-    this.updateGadgets(dt); this.updateShots(dt); this.updateLoot(dt); this.fx.update(dt); this.updateCamera(dt); this.updateLight(dt, this.time < 0.1); this.hud.update(dt);
+    this.rig.update({ vx: p.dodge > 0 || p.lay > 0.5 ? 0 : p.vx * c - p.vz * s, vz: p.dodge > 0 || p.lay > 0.5 ? 0 : p.vx * s + p.vz * c, crouch: p.crouch * (1 - p.lay), lay: p.lay, layX: p.ddx * c - p.ddz * s, layZ: p.ddx * s + p.ddz * c, lift: p.lift, pitch: -p.pitch, aim: Math.max(p.aim, this.input.buttons.has(0) ? 0.6 : 0), sprint: p.sprint, reload: p.reload > 0 ? p.reload : 0, roll: p.dodge > 0 && p.roll ? 1 - p.dodge : 0, dash: p.dodge > 0 && !p.roll ? 1 - p.dodge : 0, dashX: p.ddx * c - p.ddz * s, dashZ: p.ddx * s + p.ddz * c, throwing: p.throwing, dt });
+    this.updateGadgets(dt); this.updateProps(dt); this.debris.update(dt); this.updateShots(dt); this.updateLoot(dt); this.fx.update(dt); this.updateCamera(real); this.updateLight(dt, this.time < 0.1); this.hud.update(real);
   }
   render(dt: number) { this.pipe.render(this.scene, this.camera, dt); }
 
@@ -352,7 +445,7 @@ export class Raid {
     this.result = { name: this.spec.name, win, drill: this.spec.drill, rival: this.spec.rival, xp: Math.round(this.xp), loot, weapons: this.found, kills: this.kills, headshots: this.headshots, seconds: Math.round(this.seconds), rooms: this.cleared }; this.onEnd(this.result);
   }
   dispose() {
-    this.hud.stop(); this.fx.clear(); const u = this.pipe.look.uniforms; u.uHurt.value = u.uRage.value = u.uGrey.value = u.uFrost.value = 0; const shared = inkWorld();
+    sound.slow(1); this.hud.stop(); this.fx.clear(); const u = this.pipe.look.uniforms; u.uHurt.value = u.uRage.value = u.uGrey.value = u.uFrost.value = 0; const shared = inkWorld();
     for (const e of this.enemies) this.scene.remove(e.rig.root); this.scene.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && m.material === shared) m.geometry.dispose(); });
   }
 }

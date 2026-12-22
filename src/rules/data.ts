@@ -126,10 +126,10 @@ export const armor = (alias: string) => ARMORS.find(a => a.alias === alias)!;
 export const ARMOR_MARKS: Record<string, number[]> = {};
 for (const r of parseCsv(armorsCsv)) (ARMOR_MARKS[r.alias.replace(/_Mk\d$/, '_Mk1')] ??= [])[Number(r.alias.at(-1)) - 1] = n(r.defense_rating);
 
-export type SkillId = 'heal' | 'grenade' | 'frost' | 'fire' | 'rage' | 'shield' | 'mine';
-export const SKILL_IDS: SkillId[] = ['heal', 'grenade', 'frost', 'fire', 'rage', 'shield', 'mine'];
+export type SkillId = 'heal' | 'grenade' | 'frost' | 'fire' | 'rage' | 'shield' | 'mine' | 'dive';
+export const SKILL_IDS: SkillId[] = ['heal', 'grenade', 'frost', 'fire', 'rage', 'shield', 'mine', 'dive'];
 const SKILL_ALIAS: Record<string, SkillId> = {
-  Skill_First_Aid: 'heal', Skill_HeGrenade: 'grenade', Skill_FrostWave: 'frost', Skill_FireWave: 'fire', Skill_Buff_Damage: 'rage', Skill_Shield: 'shield', Skill_Cluster_Mine: 'mine',
+  Skill_First_Aid: 'heal', Skill_HeGrenade: 'grenade', Skill_FrostWave: 'frost', Skill_FireWave: 'fire', Skill_Buff_Damage: 'rage', Skill_Shield: 'shield', Skill_Cluster_Mine: 'mine', Skill_Slow_Dive: 'dive',
 };
 export const SKILL_INFO: Record<SkillId, { name: string; blurb: string; color: string }> = {
   heal: { name: 'First Aid', blurb: 'Restores a big part of your health at once.', color: '#5fe07a' },
@@ -139,6 +139,7 @@ export const SKILL_INFO: Record<SkillId, { name: string; blurb: string; color: s
   rage: { name: 'Rage', blurb: 'Explosive rounds and more damage for a while.', color: '#ff3b4e' },
   shield: { name: 'Shield', blurb: 'A dome that stops their bullets and lets yours out.', color: '#3df0b4' },
   mine: { name: 'Cluster Mine', blurb: 'Drop five. Wait for footsteps.', color: '#ffd23c' },
+  dive: { name: 'Slow Dive', blurb: 'Leap with a full magazine while the world slows down. Kills bring it back sooner.', color: '#b98cff' },
 };
 export interface SkillLevel { level: number; cost: number; time: number; duration: number; value: number; stamina: number; cooldown: number; labLevel: number }
 export const SKILLS = {} as Record<SkillId, SkillLevel[]>;

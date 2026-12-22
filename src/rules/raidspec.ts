@@ -3,7 +3,7 @@ import type { GameState } from './economy';
 import { DIRS, key, links } from './layout';
 import { hash, pick, rng } from './rng';
 
-export interface RoomSpec { type: BuildingType; q: number; r: number; links: { side: number; to: number }[]; waves: WaveUnit[][]; loot: Cost }
+export interface RoomSpec { type: BuildingType; q: number; r: number; links: { side: number; to: number }[]; waves: WaveUnit[][]; loot: Cost; /** What has to be done here besides fighting. `overload`: break the coolers and the furnace takes the room with it. */ goal?: 'overload' }
 export interface RaidSpec { name: string; faction: string; level: number; rooms: RoomSpec[]; seed: number; drill: boolean; rival: boolean }
 
 function roomLoot(type: BuildingType, level: number): Cost {
@@ -43,7 +43,7 @@ export function baseSpec(b: NpcBase, rival = false): RaidSpec {
       rooms[i - 1].links.push({ side: dir, to: i });
     }
     used.add(key(q, s));
-    rooms.push({ type, q, r: s, links: i ? [{ side: (dir + 3) % 6, to: i - 1 }] : [], waves: i ? crowd(b.rooms[i - 1].waves) : [], loot: roomLoot(type, b.level) });
+    rooms.push({ type, q, r: s, links: i ? [{ side: (dir + 3) % 6, to: i - 1 }] : [], waves: i ? crowd(b.rooms[i - 1].waves) : [], loot: roomLoot(type, b.level), ...(type === 'forge' && b.name === 'Miners 1' && !rival ? { goal: 'overload' as const } : {}) });
   });
   return { name: b.name, faction: b.faction, level: b.level, rooms, seed, drill: false, rival };
 }

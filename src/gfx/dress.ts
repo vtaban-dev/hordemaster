@@ -27,11 +27,11 @@ function spool(k: Kit, x: number, z: number, color: string) { k.push([x, 0.45, z
 
 /* ---------- floor ---------- */
 /** Deck patchwork, the grated ring round the centre piece and glowing trenches out to the walls. */
-export function dressFloor(k: Kit, t: Look, open: number[], rand: Rng) {
-  const tint = (q: number) => '#' + new THREE.Color(t.floor).lerp(new THREE.Color(q > 0 ? '#ffffff' : '#0c1024'), Math.abs(q)).getHexString();
+export function dressFloor(k: Kit, t: Look, open: number[], rand: Rng, calm = 1) {
+  const tint = (q: number) => '#' + new THREE.Color(t.floor).lerp(new THREE.Color(q > 0 ? '#ffffff' : '#0c1024'), Math.abs(q) * calm).getHexString();
   for (let i = 0; i < 6; i++) for (const [R, u, w, d, q] of [[7.6, 0, 4.4, 1.7, 0.1], [13.6, -3.6, 3.2, 1.6, -0.14], [13.6, 3.6, 3.2, 1.6, -0.14], [11, 0, 2.6, 2.2, i % 2 ? -0.1 : 0.06]]) { // plates bolted over the deck, square to the walls
     const a = i * Math.PI / 3; k.push([Math.cos(a) * R - Math.sin(a) * u, 0, Math.sin(a) * R + Math.cos(a) * u], [0, -a + H, 0]);
-    k.box(w, 0.03, d, { color: tint(q), panel: 0.35, gloss: 0.7, at: [0, 0.008, 0] }, 0.02); for (const sx of [-1, 1]) for (const sz of [-1, 1]) bolt(k, sx * (w / 2 - 0.12), sz * (d / 2 - 0.12)); if (R === 11 && rand() < 0.5) for (let j = 0; j < 6; j++) k.box(w * 0.6, 0.02, 0.05, { color: t.trim, at: [0, 0.03, -d * 0.3 + j * d * 0.12] }, 0.005); k.pop();
+    k.box(w, 0.03, d, { color: tint(q), panel: 0.35 * calm, gloss: 0.7, at: [0, 0.008, 0] }, 0.02); for (const sx of [-1, 1]) for (const sz of [-1, 1]) bolt(k, sx * (w / 2 - 0.12), sz * (d / 2 - 0.12)); if (R === 11 && rand() < 0.5) for (let j = 0; j < 6; j++) k.box(w * 0.6, 0.02, 0.05, { color: t.trim, at: [0, 0.03, -d * 0.3 + j * d * 0.12] }, 0.005); k.pop();
   }
   const R0 = 4.75, R1 = 5.95;
   for (let i = 0; i < 6; i++) { // the ring

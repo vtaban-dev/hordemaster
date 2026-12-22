@@ -396,6 +396,8 @@ export interface Pose {
   dash?: number; dashX?: number; dashZ?: number;
   /** A blow with the weapon: 1 as it lands, fading to 0. */
   strike?: number;
+  /** Stretched out in a leap or on the ground, 0 to 1; which way the head points on the figure's own axes; metres off the ground. */
+  lay?: number; layX?: number; layZ?: number; lift?: number;
 }
 /** How each kind of body walks: bounce, hip sway, shoulder swing, foot lift, cadence, and how far it leans into the walk. */
 interface Gait { bounce: number; sway: number; swing: number; lift: number; pace: number; lean: number }
@@ -541,6 +543,7 @@ export class Rig {
     const [hx, hy, hz] = d.hold, up = 0.11 * p.aim;
     this.hold.position.set(hx * (1 - p.aim * 0.35), hy + up - p.sprint * 0.1 - this.draw * 0.16 + this.hop * 0.035 + check * 0.1 + p.strike * 0.12 - glance * 0.05 + Math.sin(this.breathe) * 0.004 + Math.sin(this.phase * 2) * 0.008 * k * gait.bounce, hz - this.kick * 0.06 + p.strike * 0.2);
     this.hold.rotation.set(p.pitch * 0.45 - d.hunch * (1 - p.aim * 0.4) - this.kick * 0.09 + p.sprint * 0.35 + p.reload * (this.shells ? 0.15 : -0.35) + this.draw * 0.8 - check * 0.5 + glance * 0.25 - p.strike * 0.5, p.sprint * 0.9 + check * 0.45 + p.strike * 0.9 - THREE.MathUtils.clamp(this.spin * 0.03, -0.14, 0.14) * (1 - p.aim * 0.7), p.reload * (this.shells ? -0.75 : 0.45) + check * -0.55);
+    this.lay = want.lay ?? 0; if (this.lay > 0.001) this.stretch(want);
     if (this.kind === 'Boss') {
       this.arms[0].sh.rotation.set(-0.5 + p.throwing * -2.1 + Math.sin(this.phase) * 0.2 * k, 0, -0.35); this.arms[0].el.rotation.set(-0.7 + p.throwing * 0.6, this.phase * 0, 0);
       this.arms[1].sh.rotation.set(-0.3 - Math.sin(this.phase) * 0.4 * k - p.throwing * 1.8, 0, 0.35); this.arms[1].el.rotation.set(-0.6, 0, 0);
@@ -562,13 +565,27 @@ export class Rig {
     for (const a of this.arms) a.pad.quaternion.identity().slerp(a.sh.quaternion, 0.3);
     // dodge roll
     this.body.rotation.x = roll * Math.PI * 2; this.body.rotation.z = 0;
-    this.body.position.y = tuck * 0.2 + (1 - Math.cos(roll * Math.PI * 2)) * 0.42;
+    this.body.position.set(0, tuck * 0.2 + (1 - Math.cos(roll * Math.PI * 2)) * 0.42, 0);
+    if (this.lay > 0.001) { const hip = d.hip * d.scale; this.body.quaternion.copy(this.tilt); this.body.position.set(0, THREE.MathUtils.lerp(hip, 0.26 + (want.lift ?? 0), this.lay), 0).sub(v1.set(0, hip, 0).applyQuaternion(this.tilt)); }
   }
+  private lay = 0; private readonly tilt = new THREE.Quaternion();
+  /** The body lies along the leap while the gun and the eyes stay on the target, so turning rolls the figure around its own length. */
+  private stretch(want: Pose) {
+    const w = this.lay, x = want.layX ?? 0, z = want.layZ ?? 1, air = Math.min(1, (want.lift ?? 0) * 2.2), pitch = this.now.pitch;
+    this.tilt.setFromAxisAngle(new THREE.Vector3(z, 0, -x).normalize(), w * 1.46);
+    this.hips.position.set(0, this.d.hip, 0); this.hips.quaternion.slerp(q1.identity(), w); this.chest.quaternion.slerp(q1.setFromEuler(e1.set(-0.26 * z, 0, 0.2 * x)), w);
+    const back = this.tilt.clone().multiply(this.hips.quaternion).multiply(this.chest.quaternion).invert(), aim = new THREE.Quaternion().setFromAxisAngle(X, pitch), face = back.clone().multiply(aim), off = face.angleTo(q1.identity());
+    this.hold.position.lerp(new THREE.Vector3(this.d.hold[0], -0.1, 0.44).applyQuaternion(face).add(v1.set(0, this.d.shoulderY, 0)), w); this.hold.quaternion.slerp(face, w);
+    if (off > 1.15) face.slerp(q1.identity(), 1 - 1.15 / off); this.head.quaternion.slerp(face, w);
+    this.legs.forEach((l, i) => { l.hip.quaternion.slerp(q1.setFromEuler(e1.set((i ? 0.12 : -0.42 * air) + (z < 0 ? -0.3 : 0), 0, 0)), w); l.knee.quaternion.slerp(q1.setFromAxisAngle(X, i ? 0.2 : 0.35 + air * 0.6), w); l.foot?.quaternion.slerp(q1.setFromAxisAngle(X, 0.7), w); });
+  }
+  /** A body that is already falling takes another hit. */
+  shove(push: THREE.Vector3) { if (this.fall) { const v = this.fall.vel, up = Math.max(v.y, push.y); v.add(push).setY(0).clampLength(0, 3).setY(up); this.fall.loose = this.fall.loose.map((x, i) => i === 9 ? x : THREE.MathUtils.clamp(x + Math.random() - 0.5, -1, 1)); } }
 
   /** Loose-limbed fall away from the shot. `pop` removes the head (headshots). */
   die(push: THREE.Vector3, pop: boolean) {
     const local = push.clone().applyQuaternion(this.root.getWorldQuaternion(q1).invert());
-    this.fall = { t: 0, vel: push.clone().setY(Math.max(1.2, push.length() * 0.35)), spin: local.z > 0 ? 1 : -1, side: Math.random() - 0.5, loose: Array.from({ length: 10 }, () => Math.random() * 2 - 1) };
+    this.body.position.set(0, 0, 0); this.fall = { t: this.lay > 0.5 ? 0.6 : 0, vel: push.clone().setY(Math.max(1.2, push.length() * 0.35)), spin: local.z > 0 ? 1 : -1, side: Math.random() - 0.5, loose: Array.from({ length: 10 }, () => Math.random() * 2 - 1) };
     if (pop) this.head.visible = false;
   }
   private updateFall(dt: number) {

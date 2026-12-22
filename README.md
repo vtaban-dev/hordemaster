@@ -17,6 +17,7 @@ Desktop browser with mouse and keyboard, or a phone or tablet held sideways with
 | Mouse left / right | fire / aim |
 | R, Q / E or wheel, F | reload, change weapon, pick up |
 | 1-7 | skills: first aid, grenade, frost wave, fireball, rage, shield, cluster mine |
+| V | slow dive: leap and shoot in slow motion |
 | Esc | pause |
 
 - `src/rules` game rules without graphics (tested), numbers in `src/data`

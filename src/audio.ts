@@ -13,6 +13,12 @@ class Sound {
   private bank = new Map<Sfx, { takes: AudioBuffer[]; next: number }>(); private loops = new Map<Loop, AudioBuffer>(); private running = new Map<Loop, Running>(); private last = new Map<Sfx, number>();
   private song: Song | '' = ''; private place: Place = 'open'; private hot = false; private ship = { d: 0, t: 0, pitch: 1 };
   music = 0.5; sfx = 0.8;
+  /** 1 is normal time. In slow motion everything already playing and everything new drags with it. */
+  private drag = 1;
+  slow(time: number) {
+    const k = 0.5 + 0.5 * time; if (Math.abs(k - this.drag) < 0.004 && (k < 1 || this.drag === 1)) return; this.drag = k; const c = this.ctx; if (!c) return;
+    for (const [name, r] of this.running) if (name !== 'rumble' && name !== 'roar') r.src.playbackRate.setTargetAtTime(k, c.currentTime, 0.05);
+  }
 
   constructor() {
     const decoder = new OfflineAudioContext(2, 1, 44100), load = async (name: string) => { const r = await fetch(file(name)); if (!r.ok) throw new Error(`${name}: ${r.status}`); return decoder.decodeAudioData(await r.arrayBuffer()); }, lost = (e: unknown) => console.warn('Sound not loaded', e);
@@ -65,7 +71,7 @@ class Sound {
     const c = this.ctx, b = this.bank.get(name); if (!c || !b?.takes.length || this.sfx <= 0) return;
     const [, gain, wet] = SFX[name], now = c.currentTime; if (now - (this.last.get(name) ?? -1) < 0.028) return; this.last.set(name, now);
     b.next = (b.next + 1 + Math.floor(Math.random() * Math.max(1, b.takes.length - 1))) % b.takes.length;
-    const src = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(), send = c.createGain(), near = 1 / (1 + dist * 0.075); src.buffer = b.takes[b.next]; src.playbackRate.value = rate * (0.97 + Math.random() * 0.06);
+    const src = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(), send = c.createGain(), near = 1 / (1 + dist * 0.075); src.buffer = b.takes[b.next]; src.playbackRate.value = rate * this.drag * (0.97 + Math.random() * 0.06);
     let head: AudioNode = src; if (dist > 3) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.5; f.frequency.value = Math.max(700, 17000 * Math.exp(-dist * 0.055)); head = src.connect(f); } // air swallows the highs
     g.gain.value = gain * near; send.gain.value = wet * Math.min(1.8, 0.8 + dist * 0.05); p.pan.value = Math.max(-0.85, Math.min(0.85, pan)); head.connect(g).connect(p).connect(this.bus); p.connect(send).connect(this.echo[this.place]); src.start(now + delay);
     if (name === 'boom' || name === 'slam' || name === 'roar' || name === 'touchdown') { const d = this.duck.gain, k = 1 - 0.6 * near; d.cancelScheduledValues(now); d.setTargetAtTime(k, now, 0.02); d.setTargetAtTime(1, now + 0.25, 0.35); }

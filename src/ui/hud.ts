@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RES, SKILL_IDS, SKILL_INFO, short, clock, BUILDING_INFO, type Res } from '../rules/data';
-import { dps, itemName, rarityColor } from '../rules/loot';
+import { dps, itemName, POWERS, rarityColor } from '../rules/loot';
 import { RES_COLOR, type Raid } from '../raid/raid';
 import { sideDir } from '../gfx/rooms';
 import { touch } from '../mobile';
@@ -24,7 +24,7 @@ export class Hud {
       <div class="arms"><div class="gun" data-k="gun"></div><div class="ammo"><b data-k="ammo"></b><span data-k="reserve"></span></div><div class="racks" data-k="racks"></div></div>
       <div class="banner" data-k="banner"><h2></h2><p></p></div><div class="toast" data-k="toast"></div><div class="near" data-k="near"></div>
       <div class="death" data-k="death"><h1>You're down</h1><p></p></div><div class="fade" data-k="fade"></div>
-      <div class="keys" data-k="keys">${touch ? '<span>Push the stick far up to sprint</span><span>Tap the gun to switch weapons</span>' : `<span><kbd>W A S D</kbd>Move</span><span><kbd>Shift</kbd>Sprint</span><span><kbd>Space</kbd>Dodge</span><span><kbd>C</kbd>Crouch</span><span><kbd>LMB</kbd>Fire</span><span><kbd>RMB</kbd>Aim</span><span><kbd>R</kbd>Reload</span><span><kbd>Q E</kbd>Weapon</span><span><kbd>1–7</kbd>Skills</span>`}</div>`;
+      <div class="keys" data-k="keys">${touch ? '<span>Push the stick far up to sprint</span><span>Tap the gun to switch weapons</span>' : `<span><kbd>W A S D</kbd>Move</span><span><kbd>Shift</kbd>Sprint</span><span><kbd>Space</kbd>Dodge</span><span><kbd>C</kbd>Crouch</span><span><kbd>LMB</kbd>Fire</span><span><kbd>RMB</kbd>Aim</span><span><kbd>R</kbd>Reload</span><span><kbd>Q E</kbd>Weapon</span><span><kbd>1–7</kbd>Skills</span><span><kbd>V</kbd>Slow dive</span>`}</div>`;
     parent.append(this.el); this.el.querySelectorAll<HTMLElement>('[data-k]').forEach(e => { this.$[e.dataset.k!] = e; }); this.over = this.el.querySelector<HTMLCanvasElement>('.over')!.getContext('2d')!; this.map = this.el.querySelector<HTMLCanvasElement>('.map')!.getContext('2d')!;
   }
   /** Writes to the DOM only when the text changed. */
@@ -33,12 +33,14 @@ export class Hud {
   start(r: Raid) {
     this.raid = r; this.el.hidden = false; this.nums = []; this.hurts = []; this.tally = {}; this.cache.clear(); this.$.tally.innerHTML = ''; this.$.feed.innerHTML = ''; this.feed = []; this.fade(false, 0.8); this.died(-1); this.lastNear = null; this.$.near.className = 'near';
     this.$.keys.className = r.level < 3 ? 'keys on' : 'keys'; this.$.skills.innerHTML = '';
-    this.skillEls = SKILL_IDS.map((id, i) => { const own = r.skills.some(s => s.id === id), e = el('div', `skill${own ? '' : ' off'}`, `${icon(own ? id : 'lock')}<i></i><em></em><kbd>${i + 1}</kbd>`); e.dataset.tap = `Digit${i + 1}`; e.style.setProperty('--c', SKILL_INFO[id].color); this.$.skills.append(e); return { id, el: e, fill: e.querySelector('i')!, num: e.querySelector('em')! }; }); this.weapon();
+    this.skillEls = SKILL_IDS.map((id, i) => { const own = r.skills.some(s => s.id === id), e = el('div', `skill${own ? '' : ' off'}`, `${icon(own ? id : 'lock')}<i></i><em></em><kbd>${id === 'dive' ? 'V' : i + 1}</kbd>`); e.dataset.tap = `Digit${i + 1}`; e.style.setProperty('--c', SKILL_INFO[id].color); this.$.skills.append(e); return { id, el: e, fill: e.querySelector('i')!, num: e.querySelector('em')! }; }); this.weapon();
   }
-  stop() { this.raid = null; this.el.hidden = true; }
+  stop() { this.finale(false); this.raid = null; this.el.hidden = true; }
 
   banner(title: string, sub: string) { const b = this.$.banner; b.querySelector('h2')!.textContent = title; b.querySelector('p')!.textContent = sub; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); this.bannerT = 3; }
   toast(t: string, kind: 'warn' | 'good') { const e = this.$.toast; e.textContent = t; e.className = `toast on ${kind}`; this.toastT = 2.4; }
+  /** Film bars and nothing else on the screen. */
+  finale(on: boolean) { this.el.classList.toggle('finale', on); }
   fight(on: boolean) { this.el.classList.toggle('fight', on); }
   fade(on: boolean, s: number) { const f = this.$.fade; f.style.transition = 'none'; f.style.opacity = on ? '0' : '1'; void f.offsetWidth; f.style.transition = `opacity ${s}s ease-in`; f.style.opacity = on ? '1' : '0'; }
   mark(kind: 'hit' | 'head' | 'kill') { const m = this.el.querySelector('.mark')!; if (kind === 'hit' && this.marks > 0.12) return; m.className = 'mark'; void (m as HTMLElement).offsetWidth; m.className = `mark on ${kind}`; this.marks = 0.25; }
@@ -54,13 +56,13 @@ export class Hud {
 
   update(dt: number) {
     const r = this.raid!; const p = r.player, hp = p.hp / p.maxHp; this.marks -= dt;
-    this.text('clock', clock(r.clock)); this.el.classList.toggle('hurry', r.clock < 30); this.text('left', r.enemies.some(e => e.role === 'Boss' && !e.dead) ? '' : r.room.state === 'fight' ? `${r.left} ${r.left === 1 ? 'mutant' : 'mutants'} left` : this.goal());
+    this.text('clock', clock(r.clock)); this.el.classList.toggle('hurry', r.clock < 30); this.text('left', r.enemies.some(e => e.role === 'Boss' && !e.dead) ? '' : r.room.state === 'fight' ? r.task || `${r.left} ${r.left === 1 ? 'mutant' : 'mutants'} left` : this.goal());
     this.text('lives', Array.from({ length: 3 }, (_, i) => `<i class="${i < r.lives ? 'on' : ''}">${icon('heal')}</i>`).join(''), true);
     this.$.hp.style.transform = `scaleX(${hp})`; this.$.hpLag.style.transform = `scaleX(${hp})`; this.text('hpText', `${Math.ceil(p.hp)}`); this.$.sta.style.transform = `scaleX(${p.sta / p.maxSta})`; this.text('staText', `${Math.floor(p.sta)}`);
     for (const s of this.skillEls) { const k = r.skills.find(x => x.id === s.id); if (!k) continue; const left = Math.max(0, k.ready - r.time); s.fill.style.transform = `scaleY(${left / k.cooldown})`; s.num.textContent = left > 0 ? String(Math.ceil(left)) : ''; s.el.classList.toggle('ready', left <= 0 && p.sta >= k.cost); }
     if (this.toastT > 0 && (this.toastT -= dt) <= 0) this.$.toast.className = 'toast'; if (this.bannerT > 0 && (this.bannerT -= dt) <= 0) this.$.banner.classList.remove('on'); if (r.time > 22) this.$.keys.className = 'keys'; for (const f of this.feed) if ((f.t -= dt) < 0) f.el.classList.add('gone');
     const spread = 7 + (1 - r.gun.w.accuracy) * 34 * (1 - p.aim * 0.5) + Math.min(10, Math.hypot(p.vx, p.vz)), c = this.el.querySelector<HTMLElement>('.cross')!; c.style.setProperty('--s', `${spread}px`); this.el.classList.toggle('scoped', r.scoped); this.el.classList.toggle('aiming', p.aim > 0.5); this.el.classList.toggle('ducked', p.wantCrouch); this.el.classList.toggle('blind', !p.alive || p.reload > 0); c.style.setProperty('--r', `${p.reload > 0 ? (1 - p.reload) * 360 : 0}deg`);
-    if (r.near !== this.lastNear) { this.lastNear = r.near; const n = this.$.near; if (r.near) { const it = r.near.item, d = dps(it) / Math.max(0.01, dps(r.gun.item)) - 1; n.innerHTML = `<img src="${weaponPicture(it.alias, it.rarity)}" alt=""><div><strong style="color:${rarityColor(it.rarity)}">${esc(itemName(it))}</strong><span class="${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(d * 100))}% damage</span></div>${touch ? '<span class="btn gold small">Take</span>' : '<kbd>F</kbd>'}`; n.className = 'near on'; } else n.className = 'near'; }
+    if (r.near !== this.lastNear) { this.lastNear = r.near; const n = this.$.near; if (r.near) { const it = r.near.item, d = dps(it) / Math.max(0.01, dps(r.gun.item)) - 1; n.innerHTML = `<img src="${weaponPicture(it.alias, it.rarity)}" alt=""><div><strong style="color:${rarityColor(it.rarity)}">${esc(itemName(it))}</strong>${it.power ? `<span class="power">${POWERS[it.power].text}</span>` : `<span class="${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(d * 100))}% damage</span>`}</div>${touch ? '<span class="btn gold small">Take</span>' : '<kbd>F</kbd>'}`; n.className = 'near on'; } else n.className = 'near'; }
     this.drawOver(dt); this.drawMap();
   }
   private goal() { const r = this.raid!, hq = r.rooms.find(x => x.room.spec.type === 'hq'); if (hq?.state === 'clear' && !r.rooms.some(x => x.state === 'idle')) return r.room === hq && !hq.looted ? 'Open the chest' : 'Get to the haul'; if (r.room.state === 'clear' && r.cur && !r.room.looted) return 'Open the chest'; return 'Find the next door'; }
@@ -73,7 +75,9 @@ export class Hud {
     this.nums = this.nums.filter(n => { n.age += dt; if (n.age > 0.85) return false; const s = at(n.p); if (!s) return true; const t = n.age / 0.85, pop = n.age < 0.09 ? 0.6 + n.age / 0.09 * 0.7 : 1.3 - Math.min(0.3, (n.age - 0.09) * 3), y = s.y - 70 * (1 - (1 - t) * (1 - t)), x = s.x + n.dx * t; c.globalAlpha = t < 0.65 ? 1 : 1 - (t - 0.65) / 0.35; c.font = `${Math.round((n.head ? 38 : 26) * pop)}px "Jockey One"`; c.lineWidth = 6; c.strokeStyle = '#0b0d16'; c.strokeText(n.text, x, y); c.fillStyle = n.head ? '#ffc21a' : '#fff'; c.fillText(n.text, x, y); c.globalAlpha = 1; return true; });
     const p = r.player; this.hurts = this.hurts.filter(h => { h.age += dt; if (h.age > 1.1) return false; const dx = h.x - p.x, dz = h.z - p.z, f = dx * Math.sin(p.yaw) + dz * Math.cos(p.yaw), s = -dx * Math.cos(p.yaw) + dz * Math.sin(p.yaw), a = Math.atan2(s, f) - Math.PI / 2; c.globalAlpha = 1 - h.age / 1.1; c.strokeStyle = '#ff2e3c'; c.lineWidth = 9; c.beginPath(); c.arc(W / 2, H / 2, 118, a - 0.28, a + 0.28); c.stroke(); c.globalAlpha = 1; return true; });
     // where to go next
-    const go = this.target(); if (go && r.room.state !== 'fight' && p.alive) { const s = at(new THREE.Vector3(go.x, 2.6, go.z)), d = Math.hypot(go.x - p.x, go.z - p.z); let x = s?.x ?? W / 2, y = s?.y ?? H - 180; if (!s) { const side = -(go.x - p.x) * Math.cos(p.yaw) + (go.z - p.z) * Math.sin(p.yaw); x = side > 0 ? W - 90 : 90; y = H / 2; } x = Math.max(90, Math.min(W - 90, x)); y = Math.max(150, Math.min(H - 200, y)); c.save(); c.translate(x, y); c.rotate(Math.PI / 4); c.fillStyle = '#0b0d16'; c.fillRect(-11, -11, 22, 22); c.fillStyle = '#ffb000'; c.fillRect(-7, -7, 14, 14); c.restore(); c.font = '600 15px "Barlow Condensed"'; c.lineWidth = 4; c.strokeStyle = '#0b0d16'; c.strokeText(`${Math.round(d)} m`, x, y + 30); c.fillStyle = '#fff'; c.fillText(`${Math.round(d)} m`, x, y + 30); }
+    const coolers = r.room.state === 'fight' ? r.props.filter(q => q.kind === 'cooler' && !q.dead) : [];
+    for (const q of coolers) { const s = r.time - q.hurtAt < 4 && at(new THREE.Vector3(q.at.x, 3.1, q.at.z)); if (!s) continue; c.fillStyle = '#0b0d16'; c.fillRect(s.x - 42, s.y - 6, 84, 12); c.fillStyle = '#3cdcff'; c.fillRect(s.x - 39, s.y - 3, 78 * q.hp / q.maxHp, 6); }
+    const goals: { x: number; z: number }[] = r.room.state === 'fight' ? coolers.map(q => q.at) : [this.target()].filter(x => x !== null); if (p.alive) for (const go of goals) { const s = at(new THREE.Vector3(go.x, 2.6, go.z)), d = Math.hypot(go.x - p.x, go.z - p.z); let x = s?.x ?? W / 2, y = s?.y ?? H - 180; if (!s) { const side = -(go.x - p.x) * Math.cos(p.yaw) + (go.z - p.z) * Math.sin(p.yaw); x = side > 0 ? W - 90 : 90; y = H / 2; } x = Math.max(90, Math.min(W - 90, x)); y = Math.max(150, Math.min(H - 200, y)); c.save(); c.translate(x, y); c.rotate(Math.PI / 4); c.fillStyle = '#0b0d16'; c.fillRect(-11, -11, 22, 22); c.fillStyle = '#ffb000'; c.fillRect(-7, -7, 14, 14); c.restore(); c.font = '600 15px "Barlow Condensed"'; c.lineWidth = 4; c.strokeStyle = '#0b0d16'; c.strokeText(`${Math.round(d)} m`, x, y + 30); c.fillStyle = '#fff'; c.fillText(`${Math.round(d)} m`, x, y + 30); }
   }
   private target() { const r = this.raid!, room = r.room; if (room.state === 'clear' && r.cur && !room.looted && room.room.chest) return room.room.chest; if (room.room.haul && room.state === 'clear' && !r.rooms.some(x => x.state === 'idle')) return room.room.haul; return this.wayOut(); }
   /** The door to take from here: towards the nearest room still to fight, or else the haul. */

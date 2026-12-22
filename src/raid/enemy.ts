@@ -15,7 +15,7 @@ type Mode = 'enter' | 'think' | 'move' | 'hide' | 'shoot' | 'charge' | 'aim' | '
 /** One mutant: body, health and the small decision tree of its role. */
 export class Enemy {
   readonly rig: Rig; readonly height: number; readonly scale: number; readonly maxHp: number; readonly name: string;
-  hp: number; x: number; z: number; yaw: number; crouch = 0; dead = false; freeze = 0; burn = 0; burnDps = 0; hurtAt = -9; mode: Mode = 'enter'; healing: Enemy | null = null; windup = 0;
+  hp: number; x: number; z: number; yaw: number; crouch = 0; dead = false; freeze = 0; /** Cold from the cryo gun; at 1 the mutant freezes. */ chill = 0; burn = 0; burnDps = 0; hurtAt = -9; mode: Mode = 'enter'; healing: Enemy | null = null; windup = 0;
   private vx = 0; private vz = 0; private timer = 0; private shots = 0; private cool = 0; private path: { x: number; z: number }[] = []; private repath = 0; private stuck = 0; private seen = false; private look = Math.random() * 0.25; private summon = 6; private lob = 3; private swing = 0; private wantCrouch = false; private bursts = 0;
   private readonly speed: number; private readonly damage: number; private readonly meta: number; readonly dr: number; private readonly accuracy: number; private readonly gap: number; private readonly base: ReturnType<typeof mutant>;
 
@@ -39,7 +39,7 @@ export class Enemy {
     if (this.hp <= 0) this.die(dir, head); return d;
   }
   private die(dir: { x: number; z: number }, head: boolean) {
-    this.dead = true; this.freeze = 0; this.rig.die(new THREE.Vector3(dir.x * rnd(2, 4), rnd(1.5, 3), dir.z * rnd(2, 4)), head && this.role !== 'Boss'); this.raid.onKill(this, head);
+    const iced = this.freeze > 0 && this.role !== 'Boss'; this.dead = true; this.freeze = 0; if (iced) this.rig.root.visible = false; this.rig.die(new THREE.Vector3(dir.x * rnd(2, 4), rnd(1.5, 3), dir.z * rnd(2, 4)), head && this.role !== 'Boss'); this.raid.onKill(this, head, iced, dir);
   }
 
   private go(x: number, z: number) { this.path = this.room.nav.path(this.x, this.z, x, z); this.repath = rnd(0.5, 0.9); return this.path.length > 0; }

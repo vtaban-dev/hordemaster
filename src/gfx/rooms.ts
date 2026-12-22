@@ -34,11 +34,13 @@ export const THEMES: Record<BuildingType, Theme> = {
 export interface Spawn { x: number; z: number; ox: number; oz: number; glow: THREE.Mesh; door: THREE.Mesh; open: number }
 export interface Cover { x: number; z: number; low: boolean }
 export interface Door { solid: Solid; group: THREE.Group; leaves: THREE.Mesh[]; lamp: THREE.MeshBasicMaterial | THREE.ShaderMaterial; a: number; b: number; open: number; want: boolean; x: number; z: number; lampMesh: THREE.Mesh }
+/** Where something breakable stands. Its solid goes when it does. */
+export interface PropSpot { kind: 'barrel' | 'cooler'; solid: Solid }
 export interface Room {
   spec: RoomSpec; index: number; x: number; z: number; group: THREE.Group; solids: Solid[]; nav: NavGrid; spawns: Spawn[]; covers: Cover[];
   chest: { x: number; z: number; lid: THREE.Object3D } | null; /** What the raid is after, stacked for the ship. */ haul: { x: number; z: number; load: Haul } | null; theme: Theme;
   /** the pad only: the ship, and what it blocks while it is parked */
-  ship: Ship | null; berth: Solid[];
+  ship: Ship | null; berth: Solid[]; props: PropSpot[];
 }
 
 let worldMat: ReturnType<typeof inkMaterial> | null = null;
@@ -209,13 +211,15 @@ function themed(type: BuildingType, f: Faction): Theme {
   const t = THEMES[type]; if (f.id === 'home') return t; if (type === 'pad') return { ...t, floor: f.floor, wall: f.wall, paint: f.paint, trim: f.trim, accent: f.accent, light: f.light, fog: f.land.fog };
   const mix = (a: string, b: string, k: number) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString(); return { ...t, floor: mix(t.floor, f.floor, 0.5), wall: mix(t.wall, f.wall, 0.6), trim: f.trim, paint: f.paint, light: mix(t.light, f.light, 0.5) };
 }
+/** A room with a job to do is lit by its furnace, over a quiet floor: what matters stands out. */
+const FURNACE = { floor: '#474250', light: '#ffb884', fill: '#4a7cf4', fog: '#43203c', accent: '#ff7a1e' };
 export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Faction = FACTIONS.home, stage?: number): Room {
-  const t = themed(spec.type, owner), rand = rng(seed * 31 + index * 977), b = new Builder(spec.type, t, rand, owner.id), { shell, kit } = b, open = spec.type === 'pad';
+  const goal = spec.goal, base = themed(spec.type, owner), t = goal ? { ...base, ...FURNACE } : base, rand = rng(seed * 31 + index * 977), b = new Builder(spec.type, t, rand, owner.id), { shell, kit } = b, open = spec.type === 'pad';
   const { x, z } = roomCenter(spec.q, spec.r), walls: Solid[] = [], group = new THREE.Group(); group.position.set(x, 0, z);
   // flat side k faces 60k degrees; a 6-sided cylinder has its first corner on +Z, so turn it by zero to get corners at 30 + 60k
-  shell.geo(FLOOR, { color: t.floor, panel: 1, gloss: 0.8, at: [0, -0.2, 0] });
+  shell.geo(FLOOR, { color: t.floor, panel: goal ? 0.3 : 1, gloss: 0.8, at: [0, -0.2, 0] });
   for (const R of [6.2, 12.5]) for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3, L = R * 1.1547 * 0.92; shell.box(L, 0.012, R > 10 ? 0.35 : 0.2, { color: R > 10 ? t.paint : t.trim, at: [Math.cos(a) * R, 0.001, Math.sin(a) * R], rot: [0, -a + Math.PI / 2, 0] }, 0.005); }
-  let nth = 0; if (!open) dressFloor(shell, { ...t, type: spec.type }, spec.links.map(l => l.side), rand);
+  let nth = 0; if (!open) dressFloor(shell, { ...t, type: spec.type }, spec.links.map(l => l.side), rand, goal ? 0.35 : 1);
   for (let k = 0; k < 6; k++) {
     const a = k * Math.PI / 3, n = sideDir(k), rot = -a + Math.PI / 2, link = spec.links.some(l => l.side === k), h = open ? 2.2 : WALL_H;
     const seg = (off: number, w: number, y0: number, y1: number) => {
@@ -304,11 +308,18 @@ export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Fa
     if (spec.type === 'hq') for (let i = 0; i < 6; i++) if (!spec.links.some(l => l.side === i)) { const n = sideDir(i), d = APOTHEM - 1.3; if (!b.clear(n.x * d, n.z * d, 1.2)) continue; kit.push([n.x * d, 0, n.z * d], [0, -i * Math.PI / 3 - Math.PI / 2, 0]); kit.box(4.6, 0.95, 1.1, { color: t.trim, panel: 0.6, at: [0, 0.48, 0] }, 0.12); kit.box(4.2, 0.08, 0.7, { color: '#8fdcff', glow: 1, at: [0, 1, 0.12], rot: [0.3, 0, 0] }, 0.02); kit.pop(); b.block(n.x * d, n.z * d, -i * Math.PI / 3 - Math.PI / 2, 4.6, 1.1, 1.1); }
   } else for (const [px, pz, r] of [[4.5, 8.5, 0.5], [5.5, -8, -0.6], [10, 6.5, 0.2]]) b.crates(px, pz, r);
 
-  const move = (s: Solid) => ({ ...s, x: s.x + x, z: s.z + z }), solids = [...b.solids.map(move), ...walls], nav = new NavGrid(x, z, solids, APOTHEM);
+  const spots: { kind: PropSpot['kind']; x: number; z: number; r: number; h: number }[] = [];
+  if (goal) {
+    for (let i = 0; i < 3; i++) { const a = (inward + 1 + i * 2) * Math.PI / 3; spots.push({ kind: 'cooler', x: Math.cos(a) * 4.9, z: Math.sin(a) * 4.9, r: 0.72, h: 2.5 }); b.reserve(Math.cos(a) * 4.9, Math.sin(a) * 4.9, 0.9); }
+    // fuel in pairs, so that one lights the next
+    for (let i = 0; i < 5; i++) { const p = find(7, 14, 0.4); if (!p) continue; for (const s of [-0.47, 0.47]) spots.push({ kind: 'barrel', x: p.x - Math.sin(p.a) * s, z: p.z + Math.cos(p.a) * s, r: 0.4, h: 1.15 }); b.reserve(p.x, p.z, 2.6); }
+  }
+  const props = spots.map((p): PropSpot => ({ kind: p.kind, solid: cylSolid(x + p.x, z + p.z, p.r, p.h) }));
+  const move = (s: Solid) => ({ ...s, x: s.x + x, z: s.z + z }), solids = [...b.solids.map(move), ...walls, ...props.map(p => p.solid)], nav = new NavGrid(x, z, solids, APOTHEM);
   const mesh = (k: Kit, cast: boolean) => { const m = new THREE.Mesh(k.build(), inkWorld()); m.castShadow = cast; m.receiveShadow = true; group.add(m); };
   mesh(shell, false); mesh(kit, true);
   if (open) { group.add(lay(emblem(owner.id, 5, t.accent, 0.8), 6, 0, -Math.PI / 2), lay(label(owner.sign, owner.id === 'home' ? 1.6 : 1.1, '#eef2fb', 0.8), 2.2, 11, 0)); }
-  return { spec, index, x, z, group, solids, nav, spawns, theme: t, chest, haul, ship: dock?.ship ?? null, berth: dock?.berth.map(move) ?? [], covers: b.covers.map(c => ({ ...c, x: c.x + x, z: c.z + z })).filter(c => nav.free(c.x, c.z)) };
+  return { spec, index, x, z, group, solids, nav, spawns, theme: t, chest, haul, props, ship: dock?.ship ?? null, berth: dock?.berth.map(move) ?? [], covers: b.covers.map(c => ({ ...c, x: c.x + x, z: c.z + z })).filter(c => nav.free(c.x, c.z)) };
 }
 
 /** Corridor between two rooms with a sliding door in the middle. */

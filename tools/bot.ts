@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { sound } from '../src/audio';
 import type { Input } from '../src/input';
 import type { Enemy } from '../src/raid/enemy';
+import type { Prop } from '../src/raid/props';
 import { Raid } from '../src/raid/raid';
 import { sees } from '../src/raid/world';
 import { PART_SLOTS } from '../src/rules/armor';
@@ -40,6 +41,7 @@ export class Bot {
     }
     if (this.spot) { if ((p.reload <= 0 && p.hp > p.maxHp * 0.6) || near(this.spot) < 0.8) this.spot = p.hp < p.maxHp * 0.5 && raid.time - this.last0 < 6 ? this.spot : null; else { go = this.walk(this.spot); } } else this.last0 = raid.time;
     if (!go) go = this.errand(foes);
+    const q = seen.length ? undefined : this.cooler(); if (q && !go) { const c = raid.camera.position, dir = raid.camera.getWorldDirection(new THREE.Vector3()), dx = q.at.x - c.x, dz = q.at.z - c.z, wy = turn(Math.atan2(dir.x, dir.z), Math.atan2(dx, dz)); this.look(wy, Math.atan2(1.3 - c.y, Math.hypot(dx, dz)) - Math.asin(dir.y), dt); if (Math.abs(wy) < 0.08) input.buttons.add(0); }
     if (go) this.steer(go, !!t, dt);
     // a shot that is about to hit: sometimes seen in time
     for (const q of raid.incoming) { if (this.judged.has(q)) continue; const dx = p.x - q.at.x, dz = p.z - q.at.z, l = Math.hypot(dx, dz); if (l < 7 && (dx * q.dir.x + dz * q.dir.z) / l > 0.97) { this.judged.add(q); if (p.dodgeCd <= 0 && Math.random() < h.dodge * (q.splash ? 2 : 0.5)) this.key('Space'); } }
@@ -47,6 +49,7 @@ export class Bot {
     if (!raid.gun.ammo && !raid.gun.reserve) this.key('KeyE');
     if (raid.near && this.press < 0) { this.press = 0.5; const worst = Math.min(...raid.slots.filter(x => x).map(x => dps(x!.item))); if (dps(raid.near.item) > worst) { const n = raid.slots.findIndex(x => x && dps(x.item) === worst); if (raid.slot === n || raid.slots.filter(x => x).length < raid.holsters) this.key('KeyF'); else this.key('KeyE'); } }
   }
+  private cooler(): Prop | undefined { const p = this.raid.player; return this.raid.props.filter(q => q.kind === 'cooler' && !q.dead).sort((a, b) => Math.hypot(a.at.x - p.x, a.at.z - p.z) - Math.hypot(b.at.x - p.x, b.at.z - p.z))[0]; }
   private last0 = 0;
   private look(yaw: number, pitch: number, dt: number) { const { raid, input } = this, sens = 0.0021 * raid.sensitivity * (raid.camera.fov / 68), cap = this.hand.turn * dt, g = Math.min(1, dt * 11), c = (v: number) => Math.max(-cap, Math.min(cap, v * g)); input.dx = -c(yaw) / sens; input.dy = -c(pitch) / sens; }
   /** Turns a wanted direction into W A S D. */
@@ -60,7 +63,7 @@ export class Bot {
   /** Nobody in sight: hunt, loot, go on, go home. */
   private errand(foes: Enemy[]): { x: number; z: number } | null {
     const { raid } = this, p = raid.player, r = raid.room, near = (e: { x: number; z: number }) => Math.hypot(e.x - p.x, e.z - p.z), g = raid.gun;
-    if (r.state === 'fight') { const e = [...foes].sort((a, b) => near(a) - near(b))[0]; return e ? this.walk(e) : null; }
+    if (r.state === 'fight') { const q = this.cooler(); if (q) return near(q.at) > 9 || !sees({ x: p.x, y: 1.5, z: p.z }, { x: q.at.x + (p.x - q.at.x) / near(q.at), y: 1.3, z: q.at.z + (p.z - q.at.z) / near(q.at) }, raid.solids) ? this.walk(q.at) : null; if (r.overload >= 0) return this.walk(r.room.covers.filter(c => Math.hypot(c.x - r.room.x, c.z - r.room.z) > 11).sort((a, b) => near(a) - near(b))[0]); const e = [...foes].sort((a, b) => near(a) - near(b))[0]; return e ? this.walk(e) : null; }
     if (g.ammo < g.w.magazine * 0.6) this.key('KeyR'); const c = r.room.chest; if (c && !r.looted && raid.cur) return this.walk(c);
     const haul = raid.rooms.find(x => x.room.haul && x.state === 'clear'), next = raid.rooms.findIndex(x => x.state === 'idle');
     if (next < 0 && haul === r) return this.walk(r.room.haul!);
@@ -73,7 +76,7 @@ export class Bot {
   private skills(seen: Enemy[], foes: Enemy[], near: (e: Enemy) => number) {
     if (this.press > 0) return; const { raid } = this, p = raid.player, ok = (id: string) => { const k = raid.skills.find(x => x.id === id); return !!k && k.ready <= raid.time && p.sta >= k.cost; }, use = (n: number) => { this.press = 0.7; this.key(`Digit${n}`); };
     const close = foes.filter(e => near(e) < 9).length, d = near(seen[0]);
-    if (p.hp < p.maxHp * 0.45 && ok('heal')) use(1); else if (close >= 3 && ok('frost')) use(3); else if (seen.length >= 3 && p.hp < p.maxHp * 0.75 && ok('shield')) use(6); else if (seen.length >= 2 && d > 7 && ok('grenade')) use(2); else if (seen.length >= 3 && d > 7 && ok('fire')) use(4); else if (seen.length >= 3 && ok('rage')) use(5);
+    if (p.hp < p.maxHp * 0.45 && ok('heal')) use(1); else if (close >= 3 && ok('frost')) use(3); else if (seen.length >= 3 && p.hp < p.maxHp * 0.75 && ok('shield')) use(6); else if (seen.length >= 2 && d > 7 && ok('grenade')) use(2); else if (seen.length >= 3 && d > 7 && ok('fire')) use(4); else if (seen.length >= 3 && ok('rage')) use(5); else if (seen.length >= 2 && ok('dive')) use(8);
   }
 }
 const turn = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a)), gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(6.283 * Math.random());
@@ -93,7 +96,7 @@ export function play(spec: RaidSpec, s: GameState, hm: Dev, hand?: ConstructorPa
 export function player(level: number, suit: string, partLevel: number, rarity = 0): GameState {
   const s = newGame(0); while (playerLevel(s) < level) s.xp += 100; const gun = (cls: string) => WEAPONS.filter(w => w.cls === cls && w.playerLevel <= level).sort((a, b) => b.meta - a.meta)[0];
   s.weapons = ['SMG', 'Shotgun', 'MG', 'Pistol'].map(gun).filter(x => x).slice(0, 2).map((w, i) => ({ uid: 900 + i, alias: w.alias, rarity: Math.min(2, level >> 1), mods: { damage: [0, 0.1, 0.2][Math.min(2, level >> 1)] } })); s.equipped = [900, 901, null, null].map((x, i) => i < s.weapons.length ? x : null);
-  s.skills = Object.fromEntries((['heal', 'grenade', 'frost', 'fire', 'rage', 'shield', 'mine'] as const).slice(0, 2 + level).map(k => [k, Math.min(5, 1 + (level >> 2))]));
+  s.skills = Object.fromEntries((['heal', 'grenade', 'frost', 'fire', 'rage', 'shield', 'mine'] as const).slice(0, 2 + level).map(k => [k, Math.min(5, 1 + (level >> 2))])); s.skills.dive = 1;
   s.parts = PART_SLOTS.map((slot, i) => ({ uid: 800 + i, slot, suit, level: partLevel, rarity })); s.worn = Object.fromEntries(PART_SLOTS.map((x, i) => [x, 800 + i])) as GameState['worn']; return s;
 }
 export { baseSpec, gear, NPC_BASES };

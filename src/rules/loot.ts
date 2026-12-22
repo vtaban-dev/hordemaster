@@ -2,7 +2,16 @@ import { T, WEAPONS, weapon, type Weapon } from './data';
 import { pick, type Rng } from './rng';
 
 export type Mod = 'damage' | 'rate' | 'magazine' | 'accuracy' | 'reload';
-export interface WeaponItem { uid: number; alias: string; rarity: number; mods: Partial<Record<Mod, number>> }
+export interface WeaponItem { uid: number; alias: string; rarity: number; mods: Partial<Record<Mod, number>>; /** What it does that no other gun does. */ power?: Power }
+
+export type Power = 'bounce' | 'cryo' | 'toss';
+export const POWERS: Record<Power, { name: string; text: string; alias: string; color: string }> = {
+  bounce: { name: 'The Rumor', text: 'Bullets bounce on to the next mutant', alias: 'HeavySMG_Mk1', color: '#ffe14a' },
+  cryo: { name: 'Cold Shoulder', text: 'Freezes. Frozen mutants shatter', alias: 'LightShotgun_Mk1', color: '#7fe0ff' },
+  toss: { name: 'Hot Potato', text: 'Reload throws it like a grenade', alias: 'BurstPistol_Mk1', color: '#ff7a2a' },
+};
+export const POWER_IDS = Object.keys(POWERS) as Power[];
+export const specialWeapon = (power: Power): WeaponItem => ({ uid: 0, alias: POWERS[power].alias, rarity: 3, mods: { damage: 0.2 }, power });
 
 const MODS: Mod[] = ['damage', 'rate', 'magazine', 'accuracy', 'reload'];
 const PREFIX: Record<Mod, string> = { damage: 'Angry', rate: 'Twitchy', magazine: 'Greedy', accuracy: 'Honest', reload: 'Slippery' };
@@ -46,6 +55,7 @@ export function dps(item: WeaponItem) {
   return s.damage * s.pellets * s.burst * s.rate * (s.pellets > 1 ? 0.5 : s.accuracy);
 }
 export function itemName(item: WeaponItem) {
+  if (item.power) return POWERS[item.power].name;
   const top = MODS.filter(m => m !== 'damage' && item.mods[m]).sort((a, b) => item.mods[b]! - item.mods[a]!)[0];
   return (item.rarity > 1 ? `${PREFIX[top ?? 'damage']} ` : '') + weapon(item.alias).name;
 }

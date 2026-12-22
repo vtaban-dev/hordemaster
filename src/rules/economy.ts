@@ -33,7 +33,7 @@ export function newGame(now: number, seed = 20140925): GameState {
     buildings: [b(1, 'pad', -1, 0, 0), b(2, 'forge', 0, 0, 1), b(3, 'hq', 0, 1, 0), b(4, 'workshop', -1, 1, 0), b(5, 'lab', 1, -1, 2)],
     weapons: [makeWeapon(r, 10, 'BalancedSMG_Mk1', 0), makeWeapon(r, 11, 'BalancedPistol_Mk1', 1)], equipped: [10, 11, null, null],
     ...suitUp(['BalancedProtection_Mk1'], 'BalancedProtection_Mk1', 12),
-    skills: { heal: 1, grenade: 1, frost: 1, shield: 1 }, techs: ['Research_1', 'Research_A'], mutants: {}, jobs: {},
+    skills: { heal: 1, grenade: 1, frost: 1, shield: 1, dive: 1 }, techs: ['Research_1', 'Research_A'], mutants: {}, jobs: {},
     quest: 0, progress: 0, cleared: {}, rivalSeed: 1,
     settings: { music: 0.5, sfx: 0.8, sensitivity: 1, quality: 'high' },
   };
@@ -50,8 +50,8 @@ export function deserialize(text: string | null): GameState | null {
   if (!text) return null;
   try {
     const s = JSON.parse(text) as Partial<GameState> & { armors?: string[]; armor?: string };
-    // bases saved before the shield and the mines existed get them too
-    if (s?.skills) { s.skills.shield ??= 1; if ((s.quest ?? 0) >= 4) s.skills.mine ??= 1; }
+    // bases saved before the shield, the mines and the dive existed get them too
+    if (s?.skills) { s.skills.shield ??= 1; s.skills.dive ??= 1; if ((s.quest ?? 0) >= 4) s.skills.mine ??= 1; }
     // suits used to be one piece
     if (s && !s.parts) { const suits = s.armors ?? ['BalancedProtection_Mk1'], uid = s.nextId ?? 20, making = s.jobs?.workshop?.target; if (making && armor(making)) { suits.push(making); delete s.jobs!.workshop; } Object.assign(s, suitUp(suits, s.armor ?? suits[0], uid)); s.nextId = uid + suits.length * 4; delete s.armors; delete s.armor; }
     return s?.v === 1 && Array.isArray(s.buildings) && s.res && Array.isArray(s.weapons) ? s as GameState : null;

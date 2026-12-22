@@ -89,3 +89,8 @@ Mechatronic,Droid,2,,no,Turret,1,,,15750000,,21600,15,0,,760,10,7,210,
 Mechatronic,Droid,3,,no,Turret,2,,,40500000,,64800,20,0,,1190,10,7,270,
 Mechatronic,Droid,4,,no,Turret,2,,,66000000,,129600,25,0,,1585,10,8,330,
 Mechatronic,Droid,5,,no,Turret,3,,,117000000,,604800,30,0,,2185,10,8,390,
+Hordemaster,Slow Dive,1,Skill_Slow_Dive,no,,,,,100000,100000,300,2.4,0,,25,12,1,50,Added for this version: leap and shoot while the world slows down.
+Hordemaster,Slow Dive,2,Skill_Slow_Dive,no,,,,,900000,900000,1800,2.8,0,,25,12,1,88,Added for this version: leap and shoot while the world slows down.
+Hordemaster,Slow Dive,3,Skill_Slow_Dive,no,,,,,2550000,2550000,3600,3.2,0,,25,12,3,126,Added for this version: leap and shoot while the world slows down.
+Hordemaster,Slow Dive,4,Skill_Slow_Dive,no,,,,,8200000,8200000,10800,3.6,0,,25,12,5,164,Added for this version: leap and shoot while the world slows down.
+Hordemaster,Slow Dive,5,Skill_Slow_Dive,no,,,,,15150000,15150000,21600,4,0,,25,12,7,202,Added for this version: leap and shoot while the world slows down.

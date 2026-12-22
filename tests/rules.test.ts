@@ -5,6 +5,8 @@ import { clampDR, mutantDR, playerDR } from '../src/rules/combat';
 import { BUILDINGS, levelOf, NPC_BASES, QUESTS, SKILLS, TECHS, WEAPONS } from '../src/rules/data';
 import { autoRotate, isValid, links, makeTerrain } from '../src/rules/layout';
 import * as eco from '../src/rules/economy';
+import { deserialize, newGame, serialize } from '../src/rules/economy';
+import { itemName, POWER_IDS, POWERS, specialWeapon, stats } from '../src/rules/loot';
 import { baseSpec, playerSpec, rivalBases } from '../src/rules/raidspec';
 
 test('damage formula matches every row of the 2014 Attack Test sheet', () => {
@@ -99,3 +101,13 @@ function isValidSpec(spec: ReturnType<typeof baseSpec>) {
     && spec.rooms.filter(r => r.type === 'hq').length === 1
     && spec.rooms.every(r => r.links.every(l => spec.rooms[l.to].links.some(b => b.side === (l.side + 3) % 6)));
 }
+
+test('special guns keep their power, name and price through a save', () => {
+  for (const p of POWER_IDS) { const w = specialWeapon(p), s = newGame(0); expect(itemName(w)).toBe(POWERS[p].name); expect(stats(w).damage).toBeGreaterThan(0); s.weapons.push({ ...w, uid: 99 }); expect(deserialize(serialize(s))!.weapons.at(-1)!.power).toBe(p); }
+});
+test('only the first forge of Miners 1 asks for the furnace', () => {
+  expect(NPC_BASES.flatMap(b => baseSpec(b).rooms.filter(r => r.goal).map(r => `${b.name} ${r.type}`))).toEqual(['Miners 1 forge']);
+});
+test('games saved before the slow dive existed get it', () => {
+  const s = newGame(0); delete s.skills.dive; expect(deserialize(serialize(s))!.skills.dive).toBe(1); expect(SKILLS.dive.map(l => l.duration)).toEqual([2.4, 2.8, 3.2, 3.6, 4]);
+});
