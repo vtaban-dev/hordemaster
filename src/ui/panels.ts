@@ -1,9 +1,9 @@
 import type { Spot } from '../gfx/atlas';
 import { HUE } from '../gfx/buildings';
 import { canFull, touch, viaHomeScreen } from '../mobile';
-import { ARMORS, BUILDINGS, BUILDING_INFO, clock, GUARD_ROLES, guardCapacity, levelOf, MUTANTS, mutant, NPC_BASES, QUESTS, RES, SKILL_IDS, SKILL_INFO, SKILLS, short, TECHS, WEAPONS, type BuildingType, type Cost } from '../rules/data';
+import { ARMORS, BUILDINGS, BUILDING_INFO, clock, GUARD_ROLES, guardCapacity, levelOf, MUTANTS, mutant, NPC_BASES, RES, SKILL_IDS, SKILL_INFO, SKILLS, short, TECHS, weapon, WEAPONS, type BuildingType, type Cost } from '../rules/data';
 import { MAX_PART_LEVEL, markOf, PART_NAME, PART_SLOTS, partCost, partName, partScrap, partStats, partUpgrade, type ArmorPart, type Look, type PartSlot } from '../rules/armor';
-import { bagSize, canBuild, defence, gear, guardLoad, lookOf, nightLeft, partBag, partBlock, wornPart, levelOfType, maxHealth, maxStamina, missing, mutantBlock, playerLevel, produceBlock, questDone, questProgress, scrapValue, seconds, skillBlock, speedUpCost, speedUpOffer, storageCap, stored, techBlock, upgradeBlock, VIEWS, weaponSlots, type Building, type GameState, type JobKind, type RaidOutcome, type RaidResult, starsOf, STAR_GOLD } from '../rules/economy';
+import { bagSize, canBuild, defence, gear, guardLoad, lookOf, nightLeft, partBag, partBlock, wornPart, levelOfType, maxHealth, maxStamina, missing, mutantBlock, playerLevel, produceBlock, questDone, questOf, questProgress, scrapValue, seconds, skillBlock, speedUpCost, speedUpOffer, storageCap, stored, techBlock, upgradeBlock, VIEWS, weaponSlots, type Building, type GameState, type JobKind, type RaidOutcome, type RaidResult, starsOf, STAR_GOLD } from '../rules/economy';
 import { BOSS_EVERY, dayName, nightGold, PRIZE_WAVE, rowAfter, ruleOf, tonight } from '../rules/night';
 import { aims, starCount } from '../rules/stars';
 import { isBossBase } from '../rules/bosses';
@@ -49,9 +49,9 @@ export const signs = (s: GameState) => s.buildings.map(b => `<div class="sign" d
 const starRow = (mask: number) => `<u class="stars">${[1, 2, 4].map(b => `<i class="${mask & b ? 'on' : ''}">${icon('star')}</i>`).join('')}</u>`;
 export function questCard(s: GameState) {
   if (s.revenge) return `<h3>${icon('skull')}${esc(s.revenge.name)} wants revenge</h3><p>Level ${s.revenge.level}, on the way to your base. Your guards fight at your side.</p><div class="row">${btn('defend', 'Defend', { cls: 'gold' })}${btn('payoff', `Pay ${T.raid.defend.plunder * 100}%`, { cls: 'ghost' })}</div>`;
-  const q = QUESTS[s.quest]; if (!q) return `<h3>${icon('star')}All quests done</h3><p>The desert is yours. Rivals keep coming, though.</p>`;
-  const done = questDone(s), n = Math.min(q.goal, questProgress(s));
-  return `<h3>${icon('star')}${esc(q.name)}</h3><p>${esc(q.text)}</p>${done ? btn('claim', `Claim ${price(q.reward)}`, { cls: 'gold' }) : `<p class="hint">${icon('arrow')}${esc(q.hint)}${q.goal > 1 ? ` <b>${n}/${q.goal}</b>` : ''}</p>`}`;
+  const q = questOf(s); if (!q) return `<h3>${icon('star')}All quests done</h3><p>The desert is yours. Rivals keep coming, though.</p>`;
+  const done = questDone(s), n = Math.min(q.goal, questProgress(s)), r = q.reward, prize = r.gun ? { pic: weaponPicture(r.gun, r.rarity!), name: weapon(r.gun).name, kind: rare(r.rarity!), color: rarityColor(r.rarity!) } : r.part ? { pic: piecePicture(r.part, r.suit!, 1), name: partName({ uid: 0, slot: r.part, suit: r.suit!, level: 1, rarity: 0 }), kind: rare(r.rarity!), color: rarityColor(r.rarity!) } : r.skill ? { pic: '', name: SKILL_INFO[r.skill].name, kind: 'New skill', color: SKILL_INFO[r.skill].color } : null;
+  return `<h3>${icon('star')}${esc(q.name)}</h3>${done ? '' : `<p>${esc(q.text)}</p>`}${prize ? `<div class="gift" style="--c:${prize.color}">${prize.pic ? `<img src="${prize.pic}" alt="">` : icon(r.skill as Icon)}<span><small>${prize.kind}</small>${esc(prize.name)}</span></div>` : ''}${done ? btn('claim', `Claim ${price(r)}`, { cls: 'gold' }) : `<p class="hint">${icon('arrow')}${esc(q.hint)}${q.goal > 1 ? ` <b>${n}/${q.goal}</b>` : ''}</p>`}`;
 }
 /** The daily invitation at the base, once the first base has fallen. */
 export function nightCard(s: GameState, now: number) {

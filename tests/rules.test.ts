@@ -113,6 +113,7 @@ test('job chests give the missing powers first, then newer guns', () => {
   const r = () => 0.5, all = prizes(r, [], 1, true); expect(all.map(w => w.power)).toEqual(POWER_IDS); expect(prizes(r, all.slice(0, 2), 1, false).map(w => w.power)).toEqual(['toss']);
   const later = prizes(r, all, 9, true); expect(later).toHaveLength(1); expect(stats(later[0]).meta).toBeGreaterThan(stats(all.find(w => w.power === later[0].power)!).meta);
 });
-test('games saved before the slow dive existed get it', () => {
-  const s = newGame(0); delete s.skills.dive; expect(deserialize(serialize(s))!.skills.dive).toBe(1); expect(SKILLS.dive.map(l => l.duration)).toEqual([2.4, 2.8, 3.2, 3.6, 4]);
+test('a base from before the quests were rebalanced starts over', () => {
+  const s = newGame(0); expect(deserialize(serialize(s))).toEqual(s); expect(deserialize(JSON.stringify({ ...s, v: 1 }))).toBeNull();
 });
+

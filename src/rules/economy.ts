@@ -1,11 +1,11 @@
 import { isBossBase } from './bosses';
 import {
-  armor, BUILDINGS, BUILDING_INFO, GUARD_ROLES, guardCapacity, healthAt, levelOf, MUTANTS, mutant, QUESTS, RES, SKILLS, SKILL_INFO,
+  type Quest, armor, BUILDINGS, BUILDING_INFO, GUARD_ROLES, guardCapacity, healthAt, levelOf, MUTANTS, mutant, QUESTS, RES, SKILLS, SKILL_INFO,
   staminaAt, T, TECHS, weapon, type BuildingType, type Cost, type GuardRole, type Res, type SkillId, NPC_BASES, type NpcBase,
 } from './data';
 import { gearOf, MAX_PART_LEVEL, PART_NAME, PART_SLOTS, partCost, partName, partScrap, partUpgrade, rollPart, type ArmorPart, type Look, type PartSlot } from './armor';
 import { fits, makeTerrain, type Placed } from './layout';
-import { makeWeapon, stats, type WeaponItem } from './loot';
+import { makeWeapon, type WeaponItem } from './loot';
 import { rivalBases } from './raidspec';
 import { rng } from './rng';
 import { nightGold, PRIZE_WAVE, rowAfter, type NightLog } from './night';
@@ -19,7 +19,7 @@ export type View = 'behind' | 'shoulder' | 'wide' | 'first';
 /** Camera views of a raid, in the order the view key goes through them. */
 export const VIEWS: { id: View; name: string }[] = [{ id: 'behind', name: 'Behind' }, { id: 'shoulder', name: 'Shoulder' }, { id: 'wide', name: 'Wide' }, { id: 'first', name: 'FPS' }];
 export interface GameState {
-  v: 1; seed: number; nextId: number; xp: number;
+  v: 2; seed: number; nextId: number; xp: number;
   res: Record<Res | 'gold', number>;
   buildings: Building[];
   weapons: WeaponItem[]; equipped: (number | null)[];
@@ -35,7 +35,7 @@ export function newGame(now: number, seed = 20140925): GameState {
   const b = (id: number, type: BuildingType, q: number, r: number, rot: number): Building => ({ id, type, q, r, rot, level: 1, since: now, guards: {} });
   const r = rng(seed);
   return {
-    v: 1, seed, nextId: 20, xp: 0, res: { ...T.economy.startResources },
+    v: 2, seed, nextId: 20, xp: 0, res: { ...T.economy.startResources },
     // pad -> forge -> HQ, with the workshop and the lab hanging off the sides
     buildings: [b(1, 'pad', -1, 0, 0), b(2, 'forge', 0, 0, 1), b(3, 'hq', 0, 1, 0), b(4, 'workshop', -1, 1, 0), b(5, 'lab', 1, -1, 2)],
     weapons: [makeWeapon(r, 10, 'BalancedSMG_Mk1', 0), makeWeapon(r, 11, 'BalancedPistol_Mk1', 1)], equipped: [10, 11, null, null],
@@ -56,12 +56,9 @@ export const serialize = (s: GameState) => JSON.stringify(s);
 export function deserialize(text: string | null): GameState | null {
   if (!text) return null;
   try {
-    const s = JSON.parse(text) as Partial<GameState> & { armors?: string[]; armor?: string };
-    // bases saved before the shield, the mines and the dive existed get them too
-    if (s?.skills) { s.skills.shield ??= 1; s.skills.dive ??= 1; if ((s.quest ?? 0) >= 4) s.skills.mine ??= 1; }
-    // suits used to be one piece
-    if (s && !s.parts) { const suits = s.armors ?? ['BalancedProtection_Mk1'], uid = s.nextId ?? 20, making = s.jobs?.workshop?.target; if (making && armor(making)) { suits.push(making); delete s.jobs!.workshop; } Object.assign(s, suitUp(suits, s.armor ?? suits[0], uid)); s.nextId = uid + suits.length * 4; delete s.armors; delete s.armor; }
-    return s?.v === 1 && Array.isArray(s.buildings) && s.res && Array.isArray(s.weapons) ? s as GameState : null;
+    // a base from before the quests were rebalanced starts over
+    const s = JSON.parse(text) as Partial<GameState>;
+    return s?.v === 2 && Array.isArray(s.buildings) && s.res && Array.isArray(s.weapons) ? s as GameState : null;
   } catch { return null; }
 }
 
@@ -121,7 +118,6 @@ function finish(s: GameState, j: Job): void {
       const uid = s.nextId++;
       s.weapons.push(makeWeapon(rng(uid * 7919 + s.seed), uid, j.target, T.economy.producedRarity));
     }
-    notify(s, 'produce', j.target);
   }
   if (j.kind === 'mutant') { const r = j.target as GuardRole; s.mutants[r] = (s.mutants[r] ?? 0) + 1; }
 }
@@ -158,7 +154,7 @@ export function collect(s: GameState, b: Building, now: number): number {
   if (take <= 0) return 0;
   s.res[kind] += take;
   b.since = now - (have - take) / perMs(b);
-  notify(s, 'collect', b.type);
+  if (questOf(s)?.type === 'collect' && questOf(s)!.target === b.type) s.progress++;
   return take;
 }
 
@@ -358,12 +354,9 @@ export function applyRaid(s: GameState, r: RaidResult): RaidOutcome {
   return { levelBefore, levelAfter: playerLevel(s), scrapped, parts, stars };
 }
 
-export function notify(s: GameState, type: 'collect' | 'produce', target: string) {
-  const q = QUESTS[s.quest];
-  if (q?.type === type && q.target === target) s.progress++;
-}
+export const questOf = (s: GameState) => QUESTS[s.quest] as Quest | undefined;
 export function questProgress(s: GameState): number {
-  const q = QUESTS[s.quest];
+  const q = questOf(s);
   if (!q) return 0;
   switch (q.type) {
     case 'raid': return s.cleared[q.target] ?? 0;
@@ -371,23 +364,19 @@ export function questProgress(s: GameState): number {
     case 'upgrade': return levelOfType(s, q.target as BuildingType);
     case 'research': return s.techs.includes(q.target) ? 1 : 0;
     case 'mutant': return s.mutants[q.target as GuardRole] ?? 0;
-    case 'equip': return s.weapons.some(w => s.equipped.includes(w.uid) && stats(w).cls === q.target) ? 1 : 0;
+    case 'equip': return s.weapons.some(w => s.equipped.includes(w.uid) && w.alias === q.target) ? 1 : 0;
     case 'guard': return s.buildings.reduce((a, b) => a + GUARD_ROLES.reduce((x, r) => x + (b.guards[r] ?? 0), 0), 0);
-    case 'produce': return Math.max(s.progress, s.weapons.some(w => w.alias === q.target) ? 1 : 0);
     default: return s.progress;
   }
 }
-export const questDone = (s: GameState) => !!QUESTS[s.quest] && questProgress(s) >= QUESTS[s.quest].goal;
+export const questDone = (s: GameState) => { const q = questOf(s); return !!q && questProgress(s) >= q.goal; };
 export function claimQuest(s: GameState) {
-  if (!questDone(s)) return null;
-  const q = QUESTS[s.quest];
-  grant(s, q.reward);
-  s.xp += q.reward.xp ?? 0;
-  s.quest++;
-  s.progress = 0;
-  // Mines, Fireball and Rage arrive as rewards, so the seven shipped skills open one by one.
-  if (q.id === 4) s.skills.mine ??= 1;
-  if (q.id === 7) s.skills.fire ??= 1;
-  if (q.id === 11) s.skills.rage ??= 1;
+  const q = questOf(s); if (!q || !questDone(s)) return null;
+  const { gun, part, suit, rarity = 0, skill, xp = 0 } = q.reward;
+  grant(s, q.reward); s.xp += xp; s.quest++; s.progress = 0;
+  // a prize is never scrapped, not even when the racks are full
+  if (gun) { const uid = s.nextId++; s.weapons.push(makeWeapon(rng(s.seed + uid), uid, gun, rarity)); }
+  if (part) s.parts.push({ uid: s.nextId++, slot: part, suit: suit!, level: Math.min(5, 1 + Math.floor((playerLevel(s) - 1) / 3)) + 1, rarity });
+  if (skill) s.skills[skill] ??= 1;
   return q;
 }

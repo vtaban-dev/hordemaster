@@ -52,12 +52,12 @@ test('the quest line can be played from first to last', () => {
       case 'upgrade': upgradeTo(s, q.target as BuildingType, q.goal); break;
       case 'research': while (!s.techs.includes(q.target)) { const goal = TECHS.find(t => t.alias === q.target)!, first = goal.needs && !s.techs.includes(goal.needs) ? goal.needs : q.target; expect(eco.research(s, first, now), first).toBeNull(); finish(s); } break;
       case 'mutant': expect(eco.researchMutant(s, q.target as GuardRole, now)).toBeNull(); finish(s); break;
-      case 'produce': expect(eco.produce(s, q.target, now)).toBeNull(); finish(s); break;
-      case 'equip': expect(eco.equip(s, 0, s.weapons.at(-1)!.uid)).toBeNull(); break;
+      case 'equip': expect(eco.produce(s, q.target, now)).toBeNull(); finish(s); expect(eco.equip(s, 0, s.weapons.at(-1)!.uid)).toBeNull(); break;
       case 'guard': for (const b of s.buildings) for (let i = 1; i <= q.goal && eco.setGuards(s, b, 'Grunt', i) === null; i++); break;
     }
     expect(eco.questDone(s), q.name).toBe(true);
-    expect(eco.claimQuest(s)).toBe(q);
+    const guns = s.weapons.length, parts = s.parts.length; expect(eco.claimQuest(s)).toBe(q);
+    expect([s.weapons.length - guns, s.parts.length - parts]).toEqual([q.reward.gun ? 1 : 0, q.reward.part ? 1 : 0]); if (q.reward.skill) expect(s.skills[q.reward.skill]).toBe(1);
   }
 });
 
@@ -67,13 +67,6 @@ test('an upgrade keeps what the building already made', () => {
   const end = s.jobs.build!.end, before = eco.stored(forge, end);
   eco.tick(s, end);
   expect(eco.stored(forge, end)).toBeCloseTo(before);
-});
-
-test('an old save with armor on the workbench gets that armor', () => {
-  const { parts: _p, worn: _w, ...rest } = eco.newGame(0);
-  const s = eco.deserialize(JSON.stringify({ ...rest, armors: ['BalancedProtection_Mk1'], armor: 'BalancedProtection_Mk1', jobs: { workshop: { kind: 'workshop', target: 'Restoration_Mk1', label: 'x', start: 0, end: 5 } } }))!;
-  expect(s.jobs.workshop).toBeUndefined();
-  expect(s.parts.filter(p => p.suit === 'Restoration_Mk1')).toHaveLength(4);
 });
 
 test('every desert has room for the whole base', () => {

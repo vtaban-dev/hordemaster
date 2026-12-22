@@ -76,13 +76,3 @@ test('raids bring pieces home and never lose one', () => {
   expect(new Set([...s.parts.map(p => p.uid), ...s.weapons.map(w => w.uid)]).size).toBe(s.parts.length + s.weapons.length);
 });
 
-test('a save with whole suits becomes a save with pieces', () => {
-  const { parts, worn, ...rest } = eco.newGame(0);
-  const s = eco.deserialize(JSON.stringify({ ...rest, nextId: 50, armors: ['BalancedProtection_Mk1', 'Restoration_Mk1'], armor: 'Restoration_Mk1' }))!;
-  expect(parts).toHaveLength(4); expect(worn.chest).toBeGreaterThan(0);
-  expect(s.parts).toHaveLength(8);
-  expect(s.nextId).toBe(58);
-  expect(eco.gear(s).defense).toBeCloseTo(12.6);
-  expect('armor' in s).toBe(false);
-  expect(eco.deserialize(eco.serialize(s))).toEqual(s);
-});

@@ -1,3 +1,4 @@
+import type { PartSlot } from './armor';
 import { parseCsv } from './csv';
 import weaponsCsv from '../data/weapons.csv?raw';
 import mutantsCsv from '../data/mutants.csv?raw';
@@ -251,8 +252,8 @@ export const NPC_BASES: NpcBase[] = [];
 /* ---------- quests ---------- */
 export interface Quest {
   id: number; name: string; text: string; hint: string;
-  type: 'raid' | 'collect' | 'build' | 'upgrade' | 'produce' | 'equip' | 'research' | 'mutant' | 'guard';
-  target: string; goal: number; reward: Cost & { xp?: number };
+  type: 'raid' | 'collect' | 'build' | 'upgrade' | 'equip' | 'research' | 'mutant' | 'guard';
+  target: string; goal: number; reward: Cost & { xp?: number; /** Something to hold: a gun by alias, a piece of a suit, or a skill. */ gun?: string; part?: PartSlot; suit?: string; rarity?: number; skill?: SkillId };
 }
 export const QUESTS = quests as Quest[];
 
