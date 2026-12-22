@@ -1,5 +1,6 @@
 import { touch } from '../mobile';
 import * as THREE from 'three';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 
 const QUAD_VS = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
@@ -80,14 +81,16 @@ class Depthful {
   render(r: THREE.WebGLRenderer, color: THREE.Texture, info: THREE.Texture, tan: THREE.Vector2) { const u = this.mat.uniforms; u.tColor.value = color; u.tInfo.value = info; u.uTan.value.copy(tan); r.setRenderTarget(this.target); r.render(this.scene, this.cam); return this.target.texture; }
 }
 
-/** Scene -> colour + normal/distance -> bloom -> ink lines, fog and grade -> screen. */
+/** Scene -> colour + normal/distance -> bloom -> ink lines, fog and grade -> smooth edges -> screen. */
 export class Pipeline {
   readonly renderer: THREE.WebGLRenderer;
   private target: THREE.WebGLRenderTarget;
   private bloom = new Bloom(); private depthful = new Depthful();
   private quadScene = new THREE.Scene();
   private quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  private scale = 1; private fine = false;
+  /** The finished picture before its edges are smoothed: ink is drawn per pixel, after the scene's own antialiasing. */
+  private inked = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false }); private smooth = new THREE.ShaderMaterial({ ...FXAAShader, uniforms: THREE.UniformsUtils.clone(FXAAShader.uniforms), depthTest: false, depthWrite: false, blending: THREE.NoBlending }); private smoothScene = new THREE.Scene();
+  private scale = 1; private fine = false; /** Contact shadows and floor reflections: the first thing a slow phone gives up. */ private rich = true;
   private slow = 0;
   private quality: 'high' | 'low' = 'high';
   readonly look: THREE.ShaderMaterial;
@@ -178,6 +181,7 @@ export class Pipeline {
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.look);
     quad.frustumCulled = false;
     this.quadScene.add(quad);
+    const last = new THREE.Mesh(quad.geometry, this.smooth); last.frustumCulled = false; this.smoothScene.add(last);
     this.resize();
     addEventListener('resize', () => this.resize());
   }
@@ -188,27 +192,29 @@ export class Pipeline {
     return t;
   }
 
-  setQuality(q: 'high' | 'low') { if (q !== this.quality) { this.quality = q; this.scale = 1; this.resize(); } }
+  setQuality(q: 'high' | 'low') { if (q !== this.quality) { this.quality = q; this.scale = 1; this.rich = true; this.resize(); } }
 
   /** Full sharpness for a scene that is mostly one figure close up. */
   close(on: boolean) { if (on !== this.fine) { this.fine = on; this.resize(); } }
 
   resize() {
     // a phone's page is laid out larger than its screen, and its chip is smaller
-    const high = this.quality === 'high', cap = touch ? (high ? 1.5 : 1) : high ? 2 : 1;
-    this.renderer.setPixelRatio(this.fine ? (touch ? 1.5 : 2) : Math.min(devicePixelRatio, cap) * this.scale);
+    const high = this.quality === 'high', cap = touch ? (high ? 1.6 : 1.2) : high ? 2 : 1;
+    this.renderer.setPixelRatio(this.fine ? 2 : Math.min(devicePixelRatio, cap) * this.scale);
     this.renderer.setSize(innerWidth, innerHeight, false);
+    if (touch) this.look.uniforms.uLine.value = Math.max(0.8, this.renderer.getPixelRatio() * 0.55); // fewer pixels must not mean fatter ink
     const s = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     this.target.dispose();
-    this.target = this.makeTarget(Math.max(2, s.x), Math.max(2, s.y));
+    this.target = this.makeTarget(Math.max(2, s.x), Math.max(2, s.y)); this.inked.setSize(Math.max(2, s.x), Math.max(2, s.y)); this.smooth.uniforms.resolution.value.set(1 / Math.max(2, s.x), 1 / Math.max(2, s.y));
     this.bloom.setSize(Math.max(2, s.x), Math.max(2, s.y)); this.depthful.target.setSize(Math.max(2, s.x >> 1), Math.max(2, s.y >> 1));
   }
 
-  /** Drops the resolution a step when the machine cannot hold the frame rate. */
+  /** Takes work off a machine that cannot hold the frame rate: on phones the costly shading first, then the resolution, a step at a time. */
   watch(dt: number) {
     if (dt > 0.09) { this.slow = 1 / 60; return; } // a loading hitch or a hidden tab, not a slow machine
     this.slow = this.slow * 0.99 + dt * 0.01;
-    if (this.slow > 1 / 42 && this.scale > (touch ? 0.55 : 0.75) && document.visibilityState === 'visible') { this.scale -= 0.12; this.slow = 1 / 60; this.resize(); }
+    if (this.slow <= 1 / 42 || document.visibilityState !== 'visible') return;
+    if (touch && this.rich) { this.rich = false; this.slow = 1 / 60; } else if (this.scale > 0.75) { this.scale -= 0.12; this.slow = 1 / 60; this.resize(); }
   }
 
   render(scene: THREE.Scene, camera: THREE.Camera, dt: number, output: THREE.WebGLRenderTarget | null = null) {
@@ -218,15 +224,16 @@ export class Pipeline {
     r.setClearColor(0x000000, 0);
     r.clear();
     r.render(scene, camera);
-    const u = this.look.uniforms, cam = camera as THREE.PerspectiveCamera, deep = this.quality === 'high' && !output && cam.isPerspectiveCamera;
+    const u = this.look.uniforms, cam = camera as THREE.PerspectiveCamera, deep = this.quality === 'high' && this.rich && !output && cam.isPerspectiveCamera;
     if (cam.isPerspectiveCamera) { const t = Math.tan(cam.fov * Math.PI / 360); u.uTan.value.set(t * cam.aspect, t); u.uCam.value.setFromMatrix4(cam.matrixWorld); }
     u.uDepthful.value = deep ? 1 : 0; if (deep) u.tDepthful.value = this.depthful.render(r, this.target.textures[0], this.target.textures[1], u.uTan.value);
     u.tBloom.value = this.bloom.render(r, this.target.textures[0], this.target.width, this.target.height);
     u.tColor.value = this.target.textures[0]; u.tInfo.value = this.target.textures[1];
     u.uPx.value.set(1 / this.target.width, 1 / this.target.height);
     u.uTime.value += dt;
-    r.setRenderTarget(output);
+    r.setRenderTarget(output ?? this.inked);
     r.render(this.quadScene, this.quadCam);
+    if (!output) { this.smooth.uniforms.tDiffuse.value = this.inked.texture; r.setRenderTarget(null); r.render(this.smoothScene, this.quadCam); }
   }
 
   /** Renders a small transparent picture of one object, in the same ink: drawn at twice the size of the result and shrunk, so every edge is smooth. `sharp` is pixels of the result per unit. */

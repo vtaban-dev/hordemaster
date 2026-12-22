@@ -3,13 +3,22 @@ export const touch = matchMedia('(pointer: coarse)').matches || (import.meta.env
 type Nav = Navigator & { standalone?: boolean }; type Turn = ScreenOrientation & { lock?(o: string): Promise<void> };
 /** Started from the home screen, so there is no browser bar to get rid of. */
 const app = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || !!(navigator as Nav).standalone;
-/** iPhones refuse full screen to pages and iPads leave it on a swipe down, so there the home screen is the way. */
 const apple = touch && 'standalone' in navigator;
-export const canFull = !app && !apple && document.fullscreenEnabled, homeScreenHint = apple && !app;
-export async function fullScreen(on = !document.fullscreenElement) {
-  if (!canFull || on === !!document.fullscreenElement) return;
-  try { if (on) { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); if (touch) await (screen.orientation as Turn).lock?.('landscape'); } else await document.exitFullscreen(); } catch { /* the browser said no; the game plays the same in a window */ }
+/** Safari before 16.4 only knows full screen by its old names. */
+type Old<T> = T & { webkitFullscreenEnabled?: boolean; webkitFullscreenElement?: Element | null; webkitExitFullscreen?(): void; webkitRequestFullscreen?(): void };
+const doc = document as Old<Document>, root = document.documentElement as Old<HTMLElement>, full = () => !!(doc.fullscreenElement ?? doc.webkitFullscreenElement);
+/** iPhones refuse full screen to every page, in every browser; there the game has to be opened from the home screen. */
+const iphone = /iPhone|iPod/.test(navigator.userAgent);
+export const canFull = !app && !iphone && !!(doc.fullscreenEnabled ?? doc.webkitFullscreenEnabled), viaHomeScreen = (apple || iphone) && !app && !canFull;
+export async function fullScreen(on = !full()) {
+  if (!canFull || on === full()) return;
+  try {
+    if (!on) await (doc.exitFullscreen ? doc.exitFullscreen() : doc.webkitExitFullscreen?.());
+    else { await (root.requestFullscreen ? root.requestFullscreen({ navigationUI: 'hide' }) : root.webkitRequestFullscreen?.()); if (touch) await (screen.orientation as Turn | undefined)?.lock?.('landscape'); }
+  } catch { /* the browser said no; the game plays the same in a window */ }
 }
+/** Starting to play goes full screen by itself, except on an iPad: a swipe down leaves it there, so that stays a choice. */
+export const playFull = () => { if (touch && !apple) void fullScreen(true); };
 export const upright = () => touch && innerHeight > innerWidth;
 
 /** A phone held sideways is about 390 pixels high, too few for the interface. The page is laid out 520 high and the browser scales it down as a whole. */

@@ -1,5 +1,5 @@
 import './ui/style.css';
-import { canFull, fullScreen, homeScreenHint, touch, upright } from './mobile';
+import { canFull, fullScreen, playFull, touch, viaHomeScreen, upright } from './mobile';
 import { sound } from './audio';
 import { BaseScene } from './gfx/basescene';
 import { Departure } from './gfx/departure';
@@ -49,7 +49,7 @@ function live() {
 }
 
 /* ---------- screens ---------- */
-function title() { screen = 'title'; stage ??= new Stage(pipe, lookOf(s)); overlay = `<section class="title"><div class="logo"><img class="emblem" src="${import.meta.env.BASE_URL}emblem.svg" alt=""><h1><img src="${import.meta.env.BASE_URL}title.svg" alt="Hordemaster"></h1><small>Raid. Build. Raise a horde.</small></div><div class="col"><button class="btn big gold" data-act="${started ? 'continue' : 'new'}">${started ? 'Continue' : 'Start raid'}</button>${started ? '<button class="btn ghost" data-act="new">New game</button>' : ''}${canFull ? `<button class="btn ghost" data-act="full">${icon('full')}Full screen</button>` : homeScreenHint ? '<p class="hint">For full screen, tap Share, then Add to Home Screen.</p>' : ''}</div></section>`; sound.playMusic('base'); draw(); }
+function title() { screen = 'title'; stage ??= new Stage(pipe, lookOf(s)); overlay = `<section class="title"><div class="logo"><img class="emblem" src="${import.meta.env.BASE_URL}emblem.svg" alt=""><h1><img src="${import.meta.env.BASE_URL}title.svg" alt="Hordemaster"></h1><small>Raid. Build. Raise a horde.</small></div><div class="col"><button class="btn big gold" data-act="${started ? 'continue' : 'new'}">${started ? 'Continue' : 'Start raid'}</button>${started ? '<button class="btn ghost" data-act="new">New game</button>' : ''}${canFull || viaHomeScreen ? `<button class="btn ghost" data-act="full">${icon('full')}Full screen</button>` : ''}</div></section>`; sound.playMusic('base'); draw(); }
 function home() { raid?.dispose(); raid = null; input.active = false; input.unlock(); overlay = ''; screen = 'base'; stage = null; base ??= new BaseScene(s, pipe); open = ''; paused = false; sound.playMusic('base'); save(); draw(); }
 /** Out of the gate and into the ship. A drill stays at home, so it starts at once. */
 function attack(spec: RaidSpec) {
@@ -70,6 +70,8 @@ function pause(on: boolean) { if (screen !== 'raid' || raid?.ride) return; pause
 if (touch) { touchControls(hud.el, input, () => pause(true)); const away = () => { if ((document.hidden || upright()) && raid && !paused) pause(true); }; document.addEventListener('visibilitychange', away); addEventListener('resize', away); }
 input.onUnlock = () => { if (raid && screen === 'raid' && !raid.ride) pause(true); };
 
+const steps = el('dialog', 'steps', '<h2>Full screen on iPhone</h2><p>Safari and Chrome cannot hide their bars on an iPhone. Opened from the home screen, the game has none.</p><ol><li>Tap <b>Share</b>. On newer iPhones it is inside the <b>•••</b> menu.</li><li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li><li>Open <b>Hordemaster</b> from the home screen.</li></ol><p>Progress there may be separate from this browser.</p><form method="dialog"><button class="btn gold">Got it</button></form>'); ui.append(steps);
+
 /* ---------- actions ---------- */
 const at = (id: string) => s.buildings.find(b => b.id === +id)!;
 const done = (error: string | null | undefined, ok = '', sfx: 'ok' | 'build' = 'ok') => { if (error) { say(error, true); sound.play('no'); } else { if (ok) say(ok); sound.play(sfx); save(); } };
@@ -87,9 +89,9 @@ const ACT: Record<string, (arg: string) => void> = {
   slot: a => { view.slot = +a; view.part = ''; }, part: a => { view.part = a as PartSlot; }, equip: a => done(equip(s, view.slot, +a), 'Equipped'), wear: a => done(wear(s, +a), 'Armor on'), uppart: a => begin(upgradePart(s, +a, Date.now()), 'Upgrade'), scrappart: a => done(scrapPart(s, +a), 'Scrapped'), scrap: a => done(scrap(s, +a), 'Scrapped'),
   pick: a => { view.pick = a; }, attack: a => attack(baseSpec(a[0] === 'r' ? rivals(s)[+a.slice(1)] : NPC_BASES[+a.slice(1)], a[0] === 'r')), drill: () => attack(playerSpec(s)),
   claim: () => { const q = claimQuest(s); if (q) { sound.play('level'); say(`${q.name} complete`); save(); } }, quality: a => { s.settings.quality = a as 'high'; applySettings(); save(); if (paused) pause(true); },
-  full: () => void fullScreen(), reset: () => ACT.new(''), resume: () => { pause(false); void input.lock(); }, retreat: () => { paused = false; raid!.end(false); },
+  full: () => { if (viaHomeScreen) steps.showModal(); else void fullScreen(); }, reset: () => ACT.new(''), resume: () => { pause(false); void input.lock(); }, retreat: () => { paused = false; raid!.end(false); },
 };
-ui.addEventListener('click', e => { sound.unlock(); const t = (e.target as HTMLElement).closest<HTMLElement>('[data-act]'); if (!t) { if (e.target === modal && open) { open = ''; draw(); } return; } if (t.dataset.why) { say(t.dataset.why, true); sound.play('no'); return; } sound.play('click'); if (touch && ['new', 'continue', 'attack', 'resume'].includes(t.dataset.act!)) void fullScreen(true); ACT[t.dataset.act!](t.dataset.arg ?? ''); if (screen !== 'raid') draw(); });
+ui.addEventListener('click', e => { sound.unlock(); const t = (e.target as HTMLElement).closest<HTMLElement>('[data-act]'); if (!t) { if (e.target === modal && open) { open = ''; draw(); } return; } if (t.dataset.why) { say(t.dataset.why, true); sound.play('no'); return; } sound.play('click'); if (['new', 'continue', 'attack', 'resume'].includes(t.dataset.act!)) playFull(); ACT[t.dataset.act!](t.dataset.arg ?? ''); if (screen !== 'raid') draw(); });
 ui.addEventListener('input', e => { const t = e.target as HTMLInputElement, k = t.dataset.set as 'music'; if (!k) return; s.settings[k] = +t.value; applySettings(); save(); });
 
 /* ---------- loadout: drag turns the hero ---------- */
@@ -120,7 +122,7 @@ let last = performance.now(), slowT = 0, manual = false;
 function wardrobe(dt: number) {
   const free = modal.querySelector('.turn')?.getBoundingClientRect(); locker ??= new Locker(pipe); locker.dress(lookOf(s), view.part ? undefined : s.weapons.find(w => w.uid === s.equipped[view.slot])); locker.look(view.part || 'gun'); locker.frame(dt, free?.left ?? 0, free?.right ?? innerWidth);
 }
-function frame(dt: number) { pipe.close(screen === 'base' && open === 'loadout'); if (screen === 'title') stage!.frame(dt); else if (screen === 'base') { sound.space('open'); if (open === 'loadout') wardrobe(dt); else base!.frame(dt, Date.now()); } else if (screen === 'leave') { leaving?.update(dt); leaving?.render(dt); } else if (raid) { if (!paused && screen === 'raid') { raid.update(dt); input.endFrame(); } raid.render(dt); } if ((slowT += dt) > 0.25) { slowT = 0; if (screen === 'base') { finishJobs(); draw(); } } }
+function frame(dt: number) { pipe.close(screen === 'title' || (screen === 'base' && open === 'loadout')); if (screen === 'title') stage!.frame(dt); else if (screen === 'base') { sound.space('open'); if (open === 'loadout') wardrobe(dt); else base!.frame(dt, Date.now()); } else if (screen === 'leave') { leaving?.update(dt); leaving?.render(dt); } else if (raid) { if (!paused && screen === 'raid') { raid.update(dt); input.endFrame(); } raid.render(dt); } if ((slowT += dt) > 0.25) { slowT = 0; if (screen === 'base') { finishJobs(); draw(); } } }
 function loop() { requestAnimationFrame(loop); const n = performance.now(), dt = Math.min(0.05, (n - last) / 1000); pipe.watch((n - last) / 1000); last = n; if (!manual) frame(dt); }
 applySettings(); title(); loop();
 if (import.meta.env.DEV) Object.assign(window, { hm: { get s() { return s; }, get raid() { return raid; }, get base() { return base; }, get leaving() { return leaving; }, attack, input, pipe, hud, ACT, draw, set manual(v: boolean) { manual = v; }, step(n: number, dt = 1 / 60, each?: (i: number) => void) { for (let i = 0; i < n && raid && screen === 'raid'; i++) { each?.(i); raid.update(dt); input.endFrame(); } raid?.render(dt); } } });
