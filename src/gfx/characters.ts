@@ -63,7 +63,7 @@ function dress(p: Parts, { plate, steel, deep, trim, glow, shape }: Style, level
   const spike = (k: Kit, from: [number, number, number], to: [number, number, number], r: number, color: string) => k.pipe(from, to, r, { color, ...on }, 0.002, 6);
   if (shape === 'heavy') {
     f.shell(sym([[0.05, 0.245], [0.15, 0.225], [0.165, 0.185], [0.05, 0.196]]), 0.03, { color: steel, rim: trim, R: 0.112, q: 1.2 }); f.shell(sym([[0.05, 0.04], [0.09, 0.03], [0.075, -0.025], [0.03, -0.035]]), 0.03, { color: plate, rim: trim, R: 0.108, q: 1.2 });
-    c.shell(sym([[0.16, 0.71], [0.27, 0.66], [0.3, 0.54]]), 0.034, { color: plate, rim: trim, R: 0.19, rot: [0, Math.PI, 0] }); both(s => c.shell([[-0.06, 0.65], [0.05, 0.62], [0.07, 0.53], [-0.07, 0.53]], 0.03, { color: steel, rim: trim, R: 0.19, rot: [0, s * 1.25, 0], scale: [s, 1, 1] }));
+    both(s => { c.shell([[0.05, 0.67], [0.16, 0.71], [0.27, 0.66], [0.3, 0.54], [0.08, 0.54], [0.05, 0.58]], 0.034, { color: plate, rim: trim, R: 0.19, rot: [0, Math.PI, 0], scale: [s, 1, 1] }); c.shell([[0.1, 0.645], [0.2, 0.655], [0.2, 0.632], [0.1, 0.622]], 0.006, { color: deep, R: 0.223, rot: [0, Math.PI, 0], scale: [s, 1, 1] }); }); both(s => c.shell([[-0.06, 0.65], [0.05, 0.62], [0.07, 0.53], [-0.07, 0.53]], 0.03, { color: steel, rim: trim, R: 0.19, rot: [0, s * 1.25, 0], scale: [s, 1, 1] }));
     pad.box(0.28, 0.07, 0.33, { color: plate, ...on, at: [0.05, 0.165, 0], rot: [0, 0, -0.25] }, 0.03, 0.8); pad.box(0.2, 0.02, 0.34, { color: trim, ...on, at: [0.055, 0.14, 0], rot: [0, 0, -0.25] }, 0.008); pad.box(0.05, 0.19, 0.29, { color: steel, ...on, at: [0.225, 0.0, 0], rot: [0, 0, 0.14] }, 0.02, [1, 0.8]);
     l.shell([[-0.1, 0.06], [0.1, 0.06], [0.13, -0.08], [0.05, -0.24], [-0.05, -0.24], [-0.13, -0.08]], 0.03, { color: steel, rim: trim, R: 0.145, flare: -0.05, rot: [0, H + 0.4, 0] });
     t.shell([[-0.1, -0.05], [0.1, -0.05], [0.12, -0.2], [0.05, -0.31], [-0.05, -0.31], [-0.12, -0.2]], 0.03, { color: plate, rim: trim, R: 0.175, rot: [0, 1.5, 0] }); g.box(0.13, 0.05, 0.09, { color: steel, ...on, at: [0, 0.075, 0.165], rot: [-0.35, 0, 0] }, 0.018, 0.8);
@@ -100,7 +100,7 @@ function dress(p: Parts, { plate, steel, deep, trim, glow, shape }: Style, level
   if (level > 3) { // bolted armor
     f.shell(sym([[0.042, 0.045], [0.085, 0.04], [0.075, -0.02], [0.03, -0.035]]), 0.018, { color: steel, rim: trim, R: 0.113, q: 1.2 }); c.shell(sym([[0.06, 0.15], [0.105, 0.11], [0.09, 0.0], [0.045, -0.03]]), 0.024, { color: steel, rim: trim, R: 0.24, q: 0.84, flare: -0.1 });
     pad.box(0.05, 0.17, 0.27, { color: steel, ...on, at: [0.215, 0.0, 0], rot: [0, 0, 0.16] }, 0.018, [1, 0.82]); pad.box(0.054, 0.025, 0.275, { color: trim, ...on, at: [0.222, -0.05, 0], rot: [0, 0, 0.16] }, 0.008); t.shell([[-0.08, -0.13], [0.07, -0.11], [0.09, -0.21], [0.04, -0.29], [-0.05, -0.29], [-0.08, -0.2]], 0.022, { color: plate, rim: trim, R: 0.176, rot: [0, 0.35, 0] });
-    f.shell(sym([[0.11, 0.1], [0.12, 0.02], [0.08, -0.03]]), 0.024, { color: steel, rim: trim, R: 0.136, rot: [0, Math.PI, 0] }); both(s => { c.shell([[-0.09, 0.3], [0.09, 0.3], [0.08, 0.14], [-0.02, 0.08], [-0.08, 0.14]], 0.03, { color: plate, rim: trim, R: 0.285, q: 0.86, flare: -0.15, rot: [0, s * H, 0], scale: [s, 1, 1] }); h.box(0.06, 0.13, 0.12, { color: steel, ...on, at: [s * 0.275, 0.03, 0.02], rot: [0, 0, s * 0.2] }, 0.02, 0.85); });
+    both(s => f.shell([[0.05, 0.07], [0.115, 0.085], [0.12, 0.02], [0.08, -0.03], [0.05, -0.02]], 0.02, { color: steel, rim: trim, R: 0.142, rot: [0, Math.PI, 0], scale: [s, 1, 1] })); both(s => { c.shell([[-0.09, 0.3], [0.09, 0.3], [0.08, 0.14], [-0.02, 0.08], [-0.08, 0.14]], 0.03, { color: plate, rim: trim, R: 0.285, q: 0.86, flare: -0.15, rot: [0, s * H, 0], scale: [s, 1, 1] }); h.box(0.06, 0.13, 0.12, { color: steel, ...on, at: [s * 0.275, 0.03, 0.02], rot: [0, 0, s * 0.2] }, 0.02, 0.85); });
     l.shell(sym([[0.05, 0.09], [0.085, 0.03], [0.05, -0.05]]), 0.032, { color: plate, rim: trim, R: 0.115, rot: [0, Math.PI, 0] }); g.shell([[-0.06, -0.04], [0.06, -0.02], [0.07, -0.16], [0.02, -0.3], [-0.04, -0.29], [-0.07, -0.15]], 0.026, { color: plate, rim: trim, R: 0.142, flare: -0.13, rot: [0, 1.6, 0] });
   }
   if (level > 5) { // broad blades, swept back
@@ -113,7 +113,7 @@ function dress(p: Parts, { plate, steel, deep, trim, glow, shape }: Style, level
     for (const y of [-0.02, -0.07, -0.12]) l.box(0.02, 0.018, 0.1, { ...lit(1.6), at: [0.122 + y * 0.1, y, 0.03] }, 0.005); g.shell(sym([[0.055, -0.13], [0.068, -0.13], [0.05, -0.33], [0.04, -0.33]]), 0.01, { ...lit(1.5), R: 0.143, flare: -0.125 }); t.shell([[-0.1, -0.11], [-0.075, -0.11], [-0.06, -0.3], [-0.08, -0.3]], 0.01, { ...lit(1.5), R: 0.172, rot: [0, 0.35, 0] });
   }
   if (level > 7) { // the heavy outer layer
-    f.box(0.03, 0.09, 0.26, { color: trim, ...on, at: [0, 0.3, -0.04], rot: [-0.25, 0, 0] }, 0.01, [0.6, 0.55]); c.shell(sym([[0.2, 0.7], [0.29, 0.64], [0.28, 0.54]]), 0.03, { color: plate, rim: trim, R: 0.2, rot: [0, Math.PI, 0] }); both(s => { c.shell([[0.03, 0.44], [0.2, 0.44], [0.24, 0.37], [0.13, 0.33], [0.05, 0.35]], 0.022, { color: plate, rim: trim, R: 0.325, q: 0.82, prof: [[0.3, 0.026], [0.42, 0.032], [0.515, -0.045]], scale: [s, 1, 1] }); h.shell([[-0.09, 0.02], [0.08, 0.02], [0.1, -0.12], [0.03, -0.27], [-0.05, -0.27], [-0.1, -0.12]], 0.024, { color: plate, rim: trim, R: 0.3, q: 0.9, flare: 0.3, rot: [0, s * H, 0], scale: [s, 1, 1] }); });
+    f.box(0.03, 0.09, 0.26, { color: trim, ...on, at: [0, 0.3, -0.04], rot: [-0.25, 0, 0] }, 0.01, [0.6, 0.55]); both(s => { c.shell([[0.055, 0.66], [0.2, 0.7], [0.29, 0.64], [0.28, 0.54], [0.09, 0.54], [0.055, 0.58]], 0.03, { color: plate, rim: trim, R: 0.2, rot: [0, Math.PI, 0], scale: [s, 1, 1] }); c.shell([[0.11, 0.655], [0.2, 0.675], [0.2, 0.655], [0.11, 0.635]], 0.006, { color: deep, R: 0.229, rot: [0, Math.PI, 0], scale: [s, 1, 1] }); }); both(s => { c.shell([[0.03, 0.44], [0.2, 0.44], [0.24, 0.37], [0.13, 0.33], [0.05, 0.35]], 0.022, { color: plate, rim: trim, R: 0.325, q: 0.82, prof: [[0.3, 0.026], [0.42, 0.032], [0.515, -0.045]], scale: [s, 1, 1] }); h.shell([[-0.09, 0.02], [0.08, 0.02], [0.1, -0.12], [0.03, -0.27], [-0.05, -0.27], [-0.1, -0.12]], 0.024, { color: plate, rim: trim, R: 0.3, q: 0.9, flare: 0.3, rot: [0, s * H, 0], scale: [s, 1, 1] }); });
     pad.box(0.3, 0.05, 0.3, { color: plate, ...on, at: [0.07, 0.185, 0], rot: [0, 0, -0.3] }, 0.022, 0.75); pad.box(0.31, 0.018, 0.31, { color: trim, ...on, at: [0.065, 0.158, 0], rot: [0, 0, -0.3] }, 0.008, 0.95); l.shell([[-0.1, 0.0], [0.08, 0.02], [0.11, -0.08], [0.05, -0.21], [-0.05, -0.21], [-0.1, -0.1]], 0.024, { color: plate, rim: trim, R: 0.155, flare: -0.12, rot: [0, H + 0.5, 0] });
     t.shell([[-0.09, -0.12], [0.09, -0.12], [0.1, -0.24], [0.04, -0.33], [-0.05, -0.33], [-0.1, -0.22]], 0.026, { color: plate, rim: trim, R: 0.185, rot: [0, 1.45, 0] }); g.box(0.022, 0.2, 0.1, { color: trim, ...on, at: [0.165, -0.2, -0.05], rot: [0.25, 0.4, 0] }, 0.009, [0.7, 0.4]);
   }
@@ -147,6 +147,8 @@ function hero(style = SUITS.BalancedProtection_Mk1, level = 1): [Dims, Parts] {
     h.shell([[-0.095, 0.045], [0.085, 0.045], [0.105, -0.05], [0.05, -0.13], [-0.045, -0.14], [-0.1, -0.06]], 0.03, { color: plate, R: 0.25, q: 0.9, flare: 0.32, rot: [0, s * H, 0], scale: [s, 1, 1] });
     h.box(0.1, 0.11, 0.075, { color: deep, at: [s * 0.12, 0.0, -0.205] }, 0.02); h.box(0.104, 0.035, 0.08, { color: copper, at: [s * 0.12, 0.04, -0.206] }, 0.01);
   });
+  h.shell(sym([[0.05, 0.128], [0.062, 0.075], [0.04, 0.012]]), 0.016, { color: steel, rim: copper, R: 0.23, q: 0.84, rot: [0, Math.PI, 0] }); h.shell(sym([[0.018, 0.095], [0.022, 0.072], [0.012, 0.045]]), 0.006, { color: dark, R: 0.246, q: 0.84, rot: [0, Math.PI, 0] });
+  h.shell(sym([[0.072, -0.02], [0.08, -0.085], [0.042, -0.142]]), 0.014, { color: plate, rim: copper, R: 0.228, q: 0.86, flare: 0.1, rot: [0, Math.PI, 0] }); both(s => { h.box(0.03, 0.045, 0.012, { color: steel, gloss: 0.8, at: [s * 0.12, 0.018, -0.248] }, 0.005); h.shell([[0.205, 0.115], [0.225, 0.115], [0.225, 0.03], [0.205, 0.03]], 0.006, { color: dark, R: 0.231, q: 0.84, rot: [0, Math.PI, 0], scale: [s, 1, 1] }); });
   // trunk: a thick waist under a wide chest
   c.tube([[-0.06, 0.196, 0.164], [0.05, 0.2, 0.164], [0.18, 0.234, 0.176], [0.34, 0.262, 0.18], [0.45, 0.24, 0.16], [0.55, 0.12, 0.11]], { color: suit, gloss: 0.5 }, 20);
   c.shell(sym([[0.068, 0.055], [0.113, 0.03], [0.085, -0.03], [0.05, -0.05]]), 0.03, { color: steel, rim: dark, R: 0.2, q: 0.84 }); c.shell(sym([[0.112, 0.165], [0.15, 0.13], [0.118, 0.06], [0.068, 0.07]]), 0.034, { color: plate, rim: dark, R: 0.21, q: 0.84, flare: -0.12 });
@@ -169,12 +171,23 @@ function hero(style = SUITS.BalancedProtection_Mk1, level = 1): [Dims, Parts] {
     c.tube([[-0.13, 0.03, 0.03], [-0.11, 0.05, 0.05], [0.06, 0.054, 0.054], [0.1, 0.034, 0.034]], { color: deep, gloss: 0.9, at: [s * 0.112, 0.32, -0.318], rot: [0.08, 0, s * 0.1] }, 8, false); c.cyl(0.034, 0.02, { color: '#ff8a28', glow: 2, at: [s * 0.125, 0.19, -0.309], rot: [0.08, 0, s * 0.1] }, 8);
     for (const y of [0.29, 0.36]) c.cyl(0.058, 0.02, { color: copper, at: [s * (0.117 - (y - 0.29) * 0.1), y, -0.318], rot: [0.08, 0, s * 0.1] }, 8);
   });
+  both(s => {
+    const on = { q: 0.82, prof: [[0.18, 0], [0.27, 0.036], [0.42, 0.04], [0.54, -0.035]] as [number, number][], rot: [0, Math.PI, 0] as [number, number, number], scale: [s, 1, 1] as [number, number, number] };
+    c.shell([[0.195, 0.475], [0.27, 0.435], [0.29, 0.35], [0.225, 0.272], [0.195, 0.285]], 0.012, { ...on, color: steel, rim: copper, R: 0.295 }); for (let i = 0; i < 4; i++) c.shell([[0.208, 0.425 - i * 0.032], [0.266 - i * 0.004, 0.41 - i * 0.032], [0.266 - i * 0.004, 0.398 - i * 0.032], [0.208, 0.413 - i * 0.032]], 0.005, { ...on, color: dark, R: 0.306 });
+    c.shell([[0.105, 0.512], [0.165, 0.515], [0.185, 0.492], [0.105, 0.486]], 0.012, { ...on, color: deep, rim: dark, R: 0.295 });
+    c.cyl(0.024, 0.03, { color: copper, at: [s * 0.1, 0.436, -0.309], rot: [0.08, 0, s * 0.1] }, 8); c.pipe([s * 0.1, 0.45, -0.308], [s * 0.088, 0.535, -0.255], 0.015, { color: dark, gloss: 0.7 }, 0.015, 7); c.pipe([s * 0.088, 0.535, -0.255], [s * 0.08, 0.575, -0.165], 0.015, { color: dark, gloss: 0.7 }, 0.015, 7);
+    c.pipe([s * 0.06, 0.2, -0.3], [s * 0.1, 0.1, -0.2], 0.014, { color: dark, gloss: 0.7 }, 0.014, 7); c.pipe([s * 0.1, 0.1, -0.2], [s * 0.1, 0.0, -0.18], 0.014, { color: dark, gloss: 0.7 }, 0.014, 7);
+    for (let i = 0; i < 3; i++) c.shell([[0.05, 0.125 - i * 0.05], [0.15, 0.15 - i * 0.05], [0.15, 0.125 - i * 0.05], [0.05, 0.1 - i * 0.05]], 0.014, { color: rib, R: 0.204, q: 0.84, rot: [0, Math.PI, 0], scale: [s, 1, 1] });
+    for (const y of [0.385, 0.49]) c.cyl(0.011, 0.012, { color: copper, at: [s * 0.052, y, -0.378 + (y - 0.385) * 0.12], rot: [H, 0, 0] }, 6);
+  });
   c.box(0.17, 0.34, 0.15, { color: steel, gloss: 0.8, at: [0, 0.35, -0.29], rot: [0.08, 0, 0] }, 0.04, [1.2, 0.8]); c.box(0.13, 0.13, 0.05, { color: plate, gloss: 0.8, at: [0, 0.43, -0.352], rot: [0.12, 0, 0] }, 0.022, 1.15); c.box(0.085, 0.022, 0.03, { color: yellow, at: [0, 0.445, -0.372], rot: [0.12, 0, 0] }, 0.006);
   for (let i = 0; i < 3; i++) c.box(0.075 - i * 0.008, 0.02, 0.03, { color: cyan, glow: 1.5, at: [0, 0.335 - i * 0.038, -0.362 + i * 0.002], rot: [0.08, 0, 0] }, 0.005); for (let i = 0; i < 4; i++) c.box(0.09, 0.042, 0.06, { color: i % 2 ? deep : steel, gloss: 0.8, at: [0, 0.15 - i * 0.052, -0.186 + i * 0.004] }, 0.014);
   // yoke: ties the shoulders to the neck
   both(s => { c.box(0.24, 0.1, 0.21, { color: steel, gloss: 0.8, at: [s * 0.225, 0.5, -0.03], rot: [0, 0, s * -0.3] }, 0.034, [0.85, 0.7]); c.box(0.13, 0.03, 0.12, { color: copper, gloss: 0.8, at: [s * 0.215, 0.555, -0.035], rot: [0, 0, s * -0.3] }, 0.01); });
   // collar
-  c.tube([[0.5, 0.16, 0.14, 0, -0.005], [0.565, 0.135, 0.125, 0, -0.005], [0.6, 0.128, 0.12, 0, -0.01]], { color: deep, gloss: 0.8 }, 10, false); c.shell(sym([[0.12, 0.665], [0.2, 0.6], [0.2, 0.53]]), 0.026, { color: plate, R: 0.128, rot: [0, Math.PI, 0] });
+  c.tube([[0.5, 0.16, 0.14, 0, -0.005], [0.565, 0.135, 0.125, 0, -0.005], [0.6, 0.128, 0.12, 0, -0.01]], { color: deep, gloss: 0.8 }, 10, false); const rear: [number, number, number] = [0, Math.PI, 0];
+  c.shell(sym([[0.115, 0.65], [0.2, 0.595], [0.2, 0.53]]), 0.014, { color: dark, R: 0.128, rot: rear }); for (let i = 0; i < 3; i++) c.shell(sym([[0.03, 0.642 - i * 0.038], [0.034, 0.612 - i * 0.038]]), 0.024, { color: i % 2 ? deep : steel, rim: dark, R: 0.136, rot: rear });
+  both(s => { c.shell([[0.044, 0.662], [0.118, 0.65], [0.196, 0.592], [0.196, 0.535], [0.044, 0.535]], 0.024, { color: plate, rim: copper, R: 0.138, rot: rear, scale: [s, 1, 1] }); c.shell([[0.07, 0.625], [0.118, 0.615], [0.118, 0.6], [0.07, 0.61]], 0.005, { color: dark, R: 0.161, rot: rear, scale: [s, 1, 1] }); });
   c.tube([[0.5, 0.082, 0.085], [0.6, 0.07, 0.075, 0, 0.0], [0.67, 0.068, 0.072, 0, 0.008]], { color: suit, gloss: 0.5 }, 14);
   helmet(f, plate, steel, dark, copper);
   // shoulders: big stacked plates that curl over and down the arm
@@ -194,6 +207,8 @@ function hero(style = SUITS.BalancedProtection_Mk1, level = 1): [Dims, Parts] {
   t.bulge([0, 0.08, 0], [0, -0.47, 0], 0.145, { color: suit, gloss: 0.5 }, 1.05, 0.6); t.bulge([0.02, -0.05, 0.06], [0.0, -0.42, 0.04], 0.095, { color: rib, gloss: 0.5 }, 0.9, 0.6);
   t.shell([[-0.09, -0.07], [0.06, -0.03], [0.13, -0.08], [0.13, -0.24], [0.07, -0.34], [-0.06, -0.34], [-0.11, -0.22]], 0.034, { color: plate, rim: dark, R: 0.138, bevel: 0.014, rot: [0, 0.35, 0] }); t.shell([[-0.045, -0.12], [0.06, -0.1], [0.075, -0.2], [0.03, -0.27], [-0.04, -0.27], [-0.06, -0.19]], 0.014, { color: steel, rim: copper, R: 0.17, rot: [0, 0.35, 0] });
   t.shell([[-0.08, -0.1], [0.08, -0.1], [0.07, -0.3], [-0.06, -0.33]], 0.026, { color: steel, rim: dark, R: 0.138, rot: [0, 1.75, 0] }); t.shell([[-0.3, -0.355], [0.3, -0.355], [0.3, -0.385], [-0.3, -0.385]], 0.014, { color: copper, R: 0.115 });
+  t.shell(sym([[0.05, -0.12], [0.072, -0.19], [0.045, -0.31]]), 0.022, { color: steel, rim: copper, R: 0.142, rot: [0, Math.PI, 0] }); for (const y of [-0.155, -0.265]) t.shell(sym([[0.17, y], [0.17, y - 0.026]]), 0.014, { color: dark, R: 0.142, rot: [0, Math.PI, 0] });
+  u.shell(sym([[0.035, -0.12], [0.05, -0.17], [0.03, -0.25]]), 0.018, { color: steel, rim: copper, R: 0.1, rot: [0, Math.PI, 0] });
   // knees come to a point, shins are one long keel, boots are plated
   g.bulge([0, 0.05, 0], [0, -0.42, -0.02], 0.1, { color: suit, gloss: 0.5 }, 1.15, 0.36); g.tube([[-0.45, 0.062, 0.07, 0, -0.008], [-0.3, 0.064, 0.074, 0, -0.012]], { color: suit, gloss: 0.5 }, 12);
   g.shell(sym([[0.075, -0.06], [0.118, -0.13], [0.105, -0.3], [0.085, -0.4], [0.05, -0.425]]), 0.028, { color: plate, rim: dark, R: 0.114, flare: -0.125, bevel: 0.012, prof: [[-0.425, 0.008], [-0.34, -0.004], [-0.14, 0.024], [-0.06, 0.01]] });
@@ -201,6 +216,7 @@ function hero(style = SUITS.BalancedProtection_Mk1, level = 1): [Dims, Parts] {
   g.shell(sym([[0.03, 0.155], [0.075, 0.085], [0.095, 0.0], [0.05, -0.1]]), 0.04, { color: plate, rim: copper, R: 0.11, bevel: 0.016, prof: [[-0.1, 0.012], [0.02, 0.034], [0.155, 0.004]] });
   g.shell([[-0.09, 0.02], [0.02, 0.09], [0.07, 0.02], [0.07, -0.16], [0.025, -0.3], [-0.035, -0.31], [-0.085, -0.17]], 0.02, { color: steel, rim: dark, R: 0.114, flare: -0.13, prof: [[-0.31, -0.006], [-0.16, 0.006], [0.09, 0.034]], rot: [0, 1.75, 0] });
   g.shell(sym([[0.07, -0.05], [0.1, -0.13], [0.07, -0.27], [0.035, -0.35]]), 0.022, { color: steel, rim: dark, R: 0.114, flare: -0.13, prof: [[-0.35, -0.006], [-0.14, 0.02], [-0.05, 0.004]], rot: [0, Math.PI, 0] });
+  g.shell(sym([[0.035, -0.09], [0.055, -0.14], [0.036, -0.25], [0.016, -0.3]]), 0.012, { color: plate, rim: copper, R: 0.134, flare: -0.13, prof: [[-0.35, -0.006], [-0.14, 0.02], [-0.05, 0.004]], rot: [0, Math.PI, 0] });
   const ankle = 0.44, b = p.foot = new Kit(); b.push([0, ankle + 0.538 * 0.06, 0], [0, 0, 0], [0.8, 1.06, 0.8]); greave(b, plate, steel, dark, copper);
   dress(p, style, level);
   return [{ hip: 1.02, hipW: 0.115, legU: 0.48, legL: 0.53, chest: 0.14, shoulderW: 0.282, shoulderY: 0.47, armU: 0.31, armL: 0.32, neck: 0.62, scale: 1, hunch: 0.12, hold: [-0.17, 0.27, 0.42], ankle }, p];
@@ -250,7 +266,18 @@ function helmet(k: Kit, plate: string, steel: string, dark: string, copper: stri
     k.shell([[-0.04, 0.17], [0.03, 0.175], [0.045, 0.12], [0.02, 0.06], [-0.03, 0.065], [-0.045, 0.11]], 0.014, { color: steel, rim: dark, R: 0.112, q: 1.05, rot: [0, s * 1.75, 0], scale: [s, 1, 1] });
     k.shell([[-0.016, 0.142], [0.014, 0.142], [0.018, 0.1], [-0.014, 0.1]], 0.006, { color: copper, R: 0.127, q: 1.05, rot: [0, s * 1.75, 0], scale: [s, 1, 1] });
   });
-  k.shell(sym([[0.09, 0.165], [0.13, 0.12], [0.11, 0.045], [0.05, 0.02]]), 0.016, { color: plate, rim: dark, R: 0.1, q, rot: [0, turn, 0] }); k.shell(sym([[0.028, 0.14], [0.04, 0.1], [0.024, 0.055]]), 0.008, { color: steel, rim: copper, R: 0.116, q, rot: [0, turn, 0] });
+// the back of the head, which the player sees all raid: split plates over a dark core, a ridge, vents and a nape guard
+  const back: [number, number, number] = [0, turn, 0], crown: [number, number][] = [[0.17, 0.012], [0.205, 0.008], [0.272, -0.02]];
+  k.shell(sym([[0.1, 0.176], [0.138, 0.12], [0.116, 0.03], [0.06, 0.004]]), 0.008, { color: dark, R: 0.099, q, rot: back });
+  k.shell(sym([[0.018, 0.27], [0.024, 0.22], [0.019, 0.172]]), 0.016, { color: steel, rim: dark, R: 0.101, q, prof: crown, rot: back }); k.shell(sym([[0.007, 0.262], [0.01, 0.22], [0.007, 0.184]]), 0.006, { color: copper, R: 0.117, q, prof: crown, rot: back });
+  k.shell(sym([[0.027, 0.162], [0.034, 0.13], [0.022, 0.1]]), 0.024, { color: steel, rim: copper, R: 0.104, q, rot: back }); k.shell(sym([[0.011, 0.146], [0.014, 0.13], [0.009, 0.115]]), 0.005, { color: dark, R: 0.128, q, rot: back });
+  for (let n = 0; n < 3; n++) k.shell(sym([[0.022 - n * 0.002, 0.09 - n * 0.021], [0.022 - n * 0.002, 0.077 - n * 0.021]]), 0.015, { color: steel, R: 0.104, q, rot: back });
+  k.shell(sym([[0.05, 0.022], [0.066, 0.01], [0.045, -0.014]]), 0.024, { color: copper, rim: dark, R: 0.1, q, rot: back });
+  both(s => {
+    k.shell([[0.03, 0.252], [0.066, 0.24], [0.122, 0.205], [0.134, 0.18], [0.03, 0.18]], 0.012, { color: plate, rim: dark, R: 0.101, q, prof: crown, rot: back, scale: [s, 1, 1] });
+    k.shell([[0.04, 0.166], [0.094, 0.166], [0.134, 0.122], [0.116, 0.046], [0.066, 0.02], [0.032, 0.03], [0.032, 0.094]], 0.019, { color: plate, rim: dark, R: 0.104, q, rot: back, scale: [s, 1, 1] });
+    for (let n = 0; n < 3; n++) k.shell([[0.056, 0.136 - n * 0.024], [0.1 - n * 0.004, 0.126 - n * 0.024], [0.1 - n * 0.004, 0.116 - n * 0.024], [0.056, 0.126 - n * 0.024]], 0.004, { color: dark, R: 0.123, q, rot: back, scale: [s, 1, 1] });
+  });
 }
 
 function grunt(): [Dims, Parts] {
