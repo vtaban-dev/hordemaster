@@ -123,6 +123,49 @@ export class Kit {
     return this.pop();
   }
 
+  /**
+   * Forged armor plate wrapped around the part's Y axis, facing +Z. The outline is drawn flat: x runs along the curve, y is height.
+   * `R` is the radius it hugs, `q` flattens it front to back, `flare` widens it per metre downwards, `prof` pushes it out by height ([y, metres], crisp at each step).
+   */
+  shell(outline: [number, number][], t: number, p: Paint & { R: number; q?: number; flare?: number; prof?: [number, number][]; bevel?: number; rim?: THREE.ColorRepresentation }) {
+    const { R, q = 1, flare = 0, prof = [], bevel = Math.min(0.012, t * 0.6), rim } = p, n = outline.length, pt = outline.map(o => new THREE.Vector2(...o));
+    if (THREE.ShapeUtils.area(pt) < 0) pt.reverse();
+    if (rim) this.shell(grow(pt, 0.009).map((v): [number, number] => [v.x, v.y]), t * 0.6, { ...p, color: rim, rim: undefined });
+    const inner = grow(pt, -bevel), ys = pt.map(v => v.y), y0 = Math.min(...ys), y1 = Math.max(...ys), xs = pt.map(v => v.x), step = R * 0.46;
+    const out = (y: number) => { if (!prof.length) return 0; if (y <= prof[0][0]) return prof[0][1]; for (let i = 1; i < prof.length; i++) if (y <= prof[i][0]) { const [a, u] = prof[i - 1], [b, v] = prof[i]; return u + (v - u) * (y - a) / (b - a); } return prof[prof.length - 1][1]; };
+    // flat facets with hard folds between them, like bent sheet
+    const on = (x: number, y: number, h: number) => { const r = R - flare * y + out(y) + h, i = Math.round(x / step), a = (i - 0.5) * step / R, b = (i + 0.5) * step / R, k = x / step - i + 0.5; return new THREE.Vector3((Math.sin(a) + (Math.sin(b) - Math.sin(a)) * k) * r, y, (Math.cos(a) + (Math.cos(b) - Math.cos(a)) * k) * r * q); };
+    const pos: number[] = [], nor: number[] = [], lit: number[] = [], E = 0.0002;
+    const tri = (v: THREE.Vector3[], m: THREE.Vector3[], l: number[]) => {
+      N.crossVectors(A.subVectors(v[1], v[0]), B.subVectors(v[2], v[0])); if (N.lengthSq() < 1e-16) return;
+      for (const i of N.dot(m[0]) < 0 ? [0, 2, 1] : [0, 1, 2]) { pos.push(v[i].x, v[i].y, v[i].z); nor.push(m[i].x, m[i].y, m[i].z); lit.push(l[i]); }
+    };
+    const cx: number[] = [], cy = prof.map(v => v[0]).filter(y => y > y0 && y < y1); for (let x = (Math.ceil(Math.min(...xs) / step - 0.5) + 0.5) * step; x < Math.max(...xs); x += step) cx.push(x);
+    // the face: cut into cells along the curve and at every step of the profile
+    const cut = (poly: THREE.Vector2[], axis: 'x' | 'y', at: number, keep: number) => { const o: THREE.Vector2[] = []; poly.forEach((c, i) => { const d = poly[(i + 1) % poly.length], a = (c[axis] - at) * keep, b = (d[axis] - at) * keep; if (a >= 0) o.push(c); if (a * b < 0) o.push(c.clone().lerp(d, a / (a - b))); }); return o; };
+    const shade = (y: number) => 0.8 + 0.36 * (y - y0) / (y1 - y0), ex = [-9, ...cx, 9], ey = [-9, ...cy, 9];
+    for (const f of THREE.ShapeUtils.triangulateShape(inner, [])) for (let i = 1; i < ex.length; i++) for (let j = 1; j < ey.length; j++) {
+      let c = f.map(k => inner[k]); for (const [ax, at, s] of [['x', ex[i - 1], 1], ['x', ex[i], -1], ['y', ey[j - 1], 1], ['y', ey[j], -1]] as const) if (c.length) c = cut(c, ax, at, s);
+      if (c.length < 3) continue; const mx = c.reduce((s, v) => s + v.x, 0) / c.length, my = c.reduce((s, v) => s + v.y, 0) / c.length, b = on(mx, my, t), norm = on(mx + E, my, t).sub(b).cross(on(mx, my + E, t).sub(b)).normalize(), back = norm.clone().negate();
+      for (let k = 1; k < c.length - 1; k++) { const w = [c[0], c[k], c[k + 1]]; tri(w.map(v => on(v.x, v.y, t)), [norm, norm, norm], w.map(v => shade(v.y))); tri(w.map(v => on(v.x, v.y, -0.004)), [back, back, back], [0.3, 0.3, 0.3]); }
+    }
+    // bevel and wall: bright where the edge looks up, dark where it looks down
+    for (let i = 0; i < n; i++) {
+      const a = pt[i], b = pt[(i + 1) % n], c = inner[i], d = inner[(i + 1) % n], ts = [0, 1];
+      for (const [u, v] of [[a, b], [c, d]]) { for (const x of cx) { const k = (x - u.x) / (v.x - u.x); if (k > 0 && k < 1) ts.push(k); } for (const y of cy) { const k = (y - u.y) / (v.y - u.y); if (k > 0 && k < 1) ts.push(k); } }
+      ts.sort((x, y) => x - y); const up = (a.x - b.x) / Math.max(1e-6, a.distanceTo(b)), l = up > 0.3 ? 1.55 : up < -0.3 ? 0.7 : 1.25;
+      for (let k = 1; k < ts.length; k++) {
+        const [s0, s1] = [ts[k - 1], ts[k]]; if (s1 - s0 < 1e-5) continue;
+        const row = (u: THREE.Vector2, v: THREE.Vector2, h: number) => [s0, s1].map(s => on(u.x + (v.x - u.x) * s, u.y + (v.y - u.y) * s, h)), r0 = row(a, b, -0.004), r1 = row(a, b, t - bevel), r2 = row(c, d, t);
+        for (const [lo, hi, g] of [[r0, r1, l * 0.62], [r1, r2, l]] as const) {
+          const m = hi[0].clone().sub(lo[0]).cross(lo[1].clone().sub(lo[0])).normalize(), mid = lo[0].clone().add(lo[1]).multiplyScalar(0.5), core = on((a.x + b.x) / 2 + (b.y - a.y), (a.y + b.y) / 2 - (b.x - a.x), t).sub(mid); if (m.dot(core) < 0) m.negate();
+          tri([lo[0], lo[1], hi[1]], [m, m, m], [g, g, g]); tri([lo[0], hi[1], hi[0]], [m, m, m], [g, g, g]);
+        }
+      }
+    }
+    return this.raw(pos, nor, { gloss: 0.8, ...p }, lit);
+  }
+
   /** Pipe between two points. */
   pipe(a: V3, b: V3, r: number, p: Paint = {}, r2 = r, sides = 8) {
     const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b), d = vb.clone().sub(va), len = d.length();
@@ -142,6 +185,13 @@ export class Kit {
   }
 }
 
+/** Moves every edge of a counter-clockwise outline outwards by `d`. */
+function grow(p: THREE.Vector2[], d: number) {
+  return p.map((b, i) => {
+    const a = p[(i + p.length - 1) % p.length], c = p[(i + 1) % p.length], u = b.clone().sub(a).normalize(), v = c.clone().sub(b).normalize(), m = new THREE.Vector2(u.y + v.y, -u.x - v.x).normalize();
+    return b.clone().addScaledVector(m, d / Math.max(0.45, m.x * u.y - m.y * u.x));
+  });
+}
 function compose(at: V3 = [0, 0, 0], rot: V3 = [0, 0, 0], scale: number | V3 = 1) {
   const s = typeof scale === 'number' ? new THREE.Vector3(scale, scale, scale) : new THREE.Vector3(...scale);
   return new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)), s);
