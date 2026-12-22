@@ -8,8 +8,8 @@ const REACH = 50, SWIPE = 2.3;
 export function touchControls(hud: HTMLElement, input: Input, pause: () => void) {
   const move = el('div', 'pad move', '<div class="stick"><i></i><b></b></div>'), look = el('div', 'pad look'), stick = move.querySelector<HTMLElement>('.stick')!, knob = stick.querySelector('b')!, key = (cls: string, name: Icon, label: string, tap = '') => { const b = el('button', `tb ${cls}`, icon(name)); b.setAttribute('aria-label', label); if (tap) b.dataset.tap = tap; hud.append(b); return b; };
   hud.prepend(move, look);
-  const fire = key('fire', 'ammo', 'Fire'), aim = key('aim', 'aim', 'Aim'), stop = key('stop', 'pause', 'Pause'); key('jump', 'jump', 'Jump', 'Space'); key('dodge', 'dodge', 'Dodge', 'AltLeft'); key('view', 'view', 'Change view', 'KeyV'); key('reload', 'reload', 'Reload', 'KeyR'); key('duck', 'crouch', 'Crouch', 'KeyC');
-  hud.querySelector<HTMLElement>('.arms')!.dataset.tap = 'NextGun'; hud.querySelector<HTMLElement>('.near')!.dataset.tap = 'KeyE';
+  const fire = key('fire', 'ammo', 'Fire'), aim = key('aim', 'aim', 'Aim'), stop = key('stop', 'pause', 'Pause'), dodge = key('dodge', 'dodge', 'Dodge, hold to crouch'); key('jump', 'jump', 'Jump', 'Space');
+  hud.querySelector<HTMLElement>('.arms')!.dataset.tap = 'NextGun'; hud.querySelector<HTMLElement>('.arms .ammo')!.dataset.tap = 'KeyR'; hud.querySelector<HTMLElement>('.near')!.dataset.tap = 'KeyE';
   /** Follows one finger from landing to lifting; a second finger on the same control is ignored. */
   const follow = (on: HTMLElement, down: (e: PointerEvent) => void, drag: (e: PointerEvent, dx: number, dy: number) => void, up: () => void) => {
     let id = -1, x = 0, y = 0; const end = (e: PointerEvent) => { if (e.pointerId === id) { id = -1; up(); } };
@@ -25,6 +25,8 @@ export function touchControls(hud: HTMLElement, input: Input, pause: () => void)
   }, rest);
   follow(look, () => undefined, turn, () => undefined);
   follow(fire, () => { input.buttons.add(0); input.clicked.add(0); }, turn, () => { input.buttons.delete(0); });
+  // a tap rolls; a thumb that stays down keeps the hero low until it lifts
+  let low = 0; follow(dodge, () => { input.pressed.add('AltLeft'); low = window.setTimeout(() => { input.pressed.add('ControlLeft'); input.down.add('ControlLeft'); }, 320); }, turn, () => { clearTimeout(low); input.down.delete('ControlLeft'); });
   aim.addEventListener('pointerdown', () => { if (!input.buttons.delete(2)) input.buttons.add(2); });
   stop.addEventListener('click', pause);
   hud.addEventListener('pointerdown', e => { const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tap]'); if (t) input.pressed.add(t.dataset.tap!); });

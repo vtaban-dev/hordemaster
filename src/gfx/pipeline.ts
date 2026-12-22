@@ -1,5 +1,6 @@
 import { touch } from '../mobile';
 import * as THREE from 'three';
+import { Pace, STEPS } from './pace';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 
 const QUAD_VS = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -81,6 +82,13 @@ class Depthful {
   render(r: THREE.WebGLRenderer, color: THREE.Texture, info: THREE.Texture, tan: THREE.Vector2) { const u = this.mat.uniforms; u.tColor.value = color; u.tInfo.value = info; u.uTan.value.copy(tan); r.setRenderTarget(this.target); r.render(this.scene, this.cam); return this.target.texture; }
 }
 
+/** Smoothing the edges softens the paint too: this brings back the contrast between neighbours, held inside their own range so nothing rings or sparkles. */
+const CRISP = FXAAShader.fragmentShader.replace(/gl_FragColor\s*=([^;]+);\s*\}\s*$/, `vec4 px = $1; vec2 o = resolution.xy;
+  vec3 n = texture2D(tDiffuse, vUv + vec2(0.0, o.y)).rgb, s = texture2D(tDiffuse, vUv - vec2(0.0, o.y)).rgb, e = texture2D(tDiffuse, vUv + vec2(o.x, 0.0)).rgb, w = texture2D(tDiffuse, vUv - vec2(o.x, 0.0)).rgb;
+  vec3 low = min(px.rgb, min(min(n, s), min(e, w))), high = max(px.rgb, max(max(n, s), max(e, w)));
+  gl_FragColor = vec4(clamp(px.rgb + (px.rgb * 4.0 - n - s - e - w) * 0.22, low, high), px.a);
+}`);
+
 /** About 2400 x 1350. */
 const MOST_PIXELS = 3.2e6;
 
@@ -92,9 +100,9 @@ export class Pipeline {
   private quadScene = new THREE.Scene();
   private quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   /** The finished picture before its edges are smoothed: ink is drawn per pixel, after the scene's own antialiasing. */
-  private inked = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false }); private smooth = new THREE.ShaderMaterial({ ...FXAAShader, uniforms: THREE.UniformsUtils.clone(FXAAShader.uniforms), depthTest: false, depthWrite: false, blending: THREE.NoBlending }); private smoothScene = new THREE.Scene();
-  private scale = 1; private fine = false; /** Contact shadows and floor reflections: the first thing a slow phone gives up. */ private rich = true;
-  private slow = 0;
+  private inked = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false }); private smooth = new THREE.ShaderMaterial({ ...FXAAShader, fragmentShader: CRISP, uniforms: THREE.UniformsUtils.clone(FXAAShader.uniforms), depthTest: false, depthWrite: false, blending: THREE.NoBlending }); private smoothScene = new THREE.Scene();
+  private readonly pace = new Pace(); private fine = false;
+  private get scale() { return STEPS[this.pace.step].scale; } /** Contact shadows and floor reflections: the first thing a slow machine gives up. */ private get rich() { return STEPS[this.pace.step].rich; }
   private quality: 'high' | 'low' = 'high';
   readonly look: THREE.ShaderMaterial;
 
@@ -138,7 +146,7 @@ export class Pipeline {
           vec4 c = texture2D(tColor, vUv), g = texture2D(tInfo, vUv);
           vec2 screen = vUv / uPx;
           // a pen that presses harder on near things and is never quite steady
-          float w = uClear > 0.5 ? uLine : uLine * (0.75 + 0.7 * noise(screen * 0.018)) * clamp(9.0 / max(g.w, 0.5), 0.75, 1.9);
+          float w = uClear > 0.5 ? uLine : uLine * (0.75 + 0.7 * noise(screen * 0.018)) * clamp(9.0 / max(g.w, 0.5), 0.75, 1.5);
           vec2 o = uPx * w;
           vec4 a = texture2D(tInfo, vUv + o), b = texture2D(tInfo, vUv - o);
           vec4 d = texture2D(tInfo, vUv + vec2(o.x, -o.y)), e = texture2D(tInfo, vUv + vec2(-o.x, o.y));
@@ -188,7 +196,7 @@ export class Pipeline {
     this.resize();
     addEventListener('resize', () => this.resize());
     // the system takes the graphics card away from a page that overloads it: come back lighter
-    canvas.addEventListener('webglcontextrestored', () => { this.scale = 0.64; this.rich = false; this.resize(); });
+    canvas.addEventListener('webglcontextrestored', () => { this.pace.reset(4); this.resize(); });
   }
 
   private makeTarget(w: number, h: number) {
@@ -197,30 +205,26 @@ export class Pipeline {
     return t;
   }
 
-  setQuality(q: 'high' | 'low') { if (q !== this.quality) { this.quality = q; this.scale = 1; this.rich = true; this.resize(); } }
+  setQuality(q: 'high' | 'low') { if (q !== this.quality) { this.quality = q; this.pace.reset(); this.resize(); } }
 
   /** Full sharpness for a scene that is mostly one figure close up. */
   close(on: boolean) { if (on !== this.fine) { this.fine = on; this.resize(); } }
 
   resize() {
     // a phone's page is laid out larger than its screen, and its chip is smaller
-    const high = this.quality === 'high', cap = touch ? (high ? 1.6 : 1.2) : high ? 2 : 1;
+    const high = this.quality === 'high', cap = touch ? (high ? 2 : 1.2) : high ? 2 : 1;
     // a big Retina screen has more pixels than its chip can shade four times over
     this.renderer.setPixelRatio(Math.min(this.fine ? 2 : Math.min(devicePixelRatio, cap), Math.sqrt(MOST_PIXELS / (innerWidth * innerHeight))) * this.scale);
     this.renderer.setSize(innerWidth, innerHeight, false);
-    if (touch) this.look.uniforms.uLine.value = Math.max(0.8, this.renderer.getPixelRatio() * 0.55); // fewer pixels must not mean fatter ink
+    this.look.uniforms.uLine.value = Math.max(0.7, Math.min(1.1, this.renderer.getPixelRatio() * 0.58)); // fewer pixels must not mean fatter ink
     const s = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     this.target.dispose();
     this.target = this.makeTarget(Math.max(2, s.x), Math.max(2, s.y)); this.inked.setSize(Math.max(2, s.x), Math.max(2, s.y)); this.smooth.uniforms.resolution.value.set(1 / Math.max(2, s.x), 1 / Math.max(2, s.y));
     this.bloom.setSize(Math.max(2, s.x), Math.max(2, s.y)); this.depthful.target.setSize(Math.max(2, s.x >> 1), Math.max(2, s.y >> 1));
   }
 
-  /** Takes work off a machine that cannot hold the frame rate: on phones the costly shading first, then the resolution, a step at a time. */
-  watch(dt: number) {
-    this.slow = this.slow * 0.99 + Math.min(dt, 0.15) * 0.01; // one loading hitch barely counts, a handful of very slow frames in a row does
-    if (this.slow <= 1 / 42 || document.visibilityState !== 'visible') return;
-    if (this.rich && (touch || this.scale < 0.7)) { this.rich = false; this.slow = 1 / 60; } else if (this.scale > 0.55) { this.scale -= 0.12; this.slow = 1 / 60; this.resize(); }
-  }
+  /** Keeps the frame rate by giving up looks, and takes them back when it can (gfx/pace.ts). */
+  watch(dt: number) { if (document.visibilityState === 'visible' && this.pace.frame(dt)) this.resize(); }
 
   render(scene: THREE.Scene, camera: THREE.Camera, dt: number, output: THREE.WebGLRenderTarget | null = null) {
     const r = this.renderer;

@@ -59,7 +59,7 @@ export function inkMaterial(world: boolean, scale = world ? 0.11 : 0.9): InkMate
         #ifdef INK_WORLD
           diffuseColor.rgb *= mix(1.0, surf.r * 1.06, 0.4);
         #else
-          diffuseColor.rgb *= mix(1.0, surf.r * 1.03, 0.22);
+          diffuseColor.rgb *= mix(1.0, surf.r * 1.03, 0.10);
         #endif
         #ifdef INK_WORLD
           relief = vFx.y * (1.0 - far);
@@ -89,8 +89,13 @@ export function inkMaterial(world: boolean, scale = world ? 0.11 : 0.9): InkMate
           float lum = dot(outgoingLight, vec3(0.3, 0.59, 0.11)) / max(0.04, dot(base, vec3(0.3, 0.59, 0.11)));
           // comic shadows: cool tint, then brush strokes where light runs out
           float dark = 1.0 - smoothstep(0.12, 0.42, lum);
+          // (figures stay clean: brush strokes on small plates only read as dirt)
+          #ifndef INK_WORLD
+            outgoingLight = mix(outgoingLight, outgoingLight * 0.75 + uShade * base * 0.4 + base * 0.10, dark * 0.6);
+          #else
           outgoingLight = mix(outgoingLight, outgoingLight * 0.6 + uShade * base * 0.5, dark * 0.6);
           outgoingLight *= mix(1.0, inkHatch, (0.10 + 0.22 * dark) * (1.0 - smoothstep(0.22, 0.62, lum)) * (1.0 - smoothstep(14.0, 40.0, vDist)));
+          #endif
           vec3 vv = normalize(vViewPosition); float rim = pow(1.0 - abs(dot(vv, normalize(vNormal))), 3.0);
           #ifndef INK_WORLD
             vec3 nn = normal;

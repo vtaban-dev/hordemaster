@@ -40,6 +40,8 @@ interface Live extends Shot { age: number; kind: 'enemy' | 'grenade' | 'fire'; m
 export interface Slot { item: WeaponItem; w: ReturnType<typeof stats>; ammo: number; reserve: number; /** Thrown away, and the next one is not out yet. */ thrown?: boolean }
 interface Orb { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; res: Res | 'gold' | 'ammo'; amount: number; home: boolean }
 export interface Drop { item: WeaponItem; x: number; z: number; group: THREE.Group; beam: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; age: number }
+/** One thing to do: `verb` goes on its marker in the world. */
+export interface Step { id: string; verb: string; text: string; count: string; how: string; at: number; of: number }
 export interface RoomState { room: Room; state: 'idle' | 'fight' | 'clear'; wave: number; queue: { role: Role; level: number }[]; next: number; looted: boolean; seen: boolean; props: Prop[]; /** The room's job is done, or it has none. */ done: boolean; /** Seconds until the machine blows, or -1. */ overload: number; /** Help the mutants can still call while the job is open. */ help: number }
 
 const PLATES: Record<Role, string[]> = { Grunt: ['#5f7a4a', '#8792b0', '#3a4058'], Flusher: ['#a8323a', '#5c6474', '#2a2f3e'], Support: ['#dfe5f2', '#3f9a6a', '#4a5470'], Sniper: ['#8a6a3a', '#4a5470', '#c9b27a'], Boss: ['#ff8a1f', '#5c6474', '#ffd23c'] };
@@ -99,13 +101,27 @@ export class Raid {
   private load(item: WeaponItem): Slot { const w = stats(item); return { item, w, ammo: w.magazine, reserve: w.magazine * P.reserveMagazines }; }
   get gun() { return this.slots[this.slot]!; }
   get incoming(): readonly Shot[] { return this.shots.filter(s => s.kind === 'enemy'); }
+  /** On a phone: what the thumb is aiming near, and whether a shot now would land on it. */ private mark: unknown = null; private sure = false;
   get sensitivity() { return this.s.settings.sensitivity; }
   get holsters() { return this.suit.weaponSlots; }
   get room() { return this.rooms[this.cur]; }
   get scoped() { return this.player.aim > 0.8 && this.gun.w.cls === 'Rifle' && this.player.reload <= 0; }
   get props() { return this.room.props; }
-  /** The job in one line, for the top of the screen. */
-  get task() { const r = this.room, n = r.props.filter(x => x.kind === 'cooler' && !x.dead).length; return r.done ? '' : r.overload >= 0 ? `Blows in ${Math.ceil(r.overload)}: get away` : `Shoot the ${this.job.part}s: ${n} left`; }
+  /** Everything this room asks for, in order, and which of it is up now: the top of the screen spells it out. */
+  get step(): Step {
+    const r = this.room, { part, core } = this.job, parts = r.props.filter(x => x.kind === 'cooler'), up = parts.filter(x => !x.dead).length, boss = this.enemies.find(e => e.role === 'Boss' && !e.dead);
+    const last = !!r.room.haul && !this.rooms.some(x => x.state === 'idle'), chest = !!r.room.chest && !!this.cur, plan = [...(parts.length ? ['shoot', 'run'] : []), ...(this.cur ? ['clear'] : []), ...(chest ? ['chest'] : []), last ? 'haul' : 'door'];
+    const now = r.state === 'fight' ? !r.done ? r.overload >= 0 ? 'run' : 'shoot' : 'clear' : r.state === 'clear' && this.cur && !r.looted ? 'chest' : last ? 'haul' : 'door', rooms = this.rooms.length - 1, done = this.rooms.slice(1).filter(x => x.state === 'clear').length;
+    const say: Record<string, Omit<Step, 'at' | 'of'>> = {
+      shoot: { id: 'shoot', verb: 'Shoot', text: `Shoot the ${part}s`, count: `${parts.length - up}/${parts.length}`, how: 'Follow the yellow markers' },
+      run: { id: 'run', verb: '', text: `Get away from the ${core}`, count: String(Math.max(0, Math.ceil(r.overload))), how: 'It is about to blow' },
+      clear: { id: 'clear', verb: '', text: boss ? 'Beat the Foreman' : 'Clear the mutants', count: boss ? '' : `${this.left} left`, how: 'The doors open when they are gone' },
+      chest: { id: 'chest', verb: 'Open', text: 'Walk to the chest', count: '', how: 'It opens when you get there' },
+      door: { id: 'door', verb: 'Enter', text: this.cur ? 'Go to the next room' : 'Break into the base', count: `${done}/${rooms} rooms`, how: 'Walk up to the marked door' },
+      haul: { id: 'haul', verb: 'Stand here', text: 'Stand by the loot', count: '', how: 'Step on the yellow hexagon to finish the raid' },
+    };
+    return { ...say[now], at: plan.indexOf(now), of: plan.length };
+  }
   private get job() { return jobOf(this.room.room.spec.type); }
   /** How fast the world runs: slower in a leap, and when the last mutant of a room falls. */
   private warp = 1; private last: { e: Enemy; t: number; len: number; eye: { a: number; r: number } | null; cool: number } | null = null;
@@ -156,8 +172,8 @@ export class Raid {
 
   /* ---------- rooms ---------- */
   private enterRoom(i: number, first = false) {
-    this.cur = i; const r = this.rooms[i], n = i ? this.spec.rooms[i].type : ''; r.seen = true;
-    if (r.state === 'idle') { r.state = 'fight'; r.wave = 0; this.queueWave(r); this.hud.fight(true); sound.play('alarm'); sound.play('lock'); this.hud.toast(n === 'hq' ? 'Construction Yard: clear it to win' : !r.done ? `Shoot the 3 ${this.job.part}s to blow the ${this.job.core}` : 'Doors locked. Clear the room.', 'warn'); }
+    this.cur = i; const r = this.rooms[i]; r.seen = true;
+    if (r.state === 'idle') { r.state = 'fight'; r.wave = 0; this.queueWave(r); this.hud.fight(true); sound.play('alarm'); sound.play('lock'); }
     else if (!first) this.hud.fight(false);
   }
   private queueWave(r: RoomState) { for (const u of r.room.spec.waves[r.wave]) for (let i = 0; i < u.count; i++) r.queue.push({ role: u.role, level: u.level }); r.queue.sort(() => Math.random() - 0.5); r.wave++; }
@@ -268,13 +284,15 @@ export class Raid {
 
   /** Thumbs are less exact than a mouse. While firing or aiming, the view leans towards the mutant next to the crosshair, and swipes slow down over it. Returns that slowdown. */
   private assist(dt: number) {
-    const p = this.player, i = this.input; if (!i.buttons.has(0) && !i.buttons.has(2)) return 1; const o = this.camera.position, to = new THREE.Vector3(); let best = 0.13, yaw = 0, pitch = 0;
-    const marks = [...this.enemies.filter(e => !e.dead).map(e => ({ x: e.x, y: e.height * 0.68, z: e.z, r: 0.6 })), ...this.props.filter(q => !q.dead).map(q => ({ x: q.at.x, y: q.at.y, z: q.at.z, r: 1.2 }))];
+    const p = this.player, i = this.input, held = i.buttons.has(0) || i.buttons.has(2), help = this.s.settings.aimAssist ?? true, o = this.camera.position, to = new THREE.Vector3(); let best = held ? 0.24 : 0.12, yaw = 0, pitch = 0, size = 0, found: unknown = null;
+    const marks = [...this.enemies.filter(e => !e.dead).map(e => ({ of: e as object, x: e.x, y: e.height * 0.68, z: e.z, r: 0.6 })), ...this.props.filter(q => !q.dead && q.kind === 'cooler').map(q => ({ of: q as object, x: q.at.x, y: q.at.y, z: q.at.z, r: 1.2 }))];
     for (const e of marks) {
-      to.set(e.x - o.x, e.y - o.y, e.z - o.z); const d = to.length(), turn = Math.atan2(to.x, to.z) - p.yaw, a = Math.atan2(Math.sin(turn), Math.cos(turn)), b = Math.atan2(to.y, Math.hypot(to.x, to.z)) - p.pitch, off = Math.hypot(a, b);
-      if (d > 45 || off >= best || Math.cos(turn) < 0) continue; const dir = to.divideScalar(d), from = o.clone().addScaledVector(dir, this.camDist + 0.2); if (rayWorld(from, dir, d - this.camDist, this.solids) < d - this.camDist - e.r) continue; best = off; yaw = a; pitch = b;
+      to.set(e.x - o.x, e.y - o.y, e.z - o.z); const d = to.length(), turn = Math.atan2(to.x, to.z) - p.yaw, a = Math.atan2(Math.sin(turn), Math.cos(turn)), b = Math.atan2(to.y, Math.hypot(to.x, to.z)) - p.pitch, wide = Math.atan(e.r * 0.7 / d), off = Math.max(0, Math.hypot(a, b) - wide) * (e.of === this.mark ? 0.6 : 1); // what the crosshair is on keeps it, however near something else runs past
+      if (d > 45 || off > best || (off === best && e.of !== this.mark) || Math.cos(turn) < 0) continue; const dir = to.divideScalar(d), from = o.clone().addScaledVector(dir, this.camDist + 0.2); if (rayWorld(from, dir, d - this.camDist, this.solids) < d - this.camDist - e.r) continue; best = off; yaw = a; pitch = b; size = wide; found = e.of;
     }
-    if (best >= 0.13) return 1; const k = 1 - Math.exp(-dt * (i.dx || i.dy ? 2.5 : 6)); p.yaw += yaw * k; p.pitch += pitch * k; return 0.6;
+    this.mark = found; this.sure = !!found && Math.hypot(yaw, pitch) < size; if (!found || !help) return 1;
+    // the thumb always wins: the pull is far weaker than a swipe, and near a target the swipe itself gets finer
+    if (held && !(this.sure && (i.dx || i.dy))) { const k = 1 - Math.exp(-dt * (i.dx || i.dy ? 4 : 11)); p.yaw += yaw * k; p.pitch += pitch * k; } return held ? 0.55 : 0.7;
   }
   private updatePlayer(dt: number, real: number) {
     const p = this.player, hands = dt + (real - dt) * 0.35, down = p.dive > 0 || p.prone >= 0, i = this.input, k = i.down, g = this.gun, w = g.w, sens = 0.0021 * this.s.settings.sensitivity * (this.fovNow / 68);
@@ -295,9 +313,11 @@ export class Raid {
     const pick = (n: number) => { if (n !== this.slot && this.slots[n]) { this.slot = n; p.reload = 0; p.burst = 0; p.cool = 0.25; this.draw(); sound.play('swap'); this.hud.weapon(); } };
     const step = (i.wheel > 0 || i.pressed.has('NextGun') ? 1 : 0) - (i.wheel < 0 ? 1 : 0); for (let n = 0; n < 4; n++) if (i.pressed.has(`Digit${n + 1}`)) pick(n); if (step) for (let n = 1; n < 4; n++) { const at = (this.slot + step * n + 8) % 4; if (this.slots[at]) { pick(at); break; } }
     // reload and fire
-    if ((i.pressed.has('KeyR') || (g.ammo === 0 && p.burst === 0)) && p.reload <= 0 && g.ammo < w.magazine && g.reserve > 0 && p.dodge <= 0) { p.reload = 1; p.burst = 0; if (g.item.power === 'toss' && !g.thrown) this.toss(); else sound.play('reload'); }
+    // a thumb has better things to do than reload: a lull tops the magazine up (not the gun that is thrown to reload)
+    const lull = touch && p.cool < -1.4 && g.ammo < w.magazine * 0.7 && g.item.power !== 'toss';
+    if ((i.pressed.has('KeyR') || lull || (g.ammo === 0 && p.burst === 0)) && p.reload <= 0 && g.ammo < w.magazine && g.reserve > 0 && p.dodge <= 0) { p.reload = 1; p.burst = 0; if (g.item.power === 'toss' && !g.thrown) this.toss(); else sound.play('reload'); }
     if (p.reload > 0) { p.reload -= hands / w.reload; if (p.reload <= 0) { const n = Math.min(w.magazine - g.ammo, g.reserve); g.ammo += n; g.reserve -= n; p.reload = 0; if (g.thrown) { g.thrown = false; this.draw(); } sound.play('loaded'); } }
-    p.cool -= hands; p.burstT -= hands; const trig = w.auto ? i.buttons.has(0) || i.clicked.has(0) : i.clicked.has(0) || (i.buttons.has(0) && p.cool < -0.12);
+    p.cool -= hands; p.burstT -= hands; const auto = touch && !!this.s.settings.autoFire && this.sure && !sprint, trig = w.auto ? i.buttons.has(0) || i.clicked.has(0) || auto : i.clicked.has(0) || ((i.buttons.has(0) || auto) && p.cool < -0.12);
     // every gun dry in a locked room would be the end of the raid: the ship sends more
     if (this.slots.every(s => !s || !s.ammo && !s.reserve) && !this.orbs.some(o => o.res === 'ammo' && o.home)) { for (let n = 0; n < 3; n++) this.orb(p.x, 6, p.z, 'ammo', 0.5, true); this.hud.toast('Ammo from the ship', 'good'); }
     if (trig && p.cool <= 0 && p.reload <= 0 && p.dodge <= 0 && !p.burst) { if (g.ammo) { p.burst = Math.min(w.burst, g.ammo); p.burstT = 0; p.cool = 1 / w.rate; } else if (i.clicked.has(0)) { sound.play('empty'); this.hud.toast('Out of ammo. Switch weapon.', 'warn'); } }

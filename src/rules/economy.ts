@@ -24,7 +24,7 @@ export interface GameState {
   techs: string[]; mutants: Partial<Record<GuardRole, number>>;
   jobs: Partial<Record<JobKind, Job>>;
   quest: number; progress: number; cleared: Record<string, number>; rivalSeed: number;
-  settings: { music: number; sfx: number; sensitivity: number; quality: 'high' | 'low'; view?: View };
+  settings: { music: number; sfx: number; sensitivity: number; quality: 'high' | 'low'; view?: View; /** Phones: pull the aim to the nearest mutant (on unless switched off), and shoot by itself when it is there. */ aimAssist?: boolean; autoFire?: boolean };
 }
 
 export function newGame(now: number, seed = 20140925): GameState {
