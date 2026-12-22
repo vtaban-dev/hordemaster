@@ -133,7 +133,7 @@ export class NavGrid {
   path(ax: number, az: number, bx: number, bz: number): { x: number; z: number }[] {
     const N = NavGrid.N, start = this.snap(this.cell(ax, az)), goal = this.snap(this.cell(bx, bz));
     if (start === goal) return [{ x: bx, z: bz }];
-    const g = new Float32Array(N * N).fill(Infinity), from = new Int32Array(N * N).fill(-1), heap: [number, number][] = [[0, start]];
+    const /** In full precision: rounded costs look cheaper every time they are met again, and the search never ends. */ g = new Float64Array(N * N).fill(Infinity), from = new Int32Array(N * N).fill(-1), heap: [number, number][] = [[0, start]];
     const gx = goal % N, gz = Math.floor(goal / N);
     g[start] = 0;
     while (heap.length) {
