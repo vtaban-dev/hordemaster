@@ -19,8 +19,11 @@ export type Cost = Partial<Record<Res | 'gold', number>>;
 
 export type BuildingType =
   | 'pad' | 'hq' | 'forge' | 'junk' | 'chem' | 'mineral' | 'silo' | 'lab' | 'workshop' | 'armory' | 'mutantlab';
-export type Role = 'Grunt' | 'Flusher' | 'Support' | 'Sniper' | 'Boss';
-export type GuardRole = Exclude<Role, 'Boss'>;
+export type GuardRole = 'Grunt' | 'Flusher' | 'Support' | 'Sniper';
+/** Mutants nobody can grow at home: bred from a Grunt of the same level, see `tuning.mutants.kin`. */
+export type KinRole = keyof typeof tuning.mutants.kin;
+export type Role = GuardRole | KinRole | 'Boss';
+export const isKin = (r: Role): r is KinRole => r in T.mutants.kin;
 export const GUARD_ROLES: GuardRole[] = ['Grunt', 'Flusher', 'Support', 'Sniper'];
 export type WeaponClass = 'Pistol' | 'SMG' | 'Shotgun' | 'Assault Rifle' | 'Rifle' | 'Machine Gun';
 
@@ -188,6 +191,14 @@ const FACTION: Record<string, [string, string]> = {
   Plasma: ['Plasma Labs', 'They experiment. You are the control group.'],
 };
 export const NPC_BASES: NpcBase[] = [];
+/** Who waits at the end of each faction's road. The base carries the name of its boss. */
+export type BossBody = 'Boss' | 'Chairman' | 'Ohm';
+export const BOSSES: Record<string, { name: string; body: BossBody; line: string; beat: string }> = {
+  'Miners Guild': { name: 'The Foreman', body: 'Boss', line: 'Mind the drill', beat: 'Beat the Foreman' },
+  'Mecha Corp': { name: 'The Chairman', body: 'Chairman', line: 'You are not on the agenda', beat: 'Beat the Chairman' },
+  'Plasma Labs': { name: 'Professor Ohm', body: 'Ohm', line: 'Resistance is his field', beat: 'Beat Professor Ohm' },
+};
+export const isBossBase = (name: string) => Object.values(BOSSES).some(b => b.name === name);
 {
   const rooms = new Map<string, Map<string, WaveUnit[][]>>();
   for (const r of parseCsv(basesCsv)) {
@@ -213,6 +224,23 @@ export const NPC_BASES: NpcBase[] = [];
       { type: 'junk', waves: [[u('Grunt', 2, 3)], [u('Flusher', 1, 2)]] },
       { type: 'forge', waves: [[u('Grunt', 2, 2), u('Support', 1, 1)], [u('Flusher', 1, 2)]] },
       { type: 'hq', waves: [[u('Boss', 2, 1), u('Grunt', 2, 1)]] },
+    ],
+  });
+  const after = (name: string, b: NpcBase) => NPC_BASES.splice(NPC_BASES.findIndex(x => x.name === name) + 1, 0, b);
+  after('Mecha 5', {
+    name: 'The Chairman', faction: 'Mecha Corp', level: 5, blurb: 'Runs Mecha Corp from inside a walking boardroom. Takes no questions.',
+    rooms: [
+      { type: 'junk', waves: [[u('Grunt', 3, 3)], [u('Flusher', 2, 2)]] },
+      { type: 'silo', waves: [[u('Grunt', 3, 2), u('Sniper', 2, 1)], [u('Flusher', 2, 2), u('Support', 2, 1)]] },
+      { type: 'hq', waves: [[u('Boss', 3, 1), u('Grunt', 3, 1)]] },
+    ],
+  });
+  after('Plasma 1', {
+    name: 'Professor Ohm', faction: 'Plasma Labs', level: 6, blurb: 'A brain in a cage with a doctorate in lightning. Never stays where you aim.',
+    rooms: [
+      { type: 'chem', waves: [[u('Grunt', 4, 3)], [u('Support', 3, 1), u('Flusher', 3, 2)]] },
+      { type: 'silo', waves: [[u('Grunt', 4, 3), u('Sniper', 3, 1)], [u('Flusher', 3, 2)]] },
+      { type: 'hq', waves: [[u('Boss', 4, 1), u('Grunt', 4, 1)]] },
     ],
   });
 }

@@ -50,7 +50,7 @@ export class Hud {
   streak(at: number) { const e = this.$.streak; e.querySelector('strong')!.textContent = STREAK.names[at - 1]; e.style.setProperty('--k', String(at)); e.classList.remove('up'); void e.offsetWidth; e.classList.add('up'); }
 
   banner(title: string, sub: string) { const b = this.$.banner; b.querySelector('h2')!.textContent = title; b.querySelector('p')!.textContent = sub; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); this.bannerT = 3; }
-  toast(t: string, kind: 'warn' | 'good') { const e = this.$.toast; e.textContent = t; e.className = `toast on ${kind}`; this.toastT = 2.4; }
+  toast(t: string, kind: 'warn' | 'good', seconds = 2.4) { const e = this.$.toast; e.textContent = t; e.className = `toast on ${kind}`; this.toastT = seconds; }
   /** Film bars and nothing else on the screen. */
   finale(on: boolean) { this.el.classList.toggle('finale', on); }
   fight(on: boolean) { this.el.classList.toggle('fight', on); }
@@ -59,7 +59,7 @@ export class Hud {
   kill(name: string, head: boolean) { const e = el('div', head ? 'head' : '', `${icon('skull')} ${esc(name)}${head ? ' <b>Headshot</b>' : ''}`); this.$.feed.prepend(e); this.feed.unshift({ el: e, t: 3.5 }); while (this.feed.length > 5) this.feed.pop()!.el.remove(); }
   hurtFrom(x: number, z: number) { this.hurts.push({ x, z, age: 0 }); if (this.hurts.length > 6) this.hurts.shift(); }
   died(lives: number) { const d = this.$.death; d.classList.toggle('on', this.raid?.state === 'dead'); d.querySelector('p')!.textContent = lives > 0 ? `${lives} ${lives === 1 ? 'resurrection' : 'resurrections'} left` : lives === 0 ? 'Last life' : 'No resurrections left'; }
-  number(p: THREE.Vector3, n: number, head: boolean) { this.nums.push({ p, text: short(n), head, age: 0, dx: (Math.random() - 0.5) * 60 }); if (this.nums.length > 40) this.nums.shift(); }
+  number(p: THREE.Vector3, n: number | string, head: boolean) { this.nums.push({ p, text: typeof n === 'string' ? n : short(n), head, age: 0, dx: (Math.random() - 0.5) * 60 }); if (this.nums.length > 40) this.nums.shift(); }
   loot(res: Res | 'gold', n: number) { const t = this.tally[res] ??= { n: 0, at: 0 }; t.n += n; t.at = this.raid!.time; this.text('tally', ([...RES, 'gold'] as const).filter(k => this.tally[k]).map(k => `<div style="color:${RES_COLOR[k]}">${icon(k)}${short(this.tally[k]!.n + 0.5)}</div>`).join(''), true); }
   weapon() {
     const r = this.raid; if (!r) return; const g = r.gun; this.text('ammo', String(g.ammo)); this.text('reserve', String(g.reserve)); this.$.ammo.classList.toggle('low', g.ammo <= g.w.magazine * 0.25);
@@ -88,7 +88,7 @@ export class Hud {
     const r = this.raid!, c = this.over, k = Math.min(2, devicePixelRatio), W = innerWidth, H = innerHeight, v = new THREE.Vector3(); if (c.canvas.width !== Math.round(W * k) || c.canvas.height !== Math.round(H * k)) { c.canvas.width = Math.round(W * k); c.canvas.height = Math.round(H * k); } c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, W, H); c.textAlign = 'center'; c.lineJoin = 'round';
     const at = (p: THREE.Vector3) => { v.copy(p).project(r.camera); return v.z < 1 ? { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H } : null; }, boss = r.enemies.find(e => e.role === 'Boss' && !e.dead);
     for (const e of r.enemies) { if (e.dead || e === boss || (e.hp >= e.maxHp && !e.healing) || r.time - e.hurtAt > 4) continue; const s = at(new THREE.Vector3(e.x, e.height + 0.28, e.z)); if (!s) continue; const w = 54; c.fillStyle = '#0b0d16'; c.fillRect(s.x - w / 2 - 2, s.y - 5, w + 4, 9); c.fillStyle = e.freeze > 0 ? '#5fd4ff' : '#ff4a3c'; c.fillRect(s.x - w / 2, s.y - 3, w * Math.max(0, e.hp / e.maxHp), 5); }
-    if (boss) { const w = Math.min(560, W * 0.45), x = W / 2 - w / 2, y = touch ? 146 : 176; c.fillStyle = '#0b0d16'; c.fillRect(x - 3, y - 3, w + 6, 18); c.fillStyle = '#ff6a1a'; c.fillRect(x, y, w * Math.max(0, boss.hp / boss.maxHp), 12); c.font = '22px "Jockey One"'; c.fillStyle = '#fff'; c.fillText(boss.name, W / 2, y - 10); }
+    if (boss) { const w = Math.min(560, W * 0.45), x = W / 2 - w / 2, y = touch ? 146 : 176; c.fillStyle = '#0b0d16'; c.fillRect(x - 3, y - 3, w + 6, 18); c.fillStyle = '#ff6a1a'; c.fillRect(x, y, w * Math.max(0, boss.hp / boss.maxHp), 12); }
     this.nums = this.nums.filter(n => { n.age += dt; if (n.age > 0.85) return false; const s = at(n.p); if (!s) return true; const t = n.age / 0.85, pop = n.age < 0.09 ? 0.6 + n.age / 0.09 * 0.7 : 1.3 - Math.min(0.3, (n.age - 0.09) * 3), y = s.y - 70 * (1 - (1 - t) * (1 - t)), x = s.x + n.dx * t; c.globalAlpha = t < 0.65 ? 1 : 1 - (t - 0.65) / 0.35; c.font = `${Math.round((n.head ? 38 : 26) * pop)}px "Jockey One"`; c.lineWidth = 6; c.strokeStyle = '#0b0d16'; c.strokeText(n.text, x, y); c.fillStyle = n.head ? '#ffc21a' : '#fff'; c.fillText(n.text, x, y); c.globalAlpha = 1; return true; });
     const p = r.player; this.hurts = this.hurts.filter(h => { h.age += dt; if (h.age > 1.1) return false; const dx = h.x - p.x, dz = h.z - p.z, f = dx * Math.sin(p.yaw) + dz * Math.cos(p.yaw), s = -dx * Math.cos(p.yaw) + dz * Math.sin(p.yaw), a = Math.atan2(s, f) - Math.PI / 2; c.globalAlpha = 1 - h.age / 1.1; c.strokeStyle = '#ff2e3c'; c.lineWidth = 9; c.beginPath(); c.arc(W / 2, H / 2, 118, a - 0.28, a + 0.28); c.stroke(); c.globalAlpha = 1; return true; });
     // where to go next

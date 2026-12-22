@@ -1,6 +1,8 @@
 import { markOf, MAX_PART_LEVEL, PART_SLOTS, type Look, type PartSlot } from '../rules/armor';
 import * as THREE from 'three';
-import type { Role } from '../rules/data';
+import type { BossBody, Role } from '../rules/data';
+import { boot, both, H, hand, INK, kits, muscleArm, type Dims, type Parts } from './body';
+import { chairman, doorman, half, ohm, shortFuse, twoForOne } from './horde';
 import { inkMaterial, type InkMaterial } from './ink';
 import { Kit } from './kit';
 import { weaponMesh, weaponModel } from './weapons';
@@ -9,33 +11,10 @@ import { weaponMesh, weaponModel } from './weapons';
  * Jointed figures built from painted parts, facing +Z (so their right hand is at -X).
  * Legs walk and arms reach for the weapon with two-bone IK; there are no animation files.
  */
-interface Dims { hip: number; hipW: number; legU: number; legL: number; chest: number; shoulderW: number; shoulderY: number; armU: number; armL: number; neck: number; scale: number; hunch: number; hold: [number, number, number]; /** Knee to ankle, for figures whose feet have their own joint. */ ankle?: number }
-interface Parts { hips: Kit; chest: Kit; head: Kit; armU: Kit; armL: Kit; legU: Kit; legL: Kit; pad: Kit; armUR?: Kit; armLR?: Kit; /** Drawn around the ankle. */ foot?: Kit }
-type Figure = 'hero' | Role;
+export type Figure = 'hero' | Exclude<Role, 'Boss'> | BossBody;
 
 const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1), v4 = new THREE.Vector3(), foot = new THREE.Vector3(), m2 = new THREE.Matrix4(), e1 = new THREE.Euler();
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), m1 = new THREE.Matrix4();
-
-const kits = (): Parts => ({ hips: new Kit(), chest: new Kit(), head: new Kit(), armU: new Kit(), armL: new Kit(), legU: new Kit(), legL: new Kit(), pad: new Kit() });
-const INK = '#141219', H = Math.PI / 2;
-
-const both = (f: (s: number) => void) => { f(-1); f(1); };
-/** Bare muscular arm: delt, biceps, triceps, forearm. Joint at the origin, hanging down. */
-function muscleArm(up: Kit, lo: Kit, U: number, L: number, r: number, skin: string, vein: string) {
-  up.bulge([0, 0.09, 0], [0, -U * 0.55, 0], r * 1.32, { color: skin }, 1.05, 0.62);
-  up.bulge([0, -U * 0.12, r * 0.35], [0, -U * 1.04, r * 0.2], r * 0.98, { color: skin }, 0.95, 0.42); up.bulge([0, -U * 0.1, -r * 0.45], [0, -U * 1.02, -r * 0.15], r * 0.95, { color: skin }, 0.9, 0.55);
-  up.pipe([r * 0.35, -U * 0.4, r * 1.02], [r * 0.1, -U * 0.8, r * 1.0], 0.006, { color: vein });
-  lo.bulge([0, 0.07, 0], [0, -L * 0.98, 0], r * 1.02, { color: skin }, 0.95, 0.68); lo.bulge([-r * 0.4, 0.02, 0.01], [-r * 0.1, -L * 0.75, 0.01], r * 0.66, { color: skin }, 1, 0.65);
-  lo.pipe([0, -L * 0.2, r * 0.92], [r * 0.2, -L * 0.62, r * 0.72], 0.006, { color: vein });
-}
-function hand(k: Kit, y: number, s: number, color: string, knuckle: string) {
-  k.box(0.1 * s, 0.09 * s, 0.1 * s, { color, at: [0, y, 0.005] }, 0.025 * s);
-  for (let i = 0; i < 4; i++) { k.box(0.024 * s, 0.075 * s, 0.05 * s, { color, at: [(i - 1.5) * 0.027 * s, y - 0.055 * s, 0.03 * s], rot: [-0.5, 0, 0] }, 0.008 * s); k.box(0.022 * s, 0.02 * s, 0.026 * s, { color: knuckle, at: [(i - 1.5) * 0.027 * s, y - 0.025 * s, 0.06 * s] }, 0.006 * s); }
-}
-function boot(k: Kit, y: number, s: number, color: string, toe: string) {
-  k.box(0.17 * s, 0.13 * s, 0.33 * s, { color, at: [0, y, 0.05 * s] }, 0.05 * s, [0.85, 0.66]); k.box(0.175 * s, 0.09 * s, 0.13 * s, { color: toe, at: [0, y - 0.015 * s, 0.17 * s] }, 0.035 * s, [0.85, 0.7]); k.box(0.19 * s, 0.04 * s, 0.36 * s, { color: INK, at: [0, y - 0.07 * s, 0.055 * s] }, 0.012 * s);
-  for (let i = 0; i < 2; i++) k.box(0.16 * s, 0.025 * s, 0.17 * s, { color: '#59657f', at: [0, y + (0.075 + i * 0.05) * s, 0.0] }, 0.006 * s);
-}
 
 /** Closes the right half of an outline (top to bottom) into a symmetric one. */
 const sym = (half: [number, number][]): [number, number][] => [...half, ...half.map(([x, y]): [number, number] => [-x, y]).reverse()];
@@ -361,7 +340,7 @@ function boss(): [Dims, Parts] {
   return [{ hip: 0.88, hipW: 0.17, legU: 0.4, legL: 0.48, chest: 0.13, shoulderW: 0.53, shoulderY: 0.53, armU: 0.34, armL: 0.38, neck: 0.68, scale: 1.7, hunch: 0.2, hold: [-0.1, 0.2, 0.4] }, p];
 }
 
-const BUILD: Record<Figure, () => [Dims, Parts]> = { hero: () => hero(), Grunt: grunt, Flusher: raider, Support: healer, Sniper: scout, Boss: boss };
+const BUILD: Record<Figure, () => [Dims, Parts]> = { hero: () => hero(), Grunt: grunt, Flusher: raider, Support: healer, Sniper: scout, Boss: boss, Shield: doorman, Bomber: shortFuse, Splitter: twoForOne, Imp: half, Chairman: chairman, Ohm: ohm };
 type Geos = Record<string, THREE.BufferGeometry>;
 const cache = new Map<string, { d: Dims; g: Geos }>();
 /** Which meshes belong to which piece of armor. */
@@ -407,9 +386,13 @@ const GAIT: Record<Figure, Gait> = {
   hero: { bounce: 1, sway: 1, swing: 1, lift: 1, pace: 1, lean: 1 }, Grunt: { bounce: 1.6, sway: 1.7, swing: 1.9, lift: 1.25, pace: 1.08, lean: 2.2 },
   Flusher: { bounce: 1.4, sway: 2.6, swing: 1.4, lift: 0.9, pace: 0.82, lean: 0.4 }, Support: { bounce: 0.7, sway: 0.8, swing: 0.7, lift: 0.85, pace: 1.14, lean: 1.2 },
   Sniper: { bounce: 0.45, sway: 0.6, swing: 0.6, lift: 1.35, pace: 0.92, lean: 2.6 }, Boss: { bounce: 1.8, sway: 2.2, swing: 1.3, lift: 1, pace: 0.8, lean: 1 },
+  Shield: { bounce: 1.2, sway: 2, swing: 0.5, lift: 0.8, pace: 0.85, lean: 0.4 }, Bomber: { bounce: 2.2, sway: 2.2, swing: 1, lift: 1.5, pace: 1.2, lean: 1.4 }, Splitter: { bounce: 1.5, sway: 2.8, swing: 1.6, lift: 1, pace: 0.85, lean: 1.2 }, Imp: { bounce: 2, sway: 2, swing: 2.2, lift: 1.5, pace: 1.25, lean: 2.8 },
+  Chairman: { bounce: 1.7, sway: 1.2, swing: 0.6, lift: 1.2, pace: 0.72, lean: 0.3 }, Ohm: { bounce: 0, sway: 0.4, swing: 0.3, lift: 0, pace: 0.5, lean: 3 },
 };
 const smooth = (x: number) => { const t = THREE.MathUtils.clamp(x, 0, 1); return t * t * (3 - 2 * t); }, bump = (x: number, a: number, b: number, c: number, d: number) => smooth((x - a) / (b - a)) * (1 - smooth((x - c) / (d - c)));
 export const REST: Pose = { vx: 0, vz: 0, crouch: 0, pitch: 0, aim: 0, sprint: 0, reload: 0, roll: 0, throwing: 0, dt: 0 };
+
+const big = (k: Figure) => k === 'Boss' || k === 'Chairman' || k === 'Ohm';
 
 export class Rig {
   readonly root = new THREE.Group();
@@ -421,6 +404,8 @@ export class Rig {
   private readonly legs: { hip: THREE.Object3D; knee: THREE.Object3D; foot?: THREE.Object3D }[] = [];
   private readonly hold = new THREE.Group();
   private readonly d: Dims;
+  /** What a mutant carries in front of or above itself. `guard` 1 has it in place, 0 swung away. */
+  private readonly gear: THREE.Object3D | null = null; guard = 1; private guardNow = 1;
   private weapon: THREE.Mesh | null = null;
   private fore = new THREE.Vector3();
   readonly muzzle = new THREE.Vector3(); private readonly top = new THREE.Vector3(); private own = false;
@@ -433,7 +418,7 @@ export class Rig {
   constructor(readonly kind: Figure, look?: Look) {
     const { d, g } = figure(kind, look);
     this.d = d;
-    this.mat = inkMaterial(false, kind === 'Boss' ? 0.55 : 0.75);
+    this.mat = inkMaterial(false, big(kind) ? 0.55 : 0.75);
     const part = (geo: THREE.BufferGeometry, parent: THREE.Object3D, x = 0, y = 0, z = 0) => {
       const m = new THREE.Mesh(geo, this.mat);
       m.castShadow = true; m.position.set(x, y, z); parent.add(m);
@@ -451,6 +436,7 @@ export class Rig {
       const hip = part(g.legU, this.hips, s * d.hipW, -0.04), knee = part(g.legL, hip, 0, -d.legU);
       this.legs.push({ hip, knee, foot: g.foot && part(g.foot, knee, 0, -d.ankle!) });
     }
+    if (g.gear) this.gear = part(g.gear, this.body, ...d.gear!);
     // the hero's limbs are drawn for the left side
     if (kind === 'hero') for (const o of [this.arms[0].sh, this.arms[0].pad, this.legs[0].hip]) o.scale.x = -1;
     this.hold.position.set(...d.hold);
@@ -470,7 +456,7 @@ export class Rig {
     this.fore.copy(m.fore).multiplyScalar(k); this.muzzle.copy(m.muzzle); if (this.own) { const v = m.geo.attributes.position; this.top.set(0, -9, 0); for (let i = 0; i < v.count; i++) if (v.getY(i) > this.top.y) this.top.set(0, v.getY(i), v.getZ(i)); }
     this.hold.add(this.weapon);
   }
-  muzzleWorld(out: THREE.Vector3) { return this.weapon ? this.weapon.localToWorld(out.copy(this.muzzle)) : this.chest.getWorldPosition(out); }
+  muzzleWorld(out: THREE.Vector3) { return this.weapon ? this.weapon.localToWorld(out.copy(this.muzzle)) : this.kind === 'Chairman' ? this.arms[0].el.localToWorld(out.set(0, -1.05, 0)) : this.chest.getWorldPosition(out); }
   /** The highest point of the gun, its sight. */
   gunTop(out: THREE.Vector3) { return (this.weapon ?? this.hold).localToWorld(out.copy(this.top)); }
   recoil(k: number) { this.kick = Math.min(1.6, this.kick + k); }
@@ -511,7 +497,7 @@ export class Rig {
     if (this.fall) { this.updateFall(dt); return; }
     const ease = (o: number, t: number, r: number) => o + (t - o) * (1 - Math.exp(-dt * r));
     p.vx = ease(p.vx, want.vx / d.scale, 11); p.vz = ease(p.vz, want.vz / d.scale, 11); p.crouch = ease(p.crouch, want.crouch, 16); p.sprint = ease(p.sprint, want.sprint, 12); p.aim = ease(p.aim, want.aim, 16);
-    p.pitch = ease(p.pitch, want.pitch, 40); p.reload = ease(p.reload, want.reload > 0 ? bump(1 - want.reload, 0, 0.18, 0.8, 1) : 0, 18); p.throwing = this.kind === 'Boss' ? ease(p.throwing, want.throwing, 14) : ease(p.throwing, want.throwing > 0 ? 1 : 0, 20); p.strike = ease(p.strike ?? 0, want.strike ?? 0, 26);
+    p.pitch = ease(p.pitch, want.pitch, 40); p.reload = ease(p.reload, want.reload > 0 ? bump(1 - want.reload, 0, 0.18, 0.8, 1) : 0, 18); p.throwing = big(this.kind) ? ease(p.throwing, want.throwing, 14) : ease(p.throwing, want.throwing > 0 ? 1 : 0, 20); p.strike = ease(p.strike ?? 0, want.strike ?? 0, 26);
     const roll = want.roll * want.roll * (3 - 2 * want.roll), tuck = Math.sin(roll * Math.PI);
     const gait = GAIT[this.kind], dash = Math.sin(smooth(want.dash ?? 0) * Math.PI), dx = want.dashX ?? 0, dz = want.dashZ ?? 0;
     // turning on the spot takes small steps, and the body leans into every start, stop and turn
@@ -552,7 +538,18 @@ export class Rig {
     this.hold.position.set(hx * (1 - p.aim * 0.35), hy + up - p.sprint * 0.1 - this.draw * 0.16 + this.hop * 0.035 + check * 0.1 + p.strike * 0.12 - glance * 0.05 + Math.sin(this.breathe) * 0.004 + Math.sin(this.phase * 2) * 0.008 * k * gait.bounce, hz - this.kick * 0.06 + p.strike * 0.2);
     this.hold.rotation.set(p.pitch * 0.45 - d.hunch * (1 - p.aim * 0.4) - this.kick * 0.09 + p.sprint * 0.35 + p.reload * (this.shells ? 0.15 : -0.35) + this.draw * 0.8 - check * 0.5 + glance * 0.25 - p.strike * 0.5, p.sprint * 0.9 + check * 0.45 + p.strike * 0.9 - THREE.MathUtils.clamp(this.spin * 0.03, -0.14, 0.14) * (1 - p.aim * 0.7), p.reload * (this.shells ? -0.75 : 0.45) + check * -0.55);
     this.lay = want.lay ?? 0; if (this.lay > 0.001) this.stretch(want);
-    if (this.kind === 'Boss') {
+    if (this.gear) {
+      this.guardNow = ease(this.guardNow, this.guard, 9); const [x, y, z] = d.gear!, off = 1 - this.guardNow;
+      if (this.kind === 'Shield') { this.gear.position.set(x + off * 0.62, y + Math.sin(this.phase * 2) * 0.02 * k - p.crouch * 0.2, z - off * 0.4 + this.flinch * -0.05); this.gear.rotation.set(-0.05 - this.flinch * 0.06, off * 1.15, 0); }
+      else { this.gear.position.set(x + Math.sin(this.phase) * 0.05 * k, y + Math.sin(this.phase * 2) * 0.05 * k - p.crouch * 0.3, z + go.y * 0.012); this.gear.rotation.set(Math.sin(this.phase) * 0.1 * k, 0, Math.sin(this.phase) * -0.16 * k); }
+    }
+    if (this.kind === 'Bomber') this.arms.forEach((a, i) => { a.sh.rotation.set(-2.75 - Math.sin(this.phase * 2) * 0.08 * k, 0, (i ? -1 : 1) * 0.02); a.el.rotation.set(-0.35, 0, 0); });
+    else if (this.kind === 'Imp') this.arms.forEach((a, i) => { a.sh.rotation.set(-1.15 - Math.sin(this.phase + i * Math.PI) * 0.5 * k - p.strike! * 1.1, 0, (i ? 1 : -1) * 0.25); a.el.rotation.set(-0.7, 0, 0); });
+    else if (this.kind === 'Chairman') {
+      this.arms[0].sh.rotation.set(-0.35 - p.aim * 0.85 - p.pitch * 0.6 + this.kick * 0.05, 0, -0.16 * (1 - p.aim)); this.arms[0].el.rotation.set(-0.5 + p.aim * 0.22, 0, 0);
+      this.arms[1].sh.rotation.set(-0.3 - Math.sin(this.phase) * 0.35 * k - p.throwing * 1.9, 0, 0.2); this.arms[1].el.rotation.set(-0.7, 0, 0);
+    } else if (this.kind === 'Ohm') this.arms.forEach((a, i) => { a.sh.rotation.set(-0.55 + Math.sin(this.breathe * 1.3 + i * 2) * 0.12 - p.throwing * 1.9, 0, (i ? 1 : -1) * (0.5 + p.throwing * 0.35)); a.el.rotation.set(-0.95 + p.throwing * 0.7, 0, 0); });
+    else if (this.kind === 'Boss') {
       this.arms[0].sh.rotation.set(-0.5 + p.throwing * -2.1 + Math.sin(this.phase) * 0.2 * k, 0, -0.35); this.arms[0].el.rotation.set(-0.7 + p.throwing * 0.6, this.phase * 0, 0);
       this.arms[1].sh.rotation.set(-0.3 - Math.sin(this.phase) * 0.4 * k - p.throwing * 1.8, 0, 0.35); this.arms[1].el.rotation.set(-0.6, 0, 0);
     } else if (this.weapon) {
@@ -565,6 +562,7 @@ export class Rig {
       } else this.hop = ease(this.hop, 0, 14);
       if (p.throwing > 0.01) { const w = 1 - want.throwing, back = new THREE.Vector3(0.42, 0.72, -0.12), front = new THREE.Vector3(0.2, 0.5, 0.58); fore.lerp(back.lerp(front, smooth((w - 0.12) / 0.4)).setY(0.72 + Math.sin(smooth((w - 0.12) / 0.4) * Math.PI) * 0.12 - smooth((w - 0.5) / 0.5) * 0.4), smooth(p.throwing)); this.chest.rotation.y += (smooth((w - 0.12) / 0.4) - 0.6) * -0.45 * p.throwing; }
       this.reach(this.arms[0], grip, new THREE.Vector3(-0.55, -1, -0.35));
+      if (this.kind === 'Shield') fore.lerp(v1.set(0.4 + (1 - this.guardNow) * 0.3, 0.02, 0.42), 0.999); // the other hand holds the door
       this.reach(this.arms[1], fore, new THREE.Vector3(this.own ? 0.12 : 0.6, -1, -0.2));
     } else {
       this.arms.forEach((a, i) => { a.sh.rotation.set(Math.sin(this.phase + i * Math.PI) * 0.5 * k, 0, (i ? 1 : -1) * 0.14); a.el.rotation.set(-0.25, 0, 0); });

@@ -1,6 +1,6 @@
 import {
   armor, BUILDINGS, BUILDING_INFO, GUARD_ROLES, guardCapacity, healthAt, levelOf, MUTANTS, mutant, QUESTS, RES, SKILLS, SKILL_INFO,
-  staminaAt, T, TECHS, weapon, type BuildingType, type Cost, type GuardRole, type Res, type SkillId,
+  staminaAt, T, TECHS, weapon, type BuildingType, type Cost, type GuardRole, type Res, type SkillId, isBossBase,
 } from './data';
 import { gearOf, MAX_PART_LEVEL, PART_NAME, PART_SLOTS, partCost, partName, partScrap, partUpgrade, rollPart, type ArmorPart, type Look, type PartSlot } from './armor';
 import { fits, makeTerrain, type Placed } from './layout';
@@ -23,7 +23,7 @@ export interface GameState {
   skills: Partial<Record<SkillId, number>>;
   techs: string[]; mutants: Partial<Record<GuardRole, number>>;
   jobs: Partial<Record<JobKind, Job>>;
-  quest: number; progress: number; cleared: Record<string, number>; rivalSeed: number;
+  quest: number; progress: number; cleared: Record<string, number>; rivalSeed: number; /** Special mutants already met, so each is introduced once. */ met?: string[];
   settings: { music: number; sfx: number; sensitivity: number; quality: 'high' | 'low'; view?: View; /** Phones: pull the aim to the nearest mutant (on unless switched off), and shoot by itself when it is there. */ aimAssist?: boolean; autoFire?: boolean };
 }
 
@@ -321,7 +321,7 @@ export function applyRaid(s: GameState, r: RaidResult): RaidOutcome {
     // a base taken for the first time and every rival hold a piece of armor; the rest only sometimes
     const sure = r.rival || !s.cleared[r.name], dice = rng(s.seed + s.nextId * 104729 + s.xp);
     if (r.win && (sure || dice() < T.armor.dropChance)) {
-      const p = rollPart(dice, s.nextId++, playerLevel(s), r.name === 'The Foreman' ? 2 : 1);
+      const p = rollPart(dice, s.nextId++, playerLevel(s), isBossBase(r.name) ? 2 : 1);
       if (s.parts.length < partBag(s)) { s.parts.push(p); parts.push(p); } else { s.res.machinery += partScrap(p); scrapped++; }
     }
     if (r.win && r.rival) s.rivalSeed++;

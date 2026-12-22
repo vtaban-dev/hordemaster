@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import { sound } from '../audio';
 import { figureHeight, figureScale, Rig, type Pose } from '../gfx/characters';
 import type { Room, Spawn } from '../gfx/rooms';
-import { mutant, T, type Role } from '../rules/data';
+import { isKin, mutant, T, type Role } from '../rules/data';
 import { damageTaken, mutantDR } from '../rules/combat';
+import type { BossBody } from '../rules/data';
 import type { Raid } from './raid';
 import { sees } from './world';
 
-const M = T.mutants, GUN: Record<Role, string | null> = { Grunt: 'BalancedSMG_Mk1', Flusher: 'BalancedMG_Mk1', Support: 'BalancedPistol_Mk1', Sniper: 'LightRifle_Mk1', Boss: null };
+const M = T.mutants, GUN: Record<Role, string | null> = { Grunt: 'BalancedSMG_Mk1', Flusher: 'BalancedMG_Mk1', Support: 'BalancedPistol_Mk1', Sniper: 'LightRifle_Mk1', Shield: 'BalancedPistol_Mk1', Bomber: null, Splitter: 'BalancedSMG_Mk1', Imp: null, Boss: null };
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 const angle = (a: number, b: number) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
 type Mode = 'enter' | 'think' | 'move' | 'hide' | 'shoot' | 'charge' | 'aim' | 'wind';
@@ -20,26 +21,33 @@ export class Enemy {
   private readonly speed: number; private readonly damage: number; private readonly meta: number; readonly dr: number; private readonly accuracy: number; private readonly gap: number; private readonly base: ReturnType<typeof mutant>;
 
   constructor(private raid: Raid, readonly role: Role, readonly level: number, readonly room: Room, spawn: Spawn) {
-    const boss = role === 'Boss', m = this.base = mutant(boss ? 'Grunt' : role, level), B = M.boss;
-    this.rig = new Rig(role); this.rig.setWeapon(GUN[role], Math.min(4, level - 1)); this.scale = figureScale(role); this.height = figureHeight(role);
-    this.maxHp = this.hp = m.health * (boss ? B.healthScale : 1); this.speed = boss ? B.speed : m.speed * M.speedScale; this.damage = m.damage / m.level * (1 + M.damageGrowth * (m.level - 1)) * M.damageScale * (boss ? B.damageScale : 1);
-    this.meta = m.meta; this.dr = mutantDR(m.meta, raid.level); this.accuracy = m.accuracy; this.gap = 1 / m.rate; this.name = boss ? 'The Foreman' : m.name;
+    const boss = role === 'Boss', kin = isKin(role) ? M.kin[role] : null, m = this.base = mutant(boss || isKin(role) ? 'Grunt' : role, level), B = M.boss, body = boss ? raid.boss.body : role;
+    this.rig = new Rig(body); this.rig.setWeapon(GUN[role], Math.min(4, level - 1)); this.scale = figureScale(body); this.height = figureHeight(body); this.body = body;
+    this.maxHp = this.hp = m.health * (boss ? B.healthScale : kin?.health ?? 1); this.speed = boss ? B.speed : m.speed * M.speedScale * (kin?.speed ?? 1); this.damage = m.damage / m.level * (1 + M.damageGrowth * (m.level - 1)) * M.damageScale * (boss ? B.damageScale : 1);
+    this.meta = m.meta; this.dr = mutantDR(m.meta, raid.level); this.accuracy = m.accuracy; this.gap = 1 / m.rate; this.name = boss ? raid.boss.name : kin?.name ?? m.name;
     this.x = spawn.x + (spawn.ox - spawn.x) * 0.2; this.z = spawn.z + (spawn.oz - spawn.z) * 0.2; this.yaw = Math.atan2(spawn.ox - spawn.x, spawn.oz - spawn.z);
     this.path = [{ x: spawn.ox, z: spawn.oz }]; this.rig.root.position.set(this.x, 0, this.z); this.rig.root.rotation.y = this.yaw; raid.scene.add(this.rig.root);
   }
+  private readonly body: Role | BossBody; /** Doorman: seconds the door stays aside, and what it has soaked up. Short Fuse: seconds to the bang, or -1. */ private open = 0; private soak = 0; private fuse = -1; private blink = 5; private salvo = 0; private aiming = 0;
+  /** Stands a mutant in the open, without a door to come through. */
+  place(x: number, z: number, yaw: number) { this.x = x; this.z = z; this.yaw = yaw; this.path = []; this.mode = 'think'; this.rig.root.position.set(x, 0, z); return this; }
   get eye() { return { x: this.x, y: (1.5 - this.crouch * 0.55) * this.scale, z: this.z }; }
   headAt(out: THREE.Vector3) { return this.rig.head.localToWorld(out.set(0, 0.14, 0.02)); }
-  get radius() { return (this.role === 'Boss' ? 0.4 : this.role === 'Flusher' ? 0.46 : 0.36) * this.scale; }
+  get radius() { return (this.role === 'Boss' ? 0.4 : this.role === 'Flusher' || this.role === 'Splitter' ? 0.46 : 0.36) * this.scale; }
   get top() { return this.height * (1 - this.crouch * 0.28) * 0.86; }
 
-  /** Applies damage after the level formula; returns what was really taken. */
-  hurt(raw: number, dir: { x: number; z: number }, head: boolean): number {
+  /** Applies damage after the level formula; returns what was really taken. A blast goes round a Doorman's door and throws it aside; bullets from the front stop there. */
+  hurt(raw: number, dir: { x: number; z: number }, head: boolean, blast = false): number {
     if (this.dead) return 0;
+    if (this.role === 'Shield' && this.freeze <= 0) {
+      if (blast) this.open = M.guardOpen;
+      else if (this.open <= 0 && (dir.x * Math.sin(this.yaw) + dir.z * Math.cos(this.yaw)) / (Math.hypot(dir.x, dir.z) || 1) < -0.3) { this.rig.hit(); this.soak += raw; if (this.soak > this.maxHp * M.guardSoak) { this.soak = 0; this.open = M.guardOpen; this.raid.hear('slam', this.x, this.z); } return 0; }
+    }
     const d = damageTaken(raw, this.dr) * (head ? T.player.headshot : 1) * (this.freeze > 0 ? 1.25 : 1); this.hp -= d; this.hurtAt = this.raid.time; this.rig.hit(); this.rig.mat.fx.uFlashAmount.value = 0.75; this.seen = true;
     if (this.hp <= 0) this.die(dir, head); return d;
   }
   private die(dir: { x: number; z: number }, head: boolean) {
-    const iced = this.freeze > 0 && this.role !== 'Boss'; this.dead = true; this.freeze = 0; if (iced) this.rig.root.visible = false; this.rig.die(new THREE.Vector3(dir.x * rnd(2, 4), rnd(1.5, 3), dir.z * rnd(2, 4)), head && this.role !== 'Boss'); this.raid.onKill(this, head, iced, dir);
+    const iced = this.freeze > 0 && this.role !== 'Boss'; this.dead = true; this.freeze = 0; if (iced) this.rig.root.visible = false; if (!iced && this.role === 'Splitter') this.raid.split(this); this.rig.die(new THREE.Vector3(dir.x * rnd(2, 4), rnd(1.5, 3), dir.z * rnd(2, 4)), head && this.role !== 'Boss'); this.raid.onKill(this, head, iced, dir); if (!iced && this.role === 'Bomber') this.raid.bang(this);
   }
 
   private go(x: number, z: number) { this.path = this.room.nav.path(this.x, this.z, x, z); this.repath = rnd(0.5, 0.9); return this.path.length > 0; }
@@ -79,25 +87,29 @@ export class Enemy {
 
     const dx = p.x - this.x, dz = p.z - this.z, dist = Math.hypot(dx, dz), alive = p.alive; this.look -= dt; this.cool -= dt; this.timer -= dt; this.repath -= dt;
     if (this.look < 0) { this.look = 0.2; this.seen = alive && sees(this.eye, { x: p.x, y: p.feet + 1.35 - p.crouch * 0.5, z: p.z }, raid.solids); }
+    if (this.role === 'Shield') { this.open = Math.max(0, this.open - dt); rig.guard = this.open > 0 ? 0 : 1; }
     this.healing = null; let speed = this.speed, aim = 0;
     if (this.mode === 'enter') { if (!this.path.length) this.mode = 'think'; }
     else if (!alive) { this.path = []; this.mode = 'think'; }
-    else if (this.role === 'Boss') speed = this.boss(dt, dist);
+    else if (this.role === 'Boss') { speed = this.body === 'Chairman' ? this.chairman(dt, dist) : this.body === 'Ohm' ? this.ohm(dt, dist) : this.foreman(dt, dist); aim = this.aiming; }
+    else if (this.role === 'Bomber') speed *= this.bomb(dt, dist);
     else if (this.role === 'Sniper') aim = this.scout(dt, dist);
     else {
       if (this.role === 'Support') this.heal(dt);
-      const melee = this.role === 'Grunt' && dist < M.closeRange && this.seen && raid.enemies.filter(e => e.mode === 'charge' && !e.dead).length < M.maxChasers;
+      if (this.role === 'Imp' && this.mode !== 'charge') { this.mode = 'charge'; this.repath = 0; }
+      const melee = (this.role === 'Grunt' || this.role === 'Splitter') && dist < M.closeRange && this.seen && raid.enemies.filter(e => e.mode === 'charge' && !e.dead).length < M.maxChasers;
       if (melee && this.mode !== 'charge') { this.mode = 'charge'; this.repath = 0; }
+      const walks = this.role === 'Flusher' || this.role === 'Shield';
       switch (this.mode) {
         case 'think': {
-          if (this.role === 'Flusher') { this.mode = 'move'; this.goal = null; break; }
+          if (walks) { this.mode = 'move'; this.goal = null; break; }
           const far = this.role === 'Support', c = this.findCover(far ? 10 : 6, far ? 24 : 15); this.goal = c;
           if (c && this.go(c.x, c.z)) this.mode = 'move'; else { this.mode = 'shoot'; this.shots = 0; } this.wantCrouch = false; break;
         }
         case 'move':
-          if (this.role === 'Flusher') { // walks at you, gun first, and never hides
+          if (walks) { // walks at you, gun first, and never hides
             if (this.repath <= 0) { if (dist > 5 || !this.seen) this.go(p.x, p.z); else this.path = []; }
-            if (this.seen) { aim = 1; this.volley(5, 1.1); speed *= 0.62; }
+            if (this.seen) { aim = 1; this.volley(this.role === 'Shield' ? 2 : 5, 1.1); speed *= this.role === 'Shield' ? 0.85 : 0.62; }
           } else { if (this.seen && this.cool <= 0 && raid.token(this)) { this.fire(1.8); this.cool = this.gap * 1.6; } if (!this.path.length) { this.mode = 'hide'; this.wantCrouch = !!this.goal?.low; this.timer = rnd(M.coverTime[0], M.coverTime[1]) * 0.55; } }
           break;
         case 'hide': if (this.timer <= 0) { this.mode = 'shoot'; this.shots = 0; this.wantCrouch = false; this.timer = 0.35; this.bursts++; } break;
@@ -108,7 +120,7 @@ export class Enemy {
           break;
         case 'charge':
           speed *= 1.35; if (this.repath <= 0) this.go(p.x, p.z);
-          if (dist < M.meleeRange) { this.path = []; if (this.cool <= 0) { this.cool = 1.1; this.swing = 1; raid.hurtPlayer(this.damage * M.meleeDamageScale, this.meta, this.x, this.z); } } else if (dist > M.closeRange * 1.7) this.mode = 'think';
+          if (dist < M.meleeRange) { this.path = []; if (this.cool <= 0) { this.cool = 1.1; this.swing = 1; raid.hurtPlayer(this.damage * M.meleeDamageScale, this.meta, this.x, this.z); } } else if (dist > M.closeRange * 1.7 && this.role !== 'Imp') this.mode = 'think';
       }
     }
 
@@ -119,10 +131,10 @@ export class Enemy {
     const k = 1 - Math.exp(-dt * 9), ox = this.x, oz = this.z; this.vx += (wx * speed - this.vx) * k; this.vz += (wz * speed - this.vz) * k; const pos = { x: this.x + this.vx * dt, z: this.z + this.vz * dt };
     if (this.mode !== 'enter') raid.push(pos, this.radius); this.x = pos.x; this.z = pos.z;
     const real = Math.hypot(this.x - ox, this.z - oz) / Math.max(dt, 1e-4); if (next && real < speed * 0.2) { if ((this.stuck += dt) > 0.9) { this.stuck = 0; this.path = []; if (this.mode === 'enter' || this.mode === 'move') this.mode = 'think'; } } else this.stuck = 0;
-    const facing = this.mode === 'enter' || (!this.seen && real > 0.5) ? Math.atan2(this.vx, this.vz) : Math.atan2(dx, dz); this.yaw += angle(this.yaw, facing) * (1 - Math.exp(-dt * (this.role === 'Boss' ? 5 : 11)));
+    const facing = this.mode === 'enter' || (!this.seen && real > 0.5) ? Math.atan2(this.vx, this.vz) : Math.atan2(dx, dz); this.yaw += angle(this.yaw, facing) * (1 - Math.exp(-dt * (this.role === 'Boss' ? this.salvo ? 1.9 : 5 : this.role === 'Shield' ? 1.7 : 11)));
     this.crouch += ((this.wantCrouch && this.mode === 'hide' ? 1 : 0) - this.crouch) * (1 - Math.exp(-dt * 10));
-    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), pose: Pose = { vx: this.vx * c - this.vz * s, vz: this.vx * s + this.vz * c, crouch: this.crouch, pitch: 0, aim, sprint: 0, reload: 0, roll: 0, throwing: this.role === 'Boss' ? (this.mode === 'wind' ? Math.min(1, this.windup * 1.5) : this.swing) : 0, strike: this.role === 'Boss' ? 0 : this.swing, dt };
-    rig.root.position.set(this.x, 0, this.z); rig.root.rotation.y = this.yaw; rig.update(pose);
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), pose: Pose = { vx: this.vx * c - this.vz * s, vz: this.vx * s + this.vz * c, crouch: this.crouch, pitch: 0, aim, sprint: 0, reload: 0, roll: 0, throwing: this.role === 'Boss' ? (this.mode === 'wind' ? Math.min(1, this.windup * 1.5) : Math.min(1, this.swing)) : 0, strike: this.role === 'Boss' ? 0 : this.swing, dt };
+    rig.root.position.set(this.x, this.body === 'Ohm' ? 0.42 + Math.sin(raid.time * 1.7) * 0.12 : 0, this.z); rig.root.rotation.y = this.yaw; rig.update(pose);
   }
 
   private volley(n: number, spread: number) { if (this.cool > 0 || !this.raid.token(this)) return; this.fire(spread); this.cool = this.gap; if (++this.shots >= n * 2) { this.shots = 0; this.cool = this.base.burstDelay * 0.8; } }
@@ -149,20 +161,66 @@ export class Enemy {
     return 1;
   }
 
-  private boss(dt: number, dist: number): number {
-    const B = M.boss, { raid } = this, p = raid.player; this.summon -= dt; this.lob -= dt;
+  /** Runs at you with the bomb and lights it when near. */
+  private bomb(dt: number, dist: number): number {
+    if (this.repath <= 0) this.go(this.raid.player.x, this.raid.player.z);
+    if (this.fuse < 0) { if (dist < M.fuseAt && this.seen) { this.fuse = M.fuse; this.raid.hear('fuse', this.x, this.z); this.raid.telegraph(this.x, this.z, M.bangRadius, M.fuse); } return 1; }
+    this.fuse -= dt; this.rig.mat.fx.uFlashAmount.value = Math.sin(this.fuse * 45) > 0 ? 0.8 : 0; if (this.fuse <= 0) this.die({ x: 0, z: 0 }, false); return 0.35;
+  }
+
+  /** The blow on the ground that the two heavy bosses share. Returns true while it lasts. */
+  private stomp(dt: number, dist: number): boolean {
+    const B = M.boss, { raid } = this, p = raid.player;
     if (this.mode === 'wind') {
-      this.windup += dt / B.slamWindup; if (this.windup < 1) return 0; this.mode = 'think'; this.windup = 0; this.cool = 2.2; this.swing = 0.4;
+      this.windup += dt / B.slamWindup; if (this.windup < 1) return true; this.mode = 'think'; this.windup = 0; this.cool = 2.2; this.swing = 0.4;
       raid.fx.shell({ x: this.x, y: 0.1, z: this.z }, 0.5, B.slamRadius, 0.45, '#ff7a1f', 2); raid.fx.explode(new THREE.Vector3(this.x, 0.2, this.z), 2.4); raid.shake(0.9); raid.hear('slam', this.x, this.z);
-      if (dist < B.slamRadius && p.dodge <= 0 && p.feet < 0.3) raid.hurtPlayer(this.damage * 2.6, this.meta, this.x, this.z); return 0;
+      if (dist < B.slamRadius && p.dodge <= 0 && p.feet < 0.3) raid.hurtPlayer(this.damage * 2.6, this.meta, this.x, this.z); return true;
     }
-    if (dist < 4.6 && this.cool <= 0) { this.mode = 'wind'; this.windup = 0; raid.telegraph(this.x, this.z, B.slamRadius, B.slamWindup); return 0; }
+    if (dist < 4.6 && this.cool <= 0) { this.mode = 'wind'; this.windup = 0; raid.telegraph(this.x, this.z, B.slamRadius, B.slamWindup); return true; }
+    return false;
+  }
+  private chase(dist: number, stop: number) { const p = this.raid.player; this.mode = 'move'; if (this.repath <= 0) this.go(p.x, p.z); if (dist < stop && this.seen) this.path = []; return M.boss.speed * (this.hp < this.maxHp * 0.4 ? 1.5 : 1); }
+
+  /** A long burst that he swings after you, then rockets from above, and Short Fuses to keep you moving. */
+  private chairman(dt: number, dist: number): number {
+    const C = M.chairman, { raid } = this, p = raid.player; this.summon -= dt; this.lob -= dt; this.aiming = this.salvo ? 1 : 0;
+    if (this.salvo) {
+      this.windup += dt; if (this.windup < C.spinUp || this.cool > 0) return M.boss.speed * 0.2; this.cool = 1 / C.rate; this.salvo--; if (!this.salvo) this.lob = C.pause;
+      const from = this.rig.muzzleWorld(new THREE.Vector3()), far = Math.max(2, Math.hypot(p.x - from.x, p.z - from.z)), to = new THREE.Vector3(Math.sin(this.yaw) + rnd(-0.05, 0.05), (p.feet + (p.crouch > 0.5 ? 0.75 : 1.1) - from.y) / far + rnd(-0.03, 0.03), Math.cos(this.yaw) + rnd(-0.05, 0.05)).normalize();
+      raid.shoot({ at: from, dir: to, speed: M.projectileSpeed, damage: this.damage * C.bullet, meta: this.meta, color: '#ffb02e', size: 1.3, splash: 0, gravity: 0 }); this.rig.recoil(0.5); raid.fx.muzzle(from, to, 1.3, '#ff9a3c'); raid.hear('enemy', this.x, this.z); return M.boss.speed * 0.2;
+    }
+    if (this.stomp(dt, dist)) return 0;
+    if (this.summon <= 0) { this.summon = C.summonEvery; raid.summon('Bomber', Math.max(1, this.level - 1), 3); this.swing = 1; }
+    if (this.lob <= 0 && this.seen) {
+      if (this.bursts++ % 2) { this.swing = 1; this.lob = C.pause + 1; raid.hear('throw', this.x, this.z); for (let i = 0; i < C.rockets; i++) { const a = rnd(0, 6.28), r = i ? rnd(1.5, 6) : 0; raid.strikeAt(p.x + p.vx * 0.5 + Math.cos(a) * r, p.z + p.vz * 0.5 + Math.sin(a) * r, 2.7, 1.1 + i * 0.16, this.damage * 1.7, this.meta, 'rocket'); } }
+      else { this.salvo = C.burst; this.windup = 0; this.cool = 0; raid.hear('swap', this.x, this.z); }
+    }
+    return this.chase(dist, 3.2);
+  }
+
+  /** Keeps his distance, throws rings of slow plasma to jump over or slip through, calls lightning after you, and is gone when you get close. */
+  private ohm(dt: number, dist: number): number {
+    const O = M.ohm, { raid } = this, p = raid.player; this.summon -= dt; this.lob -= dt; this.blink -= dt;
+    if (this.blink <= 0 || (dist < 4.5 && this.blink < O.blinkEvery - 2.2)) {
+      const to = this.farSpot(); this.blink = O.blinkEvery; if (to) { const flash = (x: number, z: number) => { raid.fx.shell({ x, y: 1.6, z }, 0.3, 3.4, 0.4, '#8af4ff', 2.4); raid.fx.add({ at: { x, y: 1.8, z }, size: 1.2, end: 3, life: 0.22, sprite: 'star', color: '#c9b4ff', glow: 2 }); raid.hear('zap', x, z); }; flash(this.x, this.z); this.x = to.x; this.z = to.z; this.vx = this.vz = 0; this.path = []; flash(this.x, this.z); }
+    }
+    if (this.salvo && this.cool <= 0) { this.salvo--; this.cool = 0.34; raid.strikeAt(p.x + p.vx * 0.55, p.z + p.vz * 0.55, 2.1, O.boltDelay, this.damage * 1.6, this.meta, 'bolt'); }
+    if (this.summon <= 0) { this.summon = O.summonEvery; raid.summon('Splitter', Math.max(1, this.level - 1), 2); this.swing = 1; }
+    if (this.lob <= 0 && !this.salvo && this.seen) {
+      this.swing = 1.3; this.lob = O.pause * (this.hp < this.maxHp * 0.4 ? 0.65 : 1);
+      if (this.bursts++ % 2) this.salvo = O.bolts; else { raid.fx.shell({ x: this.x, y: 0.8, z: this.z }, 0.3, 2.4, 0.4, '#8af4ff', 2); raid.hear('laser', this.x, this.z); const turn = rnd(0, 6.28); for (let i = 0; i < O.orbs; i++) { const a = turn + i / O.orbs * 6.283; raid.shoot({ at: new THREE.Vector3(this.x + Math.sin(a), 0.62, this.z + Math.cos(a)), dir: new THREE.Vector3(Math.sin(a), 0, Math.cos(a)), speed: O.orbSpeed, damage: this.damage * 1.2, meta: this.meta, color: '#6ff2ff', size: 5, splash: 0, gravity: 0 }); } }
+    }
+    this.mode = 'move'; if (!this.path.length && this.repath <= 0) { this.repath = 2; const c = this.farSpot(); if (c) this.go(c.x, c.z); } return M.boss.speed * 0.8;
+  }
+
+  private foreman(dt: number, dist: number): number {
+    const B = M.boss, { raid } = this, p = raid.player; this.summon -= dt; this.lob -= dt; if (this.stomp(dt, dist)) return 0;
     if (this.summon <= 0) { this.summon = B.summonEvery; raid.summon('Grunt', Math.max(1, this.level - 1), 3); this.swing = 1; }
     if (this.lob <= 0 && dist > 7 && this.seen) {
       this.lob = 2.6; this.swing = 1; const from = new THREE.Vector3(this.x, 3, this.z), t = Math.max(0.55, dist / 17), g = 15;
       const v = new THREE.Vector3((p.x + p.vx * t * 0.5 - from.x) / t, (0.2 - from.y + 0.5 * g * t * t) / t, (p.z + p.vz * t * 0.5 - from.z) / t), sp = v.length(); raid.telegraph(p.x + p.vx * t * 0.5, p.z + p.vz * t * 0.5, 2.8, t);
       raid.shoot({ at: from, dir: v.divideScalar(sp), speed: sp, damage: this.damage * 1.5, meta: this.meta, color: '#ff8a1f', size: 5, splash: 2.8, gravity: g }); sound.play('throw', dist);
     }
-    this.mode = 'move'; if (this.repath <= 0) this.go(p.x, p.z); if (dist < 3.2) this.path = []; return B.speed * (this.hp < this.maxHp * 0.4 ? 1.5 : 1);
+    return this.chase(dist, 3.2);
   }
 }

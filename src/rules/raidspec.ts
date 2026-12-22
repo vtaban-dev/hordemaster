@@ -1,4 +1,4 @@
-import { GUARD_ROLES, T, type BuildingType, type Cost, type NpcBase, type Role, type WaveUnit } from './data';
+import { GUARD_ROLES, NPC_BASES, T, type BuildingType, type Cost, type KinRole, type NpcBase, type Role, type WaveUnit } from './data';
 import type { GameState } from './economy';
 import { DIRS, key, links } from './layout';
 import { hash, pick, rng } from './rng';
@@ -29,8 +29,19 @@ const crowd = (waves: WaveUnit[][]): WaveUnit[][] => waves.map(w => w.map(u => (
   ...u, count: u.role === 'Grunt' ? u.count * T.raid.countScale + T.raid.countBonus : u.role === 'Flusher' ? u.count + T.raid.countBonus : u.count,
 })));
 
+/** New kinds of mutant join one at a time, each taking the place of a Grunt. The latest one is sure to be in the first room. */
+const KIN: KinRole[] = ['Bomber', 'Shield', 'Splitter'];
+function mix(waves: WaveUnit[][], known: number, first: boolean, r: () => number): WaveUnit[][] {
+  const kinds = KIN.slice(0, known);
+  return waves.map((w, n) => {
+    const grunt = w.find(u => u.role === 'Grunt'); if (!grunt || !kinds.length) return w;
+    const picks = kinds.filter((_, i) => first && !n && i === kinds.length - 1 || r() < 0.42).slice(-2).slice(0, grunt.count - 1);
+    return [...w.map(u => u === grunt ? { ...u, count: u.count - picks.length } : u), ...picks.map((role): WaveUnit => ({ role, level: grunt.level, count: 1 }))];
+  });
+}
+
 export function baseSpec(b: NpcBase, rival = false): RaidSpec {
-  const seed = hash(b.name + b.level), r = rng(seed);
+  const seed = hash(b.name + b.level), r = rng(seed), dice = rng(seed + 1), known = rival ? b.level - 1 : NPC_BASES.findIndex(x => x.name === b.name);
   // A winding chain of hexes that starts at the pad and never crosses itself.
   const types: BuildingType[] = ['pad', ...b.rooms.map(x => x.type)];
   const used = new Set<string>(), rooms: RoomSpec[] = [];
@@ -43,7 +54,7 @@ export function baseSpec(b: NpcBase, rival = false): RaidSpec {
       rooms[i - 1].links.push({ side: dir, to: i });
     }
     used.add(key(q, s));
-    rooms.push({ type, q, r: s, links: i ? [{ side: (dir + 3) % 6, to: i - 1 }] : [], waves: i ? crowd(b.rooms[i - 1].waves) : [], loot: roomLoot(type, b.level), ...(i % 2 && type !== 'hq' ? { goal: 'overload' as const } : {}) });
+    rooms.push({ type, q, r: s, links: i ? [{ side: (dir + 3) % 6, to: i - 1 }] : [], waves: i ? mix(crowd(b.rooms[i - 1].waves), known, i === 1, dice) : [], loot: roomLoot(type, b.level), ...(i % 2 && type !== 'hq' ? { goal: 'overload' as const } : {}) });
   });
   return { name: b.name, faction: b.faction, level: b.level, rooms, seed, drill: false, rival };
 }
