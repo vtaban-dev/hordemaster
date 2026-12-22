@@ -11,6 +11,9 @@ export interface Building extends Placed { level: number; since: number; guards:
 export type JobKind = 'build' | 'research' | 'workshop' | 'mutant';
 export interface Job { kind: JobKind; target: string; label: string; start: number; end: number }
 
+export type View = 'behind' | 'shoulder' | 'wide' | 'first';
+/** Camera views of a raid, in the order the view key goes through them. */
+export const VIEWS: { id: View; name: string }[] = [{ id: 'behind', name: 'Behind' }, { id: 'shoulder', name: 'Shoulder' }, { id: 'wide', name: 'Wide' }, { id: 'first', name: 'FPS' }];
 export interface GameState {
   v: 1; seed: number; nextId: number; xp: number;
   res: Record<Res | 'gold', number>;
@@ -21,7 +24,7 @@ export interface GameState {
   techs: string[]; mutants: Partial<Record<GuardRole, number>>;
   jobs: Partial<Record<JobKind, Job>>;
   quest: number; progress: number; cleared: Record<string, number>; rivalSeed: number;
-  settings: { music: number; sfx: number; sensitivity: number; quality: 'high' | 'low' };
+  settings: { music: number; sfx: number; sensitivity: number; quality: 'high' | 'low'; view?: View };
 }
 
 export function newGame(now: number, seed = 20140925): GameState {

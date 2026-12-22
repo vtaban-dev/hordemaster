@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SKILL_KEYS } from '../input';
 import { RES, SKILL_IDS, SKILL_INFO, short, clock, BUILDING_INFO, type Res } from '../rules/data';
 import { dps, itemName, POWERS, rarityColor } from '../rules/loot';
 import { RES_COLOR, type Raid } from '../raid/raid';
@@ -24,7 +25,7 @@ export class Hud {
       <div class="arms"><div class="gun" data-k="gun"></div><div class="ammo"><b data-k="ammo"></b><span data-k="reserve"></span></div><div class="racks" data-k="racks"></div></div>
       <div class="banner" data-k="banner"><h2></h2><p></p></div><div class="toast" data-k="toast"></div><div class="near" data-k="near"></div>
       <div class="death" data-k="death"><h1>You're down</h1><p></p></div><div class="fade" data-k="fade"></div>
-      <div class="keys" data-k="keys">${touch ? '<span>Push the stick far up to sprint</span><span>Tap the gun to switch weapons</span>' : `<span><kbd>W A S D</kbd>Move</span><span><kbd>Shift</kbd>Sprint</span><span><kbd>Space</kbd>Dodge</span><span><kbd>C</kbd>Crouch</span><span><kbd>LMB</kbd>Fire</span><span><kbd>RMB</kbd>Aim</span><span><kbd>R</kbd>Reload</span><span><kbd>Q E</kbd>Weapon</span><span><kbd>1–7</kbd>Skills</span><span><kbd>V</kbd>Slow dive</span>`}</div>`;
+      <div class="keys" data-k="keys">${touch ? '<span>Push the stick far up to sprint</span><span>Tap the gun to switch weapons</span>' : `<span><kbd>W A S D</kbd>Move</span><span><kbd>Shift</kbd>Sprint</span><span><kbd>Space</kbd>Jump</span><span><kbd>C</kbd>Crouch</span><span><kbd>Alt</kbd>Dodge</span><span><kbd>LMB</kbd>Fire</span><span><kbd>RMB</kbd>Aim</span><span><kbd>R</kbd>Reload</span><span><kbd>1–4</kbd>Weapon</span><span><kbd>E</kbd>Take</span><span><kbd>V</kbd>View</span>`}</div>`;
     parent.append(this.el); this.el.querySelectorAll<HTMLElement>('[data-k]').forEach(e => { this.$[e.dataset.k!] = e; }); this.over = this.el.querySelector<HTMLCanvasElement>('.over')!.getContext('2d')!; this.map = this.el.querySelector<HTMLCanvasElement>('.map')!.getContext('2d')!;
   }
   /** Writes to the DOM only when the text changed. */
@@ -33,7 +34,7 @@ export class Hud {
   start(r: Raid) {
     this.raid = r; this.el.hidden = false; this.nums = []; this.hurts = []; this.tally = {}; this.cache.clear(); this.$.tally.innerHTML = ''; this.$.feed.innerHTML = ''; this.feed = []; this.fade(false, 0.8); this.died(-1); this.lastNear = null; this.$.near.className = 'near';
     this.$.keys.className = r.level < 3 ? 'keys on' : 'keys'; this.$.skills.innerHTML = '';
-    this.skillEls = SKILL_IDS.map((id, i) => { const own = r.skills.some(s => s.id === id), e = el('div', `skill${own ? '' : ' off'}`, `${icon(own ? id : 'lock')}<i></i><em></em><kbd>${id === 'dive' ? 'V' : i + 1}</kbd>`); e.dataset.tap = `Digit${i + 1}`; e.style.setProperty('--c', SKILL_INFO[id].color); this.$.skills.append(e); return { id, el: e, fill: e.querySelector('i')!, num: e.querySelector('em')! }; }); this.weapon();
+    this.skillEls = SKILL_IDS.map(id => { const own = r.skills.some(s => s.id === id), e = el('div', `skill${own ? '' : ' off'}`, `${icon(own ? id : 'lock')}<i></i><em></em><kbd>${SKILL_KEYS[id].slice(3)}</kbd>`); e.dataset.tap = SKILL_KEYS[id]; e.style.setProperty('--c', SKILL_INFO[id].color); this.$.skills.append(e); return { id, el: e, fill: e.querySelector('i')!, num: e.querySelector('em')! }; }); this.weapon();
   }
   stop() { this.finale(false); this.raid = null; this.el.hidden = true; }
 
@@ -62,7 +63,7 @@ export class Hud {
     for (const s of this.skillEls) { const k = r.skills.find(x => x.id === s.id); if (!k) continue; const left = Math.max(0, k.ready - r.time); s.fill.style.transform = `scaleY(${left / k.cooldown})`; s.num.textContent = left > 0 ? String(Math.ceil(left)) : ''; s.el.classList.toggle('ready', left <= 0 && p.sta >= k.cost); }
     if (this.toastT > 0 && (this.toastT -= dt) <= 0) this.$.toast.className = 'toast'; if (this.bannerT > 0 && (this.bannerT -= dt) <= 0) this.$.banner.classList.remove('on'); if (r.time > 22) this.$.keys.className = 'keys'; for (const f of this.feed) if ((f.t -= dt) < 0) f.el.classList.add('gone');
     const spread = 7 + (1 - r.gun.w.accuracy) * 34 * (1 - p.aim * 0.5) + Math.min(10, Math.hypot(p.vx, p.vz)), c = this.el.querySelector<HTMLElement>('.cross')!; c.style.setProperty('--s', `${spread}px`); this.el.classList.toggle('scoped', r.scoped); this.el.classList.toggle('aiming', p.aim > 0.5); this.el.classList.toggle('ducked', p.wantCrouch); this.el.classList.toggle('blind', !p.alive || p.reload > 0); c.style.setProperty('--r', `${p.reload > 0 ? (1 - p.reload) * 360 : 0}deg`);
-    if (r.near !== this.lastNear) { this.lastNear = r.near; const n = this.$.near; if (r.near) { const it = r.near.item, d = dps(it) / Math.max(0.01, dps(r.gun.item)) - 1; n.innerHTML = `<img src="${weaponPicture(it.alias, it.rarity)}" alt=""><div><strong style="color:${rarityColor(it.rarity)}">${esc(itemName(it))}</strong>${it.power ? `<span class="power">${POWERS[it.power].text}</span>` : `<span class="${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(d * 100))}% damage</span>`}</div>${touch ? '<span class="btn gold small">Take</span>' : '<kbd>F</kbd>'}`; n.className = 'near on'; } else n.className = 'near'; }
+    if (r.near !== this.lastNear) { this.lastNear = r.near; const n = this.$.near; if (r.near) { const it = r.near.item, d = dps(it) / Math.max(0.01, dps(r.gun.item)) - 1; n.innerHTML = `<img src="${weaponPicture(it.alias, it.rarity)}" alt=""><div><strong style="color:${rarityColor(it.rarity)}">${esc(itemName(it))}</strong>${it.power ? `<span class="power">${POWERS[it.power].text}</span>` : `<span class="${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(d * 100))}% damage</span>`}</div>${touch ? '<span class="btn gold small">Take</span>' : '<kbd>E</kbd>'}`; n.className = 'near on'; } else n.className = 'near'; }
     this.drawOver(dt); this.drawMap();
   }
   private goal() { const r = this.raid!, hq = r.rooms.find(x => x.room.spec.type === 'hq'); if (hq?.state === 'clear' && !r.rooms.some(x => x.state === 'idle')) return r.room === hq && !hq.looted ? 'Open the chest' : 'Get to the haul'; if (r.room.state === 'clear' && r.cur && !r.room.looted) return 'Open the chest'; return 'Find the next door'; }

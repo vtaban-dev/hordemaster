@@ -1,4 +1,8 @@
 import { touch } from './mobile';
+import type { SkillId } from './rules/data';
+
+/** Skills sit on the letters around W A S D; the numbers are for guns, as in any shooter. */
+export const SKILL_KEYS: Record<SkillId, string> = { heal: 'KeyQ', grenade: 'KeyG', frost: 'KeyF', fire: 'KeyT', rage: 'KeyX', shield: 'KeyB', mine: 'KeyH', dive: 'KeyZ' };
 
 /** Keyboard, mouse and thumbs (ui/touch.ts). `pressed` holds the keys that went down since the last frame. */
 export class Input {
@@ -11,10 +15,12 @@ export class Input {
       if (!this.active) return;
       // macOS sends no keyup for keys let go while Cmd is held, so Cmd drops everything
       if (e.metaKey) { this.release(); return; }
-      if (['Space', 'Tab', 'KeyR', 'ControlLeft', 'KeyC', 'KeyF'].includes(e.code) && !e.metaKey) e.preventDefault();
+      if (/^(Key|Digit|Space|Tab|Alt|Control)/.test(e.code)) e.preventDefault(); // Ctrl + S and friends are only moves here
       if (!e.repeat) { this.down.add(e.code); this.pressed.add(e.code); }
     });
-    addEventListener('keyup', e => this.down.delete(e.code));
+    addEventListener('keyup', e => { if (this.active && e.code === 'AltLeft') e.preventDefault(); this.down.delete(e.code); });
+    // Ctrl + W cannot be kept from the browser, so it has to ask before it closes a raid
+    addEventListener('beforeunload', e => { if (this.active) e.preventDefault(); });
     addEventListener('blur', () => this.release()); document.addEventListener('visibilitychange', () => this.release());
     addEventListener('mousemove', e => { if (this.locked) { this.dx += e.movementX; this.dy += e.movementY; } });
     addEventListener('mousedown', e => { if (this.locked) { this.buttons.add(e.button); this.clicked.add(e.button); e.preventDefault(); } });

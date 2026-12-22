@@ -15,10 +15,23 @@ const toWorld = (s: Solid, lx: number, lz: number): [number, number] => [lx * s.
 
 export interface Vec { x: number; y: number; z: number }
 
-/** Pushes a standing circle out of everything it touches. */
-export function pushOut(p: { x: number; z: number }, r: number, solids: Solid[]) {
+/** What a jump gets onto: barriers, barrels and low crates, never a wall. */
+const LOW = 1.3, STEP = 0.12, under = (s: Solid, feet: number) => s.y1 <= LOW && s.y1 <= feet + STEP;
+/** Height of the ground below a standing circle whose feet are at `feet`. */
+export function groundAt(p: { x: number; z: number }, r: number, feet: number, solids: Solid[]): number {
+  let y = 0;
+  for (const s of solids) {
+    if (s.off || s.y1 <= y || !under(s, feet)) continue;
+    const [lx, lz] = toLocal(s, p.x - s.x, p.z - s.z), d = s.round ? Math.hypot(lx, lz) - s.hx : Math.hypot(Math.max(0, Math.abs(lx) - s.hx), Math.max(0, Math.abs(lz) - s.hz));
+    if (d < r) y = s.y1;
+  }
+  return y;
+}
+
+/** Pushes a standing circle out of everything it touches, except what its feet are above. */
+export function pushOut(p: { x: number; z: number }, r: number, solids: Solid[], feet = 0) {
   for (let pass = 0; pass < 2; pass++) for (const s of solids) {
-    if (s.off || s.y0 > 1.7) continue;
+    if (s.off || s.y0 > 1.7 || (feet > 0 && under(s, feet))) continue;
     const dx = p.x - s.x, dz = p.z - s.z, reach = Math.max(s.hx, s.hz) * 1.42 + r;
     if (Math.abs(dx) > reach || Math.abs(dz) > reach) continue;
     if (s.round) {

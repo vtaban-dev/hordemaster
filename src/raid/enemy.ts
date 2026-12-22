@@ -64,7 +64,7 @@ export class Enemy {
 
   private fire(spread = 1) {
     const p = this.raid.player, from = this.rig.muzzleWorld(new THREE.Vector3()), t = Math.hypot(p.x - from.x, p.z - from.z) / M.projectileSpeed;
-    const to = new THREE.Vector3(p.x + p.vx * t * 0.45, (p.crouch > 0.5 ? 0.75 : 1.2), p.z + p.vz * t * 0.45).sub(from).normalize(), s = (1 - this.accuracy) * 0.13 * spread;
+    const to = new THREE.Vector3(p.x + p.vx * t * 0.45, p.feet + (p.crouch > 0.5 ? 0.75 : 1.2), p.z + p.vz * t * 0.45).sub(from).normalize(), s = (1 - this.accuracy) * 0.13 * spread;
     to.x += rnd(-s, s); to.y += rnd(-s, s) * 0.7; to.z += rnd(-s, s); to.normalize();
     this.raid.shoot({ at: from, dir: to, speed: M.projectileSpeed, damage: this.damage, meta: this.meta, color: this.role === 'Support' ? '#6dff4a' : '#ff5a2a', size: 1, splash: 0, gravity: 0 });
     this.rig.recoil(0.6); this.raid.fx.muzzle(from, to, 0.75, '#ff8a3c'); this.raid.hear('enemy', this.x, this.z);
@@ -78,7 +78,7 @@ export class Enemy {
     if (this.freeze > 0) { this.freeze -= dt; return; }
 
     const dx = p.x - this.x, dz = p.z - this.z, dist = Math.hypot(dx, dz), alive = p.alive; this.look -= dt; this.cool -= dt; this.timer -= dt; this.repath -= dt;
-    if (this.look < 0) { this.look = 0.2; this.seen = alive && sees(this.eye, { x: p.x, y: 1.35 - p.crouch * 0.5, z: p.z }, raid.solids); }
+    if (this.look < 0) { this.look = 0.2; this.seen = alive && sees(this.eye, { x: p.x, y: p.feet + 1.35 - p.crouch * 0.5, z: p.z }, raid.solids); }
     this.healing = null; let speed = this.speed, aim = 0;
     if (this.mode === 'enter') { if (!this.path.length) this.mode = 'think'; }
     else if (!alive) { this.path = []; this.mode = 'think'; }
@@ -142,7 +142,7 @@ export class Enemy {
       if (!this.seen) { this.windup = 0; if (this.timer < -1.5) this.mode = 'think'; return 1; }
       if (this.timer > 0) return 1; this.windup += dt / M.sniperAim;
       if (this.windup >= 1) {
-        const p = this.raid.player, from = this.rig.muzzleWorld(new THREE.Vector3()), to = new THREE.Vector3(p.x, p.crouch > 0.5 ? 0.75 : 1.2, p.z).sub(from).normalize();
+        const p = this.raid.player, from = this.rig.muzzleWorld(new THREE.Vector3()), to = new THREE.Vector3(p.x, p.feet + (p.crouch > 0.5 ? 0.75 : 1.2), p.z).sub(from).normalize();
         this.raid.shoot({ at: from, dir: to, speed: M.projectileSpeed * 2.4, damage: this.damage, meta: this.meta, color: '#ff2a3c', size: 1.8, splash: 0, gravity: 0 }); this.rig.recoil(1.6); this.raid.fx.muzzle(from, to, 1.3, '#ff4a4a'); this.raid.hear('laser', this.x, this.z); this.windup = 0; this.timer = rnd(1.4, 2.4); if (Math.random() < 0.45) this.mode = 'think';
       }
     }
@@ -154,7 +154,7 @@ export class Enemy {
     if (this.mode === 'wind') {
       this.windup += dt / B.slamWindup; if (this.windup < 1) return 0; this.mode = 'think'; this.windup = 0; this.cool = 2.2; this.swing = 0.4;
       raid.fx.shell({ x: this.x, y: 0.1, z: this.z }, 0.5, B.slamRadius, 0.45, '#ff7a1f', 2); raid.fx.explode(new THREE.Vector3(this.x, 0.2, this.z), 2.4); raid.shake(0.9); raid.hear('slam', this.x, this.z);
-      if (dist < B.slamRadius && p.dodge <= 0) raid.hurtPlayer(this.damage * 2.6, this.meta, this.x, this.z); return 0;
+      if (dist < B.slamRadius && p.dodge <= 0 && p.feet < 0.3) raid.hurtPlayer(this.damage * 2.6, this.meta, this.x, this.z); return 0;
     }
     if (dist < 4.6 && this.cool <= 0) { this.mode = 'wind'; this.windup = 0; raid.telegraph(this.x, this.z, B.slamRadius, B.slamWindup); return 0; }
     if (this.summon <= 0) { this.summon = B.summonEvery; raid.summon('Grunt', Math.max(1, this.level - 1), 3); this.swing = 1; }

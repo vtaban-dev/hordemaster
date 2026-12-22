@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { sound } from '../src/audio';
-import type { Input } from '../src/input';
+import { SKILL_KEYS, type Input } from '../src/input';
 import type { Enemy } from '../src/raid/enemy';
 import type { Prop } from '../src/raid/props';
 import { Raid } from '../src/raid/raid';
 import { sees } from '../src/raid/world';
 import { PART_SLOTS } from '../src/rules/armor';
-import { NPC_BASES, T, WEAPONS } from '../src/rules/data';
+import { NPC_BASES, SKILL_IDS, T, WEAPONS } from '../src/rules/data';
 import { gear, newGame, playerLevel, type GameState, type RaidResult } from '../src/rules/economy';
 import { dps } from '../src/rules/loot';
 import { baseSpec, type RaidSpec } from '../src/rules/raidspec';
@@ -44,10 +44,10 @@ export class Bot {
     const q = seen.length ? undefined : this.cooler(); if (q && !go) { const c = raid.camera.position, dir = raid.camera.getWorldDirection(new THREE.Vector3()), dx = q.at.x - c.x, dz = q.at.z - c.z, wy = turn(Math.atan2(dir.x, dir.z), Math.atan2(dx, dz)); this.look(wy, Math.atan2(1.3 - c.y, Math.hypot(dx, dz)) - Math.asin(dir.y), dt); if (Math.abs(wy) < 0.08) input.buttons.add(0); }
     if (go) this.steer(go, !!t, dt);
     // a shot that is about to hit: sometimes seen in time
-    for (const q of raid.incoming) { if (this.judged.has(q)) continue; const dx = p.x - q.at.x, dz = p.z - q.at.z, l = Math.hypot(dx, dz); if (l < 7 && (dx * q.dir.x + dz * q.dir.z) / l > 0.97) { this.judged.add(q); if (p.dodgeCd <= 0 && Math.random() < h.dodge * (q.splash ? 2 : 0.5)) this.key('Space'); } }
+    for (const q of raid.incoming) { if (this.judged.has(q)) continue; const dx = p.x - q.at.x, dz = p.z - q.at.z, l = Math.hypot(dx, dz); if (l < 7 && (dx * q.dir.x + dz * q.dir.z) / l > 0.97) { this.judged.add(q); if (p.dodgeCd <= 0 && Math.random() < h.dodge * (q.splash ? 2 : 0.5)) this.key('AltLeft'); } }
     // guns: dry means the next one
-    if (!raid.gun.ammo && !raid.gun.reserve) this.key('KeyE');
-    if (raid.near && this.press < 0) { this.press = 0.5; const worst = Math.min(...raid.slots.filter(x => x).map(x => dps(x!.item))); if (dps(raid.near.item) > worst) { const n = raid.slots.findIndex(x => x && dps(x.item) === worst); if (raid.slot === n || raid.slots.filter(x => x).length < raid.holsters) this.key('KeyF'); else this.key('KeyE'); } }
+    if (!raid.gun.ammo && !raid.gun.reserve) this.key('NextGun');
+    if (raid.near && this.press < 0) { this.press = 0.5; const worst = Math.min(...raid.slots.filter(x => x).map(x => dps(x!.item))); if (dps(raid.near.item) > worst) { const n = raid.slots.findIndex(x => x && dps(x.item) === worst); if (raid.slot === n || raid.slots.filter(x => x).length < raid.holsters) this.key('KeyE'); else this.key('NextGun'); } }
   }
   private cooler(): Prop | undefined { const p = this.raid.player; return this.raid.props.filter(q => q.kind === 'cooler' && !q.dead).sort((a, b) => Math.hypot(a.at.x - p.x, a.at.z - p.z) - Math.hypot(b.at.x - p.x, b.at.z - p.z))[0]; }
   private last0 = 0;
@@ -57,7 +57,7 @@ export class Bot {
     const { raid, input } = this, p = raid.player, dx = to.x - p.x, dz = to.z - p.z, l = Math.hypot(dx, dz); if (l < 0.15) return;
     if (!fighting) { this.look(turn(p.yaw, Math.atan2(dx, dz)), -p.pitch, dt); if (l > 1) input.down.add('ShiftLeft'); }
     const f = (dx * Math.sin(p.yaw) + dz * Math.cos(p.yaw)) / l, r = (-dx * Math.cos(p.yaw) + dz * Math.sin(p.yaw)) / l; if (f > 0.38) input.down.add('KeyW'); if (f < -0.38) input.down.add('KeyS'); if (r > 0.38) input.down.add('KeyD'); if (r < -0.38) input.down.add('KeyA');
-    const moved = Math.hypot(p.x - this.last.x, p.z - this.last.z); this.last = { x: p.x, z: p.z }; if (moved < dt * 0.8) { if ((this.stuck += dt) > 0.7) { this.stuck = 0; this.path = []; this.repath = 0; this.strafe = -this.strafe; if (p.dodgeCd <= 0) this.key('Space'); } } else this.stuck = 0;
+    const moved = Math.hypot(p.x - this.last.x, p.z - this.last.z); this.last = { x: p.x, z: p.z }; if (moved < dt * 0.8) { if ((this.stuck += dt) > 0.7) { this.stuck = 0; this.path = []; this.repath = 0; this.strafe = -this.strafe; if (p.dodgeCd <= 0) this.key('AltLeft'); } } else this.stuck = 0;
   }
   private walk(to: { x: number; z: number }) { const { raid } = this, p = raid.player, nav = raid.room.room.nav; if (this.repath <= 0) { this.repath = 0.5; this.path = nav.path(p.x, p.z, to.x, to.z); } while (this.path.length > 1 && Math.hypot(this.path[0].x - p.x, this.path[0].z - p.z) < 0.7) this.path.shift(); return this.path[0] ?? to; }
   /** Nobody in sight: hunt, loot, go on, go home. */
@@ -74,7 +74,7 @@ export class Bot {
   }
   private route(from: number, to: number) { const seen = new Map([[from, -1]]), q = [from]; for (const n of q) for (const d of this.raid.doors) { const o = d.a === n ? d.b : d.b === n ? d.a : -1; if (o >= 0 && !seen.has(o)) { seen.set(o, n); q.push(o); } } let n = to; while (seen.get(n) !== from && seen.get(n) !== undefined && seen.get(n) !== -1) n = seen.get(n)!; return n; }
   private skills(seen: Enemy[], foes: Enemy[], near: (e: Enemy) => number) {
-    if (this.press > 0) return; const { raid } = this, p = raid.player, ok = (id: string) => { const k = raid.skills.find(x => x.id === id); return !!k && k.ready <= raid.time && p.sta >= k.cost; }, use = (n: number) => { this.press = 0.7; this.key(`Digit${n}`); };
+    if (this.press > 0) return; const { raid } = this, p = raid.player, ok = (id: string) => { const k = raid.skills.find(x => x.id === id); return !!k && k.ready <= raid.time && p.sta >= k.cost; }, use = (n: number) => { this.press = 0.7; this.key(SKILL_KEYS[SKILL_IDS[n - 1]]); };
     const close = foes.filter(e => near(e) < 9).length, d = near(seen[0]);
     if (p.hp < p.maxHp * 0.45 && ok('heal')) use(1); else if (close >= 3 && ok('frost')) use(3); else if (seen.length >= 3 && p.hp < p.maxHp * 0.75 && ok('shield')) use(6); else if (seen.length >= 2 && d > 7 && ok('grenade')) use(2); else if (seen.length >= 3 && d > 7 && ok('fire')) use(4); else if (seen.length >= 3 && ok('rage')) use(5); else if (seen.length >= 2 && ok('dive')) use(8);
   }

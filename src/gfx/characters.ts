@@ -398,6 +398,8 @@ export interface Pose {
   strike?: number;
   /** Stretched out in a leap or on the ground, 0 to 1; which way the head points on the figure's own axes; metres off the ground. */
   lay?: number; layX?: number; layZ?: number; lift?: number;
+  /** Off the ground in a jump, 0 to 1, and how fast it rises, metres per second. */
+  jump?: number; rise?: number;
 }
 /** How each kind of body walks: bounce, hip sway, shoulder swing, foot lift, cadence, and how far it leans into the walk. */
 interface Gait { bounce: number; sway: number; swing: number; lift: number; pace: number; lean: number }
@@ -421,7 +423,7 @@ export class Rig {
   private readonly d: Dims;
   private weapon: THREE.Mesh | null = null;
   private fore = new THREE.Vector3();
-  readonly muzzle = new THREE.Vector3();
+  readonly muzzle = new THREE.Vector3(); private readonly top = new THREE.Vector3(); private own = false;
   private phase = Math.random() * 6; private kick = 0; private flinch = 0; private jolt = 0; private draw = 0;
   /** The pose actually shown: it follows the wanted one, so nothing ever jumps between two frames. */
   private readonly now: Pose = { ...REST }; private breathe = Math.random() * 6;
@@ -455,6 +457,8 @@ export class Rig {
     this.chest.add(this.hold);
   }
 
+  /** Leaves only the arms and the gun, for the view through the hero's own eyes. */
+  armsOnly() { this.own = true; const none = new THREE.BufferGeometry(), gone = [this.hips, this.chest, this.head, ...this.arms.map(a => a.pad), ...this.legs.flatMap(l => [l.hip, l.knee, l.foot])]; for (const o of gone) if (o) (o as THREE.Mesh).geometry = none; this.root.traverse(o => { o.castShadow = false; o.frustumCulled = false; }); }
   setWeapon(alias: string | null, rarity = 0) {
     if (this.weapon) { this.hold.remove(this.weapon); this.draw = 1; }
     this.weapon = null;
@@ -463,10 +467,12 @@ export class Rig {
     const k = this.kind === 'hero' ? 1.16 : 1;
     this.weapon.scale.setScalar(k);
     const m = weaponModel(alias, rarity);
-    this.fore.copy(m.fore).multiplyScalar(k); this.muzzle.copy(m.muzzle);
+    this.fore.copy(m.fore).multiplyScalar(k); this.muzzle.copy(m.muzzle); if (this.own) { const v = m.geo.attributes.position; this.top.set(0, -9, 0); for (let i = 0; i < v.count; i++) if (v.getY(i) > this.top.y) this.top.set(0, v.getY(i), v.getZ(i)); }
     this.hold.add(this.weapon);
   }
   muzzleWorld(out: THREE.Vector3) { return this.weapon ? this.weapon.localToWorld(out.copy(this.muzzle)) : this.chest.getWorldPosition(out); }
+  /** The highest point of the gun, its sight. */
+  gunTop(out: THREE.Vector3) { return (this.weapon ?? this.hold).localToWorld(out.copy(this.top)); }
   recoil(k: number) { this.kick = Math.min(1.6, this.kick + k); }
   hit() { if (this.jolt < 0.1) this.side = Math.random() < 0.5 ? -1 : 1; this.jolt = 1; this.idle = Math.min(this.idle, 0); }
 
@@ -529,12 +535,14 @@ export class Rig {
     this.hips.position.set(Math.sin(this.phase) * 0.022 * k * gait.sway + rock * 0.035, d.hip - dash * 0.2 - p.crouch * d.legL * 0.8 - 0.06 * k - still * 0.035 + sway * 0.026 * k * gait.bounce + Math.sin(this.breathe) * 0.005, 0);
     this.hips.rotation.x = p.sprint * 0.25 + p.crouch * 0.2 + THREE.MathUtils.clamp(p.vz, -4, 6) * 0.012 * gait.lean + this.leanZ + dash * dz * 0.3; this.hips.rotation.z = -p.vx * 0.012 - this.leanX - dash * dx * 0.38 + Math.sin(this.phase) * 0.028 * k * (gait.sway - 0.4) - rock * 0.05 + THREE.MathUtils.clamp(this.spin * speed * 0.006, -0.16, 0.16);
     this.hips.updateMatrix(); m2.copy(this.hips.matrix).invert();
+    const air = this.air = ease(this.air, want.jump ?? 0, 18);
     this.legs.forEach((leg, i) => {
       const s = i ? 1 : -1, u = (((this.phase / (Math.PI * 2) + i * 0.5) % 1) + 1) % 1; let along: number, lift = 0, pitch = 0;
       if (u < ground) along = 0.5 - u / ground; else { // the foot leaves and meets the ground at the ground's own speed, so it never snaps
         const w = (u - ground) / (1 - ground), m = -(1 - ground) / ground; along = w * w * (3 - 2 * w) - 0.5 + m * (w * (1 - w) * (1 - 2 * w)); lift = Math.sin(w * Math.PI) ** 2; pitch = Math.sin(w * Math.PI * 2) * lift * 0.65 * k; }
       const span = ground / rate, rest = Math.max(still, p.crouch * (1 - k));
       foot.set(s * (d.hipW * (1 + 0.1 * k) + rest * 0.07) + along * go.x * span + dash * dx * (s * dx > 0 ? 0.3 : -0.16), reach + d.legL - (d.ankle ?? d.legL) + lift * ((0.1 + 0.035 * speed) * k * gait.lift + shuffle * 0.07) + tuck * 0.42 + dash * (s * dx > 0 ? 0.22 : 0.05), along * go.y * span + rest * (i ? 0.24 : -0.17) - lift * go.y * 0.02 + tuck * 0.12 + dash * dz * (i ? 0.26 : -0.12));
+      if (air > 0) { const up = THREE.MathUtils.clamp((want.rise ?? 0) / 5, -1, 1), near = s * (go.y < -0.5 ? -1 : 1) > 0; foot.lerp(v4.set(s * (d.hipW + 0.03), reach + d.legL - (d.ankle ?? d.legL) + (near ? 0.36 : 0.16) * (0.65 + up * 0.35), near ? 0.26 : -0.24 - up * 0.08), air); pitch += (near ? 0.25 : 0.75) * air; } // one knee up, the other leg trailing
       this.plant(leg, foot.applyMatrix4(m2)); this.level(leg, pitch, this.hips.rotation.y * 0.8 + s * (0.1 + rest * 0.12));
     });
     // chest: undo the pelvis turn, add aim pitch
@@ -557,7 +565,7 @@ export class Rig {
       } else this.hop = ease(this.hop, 0, 14);
       if (p.throwing > 0.01) { const w = 1 - want.throwing, back = new THREE.Vector3(0.42, 0.72, -0.12), front = new THREE.Vector3(0.2, 0.5, 0.58); fore.lerp(back.lerp(front, smooth((w - 0.12) / 0.4)).setY(0.72 + Math.sin(smooth((w - 0.12) / 0.4) * Math.PI) * 0.12 - smooth((w - 0.5) / 0.5) * 0.4), smooth(p.throwing)); this.chest.rotation.y += (smooth((w - 0.12) / 0.4) - 0.6) * -0.45 * p.throwing; }
       this.reach(this.arms[0], grip, new THREE.Vector3(-0.55, -1, -0.35));
-      this.reach(this.arms[1], fore, new THREE.Vector3(0.6, -1, -0.2));
+      this.reach(this.arms[1], fore, new THREE.Vector3(this.own ? 0.12 : 0.6, -1, -0.2));
     } else {
       this.arms.forEach((a, i) => { a.sh.rotation.set(Math.sin(this.phase + i * Math.PI) * 0.5 * k, 0, (i ? 1 : -1) * 0.14); a.el.rotation.set(-0.25, 0, 0); });
     }
@@ -568,7 +576,7 @@ export class Rig {
     this.body.position.set(0, tuck * 0.2 + (1 - Math.cos(roll * Math.PI * 2)) * 0.42, 0);
     if (this.lay > 0.001) { const hip = d.hip * d.scale; this.body.quaternion.copy(this.tilt); this.body.position.set(0, THREE.MathUtils.lerp(hip, 0.26 + (want.lift ?? 0), this.lay), 0).sub(v1.set(0, hip, 0).applyQuaternion(this.tilt)); }
   }
-  private lay = 0; private readonly tilt = new THREE.Quaternion();
+  private lay = 0; private air = 0; private readonly tilt = new THREE.Quaternion();
   /** The body lies along the leap while the gun and the eyes stay on the target, so turning rolls the figure around its own length. */
   private stretch(want: Pose) {
     const w = this.lay, x = want.layX ?? 0, z = want.layZ ?? 1, air = Math.min(1, (want.lift ?? 0) * 2.2), pitch = this.now.pitch;
