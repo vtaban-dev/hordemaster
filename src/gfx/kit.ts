@@ -166,6 +166,16 @@ export class Kit {
     return this.raw(pos, nor, { gloss: 0.8, ...p }, lit);
   }
 
+  /** Hard-edged hull through closed rings of points, counter-clockwise seen from the end it runs to. Faces that look up catch the light. */
+  loft(rings: V3[][], p: Paint = {}) {
+    const pos: number[] = [], lit: number[] = [], n = rings[0].length, mid = (r: V3[]): V3 => [0, 1, 2].map(k => r.reduce((s, v) => s + v[k], 0) / n) as V3;
+    const tri = (a: V3, b: V3, c: V3) => { N.crossVectors(A.set(...b).sub(B.set(...a)), new THREE.Vector3(...c).sub(B)).normalize(); const l = 0.92 + 0.3 * N.y; pos.push(...a, ...b, ...c); lit.push(l, l, l); };
+    for (let i = 1; i < rings.length; i++) for (let j = 0; j < n; j++) { const a = rings[i - 1], b = rings[i], k = (j + 1) % n; tri(a[j], a[k], b[k]); tri(a[j], b[k], b[j]); }
+    const first = rings[0], last = rings[rings.length - 1], f = mid(first), l = mid(last);
+    for (let j = 0; j < n; j++) { const k = (j + 1) % n; tri(f, first[k], first[j]); tri(l, last[j], last[k]); }
+    return this.raw(pos, null, { gloss: 0.8, ...p }, lit);
+  }
+
   /** Pipe between two points. */
   pipe(a: V3, b: V3, r: number, p: Paint = {}, r2 = r, sides = 8) {
     const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b), d = vb.clone().sub(va), len = d.length();

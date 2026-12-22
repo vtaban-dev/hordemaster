@@ -8,11 +8,11 @@ import { weaponMesh, weaponModel } from './weapons';
  * Jointed figures built from painted parts, facing +Z (so their right hand is at -X).
  * Legs walk and arms reach for the weapon with two-bone IK; there are no animation files.
  */
-interface Dims { hip: number; hipW: number; legU: number; legL: number; chest: number; shoulderW: number; shoulderY: number; armU: number; armL: number; neck: number; scale: number; hunch: number; hold: [number, number, number] }
-interface Parts { hips: Kit; chest: Kit; head: Kit; armU: Kit; armL: Kit; legU: Kit; legL: Kit; pad: Kit; armUR?: Kit; armLR?: Kit }
+interface Dims { hip: number; hipW: number; legU: number; legL: number; chest: number; shoulderW: number; shoulderY: number; armU: number; armL: number; neck: number; scale: number; hunch: number; hold: [number, number, number]; /** Knee to ankle, for figures whose feet have their own joint. */ ankle?: number }
+interface Parts { hips: Kit; chest: Kit; head: Kit; armU: Kit; armL: Kit; legU: Kit; legL: Kit; pad: Kit; armUR?: Kit; armLR?: Kit; /** Drawn around the ankle. */ foot?: Kit }
 type Figure = 'hero' | Role;
 
-const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1), v4 = new THREE.Vector3(), foot = new THREE.Vector3(), m2 = new THREE.Matrix4();
+const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1), v4 = new THREE.Vector3(), foot = new THREE.Vector3(), m2 = new THREE.Matrix4(), e1 = new THREE.Euler();
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), m1 = new THREE.Matrix4();
 
 const kits = (): Parts => ({ hips: new Kit(), chest: new Kit(), head: new Kit(), armU: new Kit(), armL: new Kit(), legU: new Kit(), legL: new Kit(), pad: new Kit() });
@@ -109,11 +109,37 @@ function hero(): [Dims, Parts] {
   g.shell(sym([[0.03, 0.155], [0.075, 0.085], [0.095, 0.0], [0.05, -0.1]]), 0.04, { color: plate, rim: copper, R: 0.11, bevel: 0.016, prof: [[-0.1, 0.012], [0.02, 0.034], [0.155, 0.004]] });
   g.shell([[-0.09, 0.02], [0.02, 0.09], [0.07, 0.02], [0.07, -0.16], [0.025, -0.3], [-0.035, -0.31], [-0.085, -0.17]], 0.02, { color: steel, rim: dark, R: 0.114, flare: -0.13, prof: [[-0.31, -0.006], [-0.16, 0.006], [0.09, 0.034]], rot: [0, 1.75, 0] });
   g.shell(sym([[0.07, -0.05], [0.1, -0.13], [0.07, -0.27], [0.035, -0.35]]), 0.022, { color: steel, rim: dark, R: 0.114, flare: -0.13, prof: [[-0.35, -0.006], [-0.14, 0.02], [-0.05, 0.004]], rot: [0, Math.PI, 0] });
-  // the boot grows from the sole up, so the hero still stands on the ground
-  g.push([0, 0.538 * 0.18, 0.012], [0, 0, 0], [1.24, 1.18, 1.24]);
-  g.box(0.155, 0.13, 0.3, { color: dark, at: [0, -0.445, 0.045] }, 0.045, [0.85, 0.62]); g.box(0.168, 0.036, 0.33, { color: INK, at: [0, -0.52, 0.055] }, 0.014);
-  g.box(0.16, 0.07, 0.12, { color: plate, gloss: 0.8, at: [0, -0.468, 0.158], rot: [0.12, 0, 0] }, 0.03, [0.78, 0.62]); g.box(0.125, 0.04, 0.1, { color: steel, gloss: 0.8, at: [0, -0.418, 0.115], rot: [0.55, 0, 0] }, 0.018, 0.85); g.box(0.16, 0.065, 0.08, { color: steel, gloss: 0.8, at: [0, -0.47, -0.075] }, 0.024, 0.88); g.pop();
-  return [{ hip: 1.02, hipW: 0.115, legU: 0.48, legL: 0.53, chest: 0.14, shoulderW: 0.282, shoulderY: 0.47, armU: 0.31, armL: 0.32, neck: 0.62, scale: 1, hunch: 0.12, hold: [-0.17, 0.27, 0.42] }, p];
+  const ankle = 0.44, b = p.foot = new Kit(); b.push([0, ankle + 0.538 * 0.06, 0], [0, 0, 0], [0.8, 1.06, 0.8]); greave(b, plate, steel, dark, copper);
+  return [{ hip: 1.02, hipW: 0.115, legU: 0.48, legL: 0.53, chest: 0.14, shoulderW: 0.282, shoulderY: 0.47, armU: 0.31, armL: 0.32, neck: 0.62, scale: 1, hunch: 0.12, hold: [-0.17, 0.27, 0.42], ankle }, p];
+}
+
+/** Armored boot. One last gives the shape of the foot; the upper, the sole and every plate are cut from it, so the layers always hug each other. */
+function greave(k: Kit, plate: string, steel: string, dark: string, copper: string) {
+  // heel to toe: z, half width, top, half width of the top, shift to the inside
+  const last = [[-0.135, 0.044, -0.462, 0.024, 0], [-0.112, 0.06, -0.428, 0.036, 0], [-0.045, 0.068, -0.405, 0.05, 0], [0.035, 0.068, -0.412, 0.046, 0], [0.085, 0.074, -0.43, 0.042, -0.002], [0.14, 0.083, -0.449, 0.046, -0.004], [0.195, 0.086, -0.456, 0.052, -0.007], [0.235, 0.078, -0.465, 0.05, -0.01], [0.262, 0.06, -0.482, 0.04, -0.012]];
+  const at = (z: number) => { let i = 1; while (i < last.length - 1 && z > last[i][0]) i++; const a = last[i - 1], b = last[i], t = THREE.MathUtils.clamp((z - a[0]) / (b[0] - a[0]), 0, 1); return a.map((v, n) => v + (b[n] - v) * t); };
+  const ring = (z: number, out: number, low: number, lean: number): [number, number, number][] => {
+    const [, w0, top, t0, ox] = at(z), w = w0 + out, t = t0 + out * 0.5, h = top + out, H = h - low;
+    const half = [[w * 0.95, low], [w, low + H * 0.32], [w * 0.62 + t * 0.38, low + H * 0.74], [t, h]];
+    return [...half, ...half.map(([x, y]) => [-x, y]).reverse()].map(([x, y]) => [x + ox, y, z - lean * (y - low)]);
+  };
+  const cut = (z0: number, z1: number) => [z0, ...last.map(v => v[0]).filter(z => z > z0 + 0.004 && z < z1 - 0.004), z1];
+  // a plate over the last: chamfered at both ends, with a rim showing under it
+  const cover = (z0: number, z1: number, out: number, low: number, lean: number, color: string, rim: string, back = 0.006, front = 0.006) => {
+    const e = 0.007, body = (a: number, b: number, o: number) => [ring(a, o - e, low, lean), ...cut(a + e, b - e).map(z => ring(z, o, low, lean)), ring(b, o - e, low, lean)];
+    k.loft(body(z0 - back, z1 + front, out - 0.005), { color: rim }); k.loft(body(z0, z1, out), { color, gloss: 0.85 });
+  };
+  k.loft(cut(-0.135, 0.262).map(z => ring(z, 0, -0.51, 0)), { color: dark, gloss: 0.5 });
+  // sole: a heel block, a raised arch and a toe that lifts off the ground
+  const tread = [[-0.145, 0.04, -0.53], [-0.118, 0.066, -0.538], [-0.045, 0.071, -0.538], [-0.03, 0.066, -0.522], [0.05, 0.068, -0.522], [0.07, 0.081, -0.538], [0.2, 0.094, -0.538], [0.25, 0.084, -0.532], [0.282, 0.06, -0.522]];
+  const slab = (grow: number, lo: (b: number) => number, hi: number) => tread.map(([z, w, b]): [number, number, number][] => { const x = at(z)[4], q = w + grow; return [[q + x, lo(b), z], [q + x, hi, z], [-q + x, hi, z], [-q + x, lo(b), z]]; });
+  k.loft(slab(0.002, b => b, -0.503), { color: INK }); k.loft(slab(0.006, () => -0.514, -0.5), { color: steel });
+  // heel cup, two lames over the instep, toe cap
+  cover(-0.147, -0.062, 0.011, -0.501, 0.25, plate, copper, -0.004);
+  cover(0.03, 0.098, 0.009, -0.485, 0.55, steel, dark); cover(0.085, 0.15, 0.011, -0.49, 0.5, steel, dark); cover(0.158, 0.276, 0.013, -0.501, 0.3, plate, copper, 0.014, -0.004);
+  // ankle: a cuff and a guard on each side
+  k.shell([[-0.27, -0.392], [0.27, -0.392], [0.27, -0.422], [-0.27, -0.422]], 0.014, { color: copper, R: 0.078, q: 1.08 });
+  for (const s of [-1, 1]) k.shell(sym([[0.022, -0.385], [0.044, -0.41], [0.04, -0.455], [0.016, -0.488]]), 0.018, { color: steel, rim: dark, R: 0.07, rot: [0, s * Math.PI / 2, 0], at: [0, 0, -0.012] });
 }
 
 /** Closed helmet: an angular shell with one dark glass visor under a hard brow. Nothing on it glows. */
@@ -241,7 +267,7 @@ export class Rig {
   private readonly body = new THREE.Group();
   private readonly hips: THREE.Object3D;
   private readonly arms: { sh: THREE.Object3D; el: THREE.Object3D; pad: THREE.Object3D }[] = [];
-  private readonly legs: { hip: THREE.Object3D; knee: THREE.Object3D }[] = [];
+  private readonly legs: { hip: THREE.Object3D; knee: THREE.Object3D; foot?: THREE.Object3D }[] = [];
   private readonly hold = new THREE.Group();
   private readonly d: Dims;
   private weapon: THREE.Mesh | null = null;
@@ -271,7 +297,7 @@ export class Rig {
       const sh = part(right && g.armUR ? g.armUR : g.armU, this.chest, s * d.shoulderW, d.shoulderY), el = part(right && g.armLR ? g.armLR : g.armL, sh, 0, -d.armU);
       this.arms.push({ sh, el, pad: part(g.pad, this.chest, s * d.shoulderW, d.shoulderY) });
       const hip = part(g.legU, this.hips, s * d.hipW, -0.04), knee = part(g.legL, hip, 0, -d.legU);
-      this.legs.push({ hip, knee });
+      this.legs.push({ hip, knee, foot: g.foot && part(g.foot, knee, 0, -d.ankle!) });
     }
     // the hero's limbs are drawn for the left side
     if (kind === 'hero') for (const o of [this.arms[0].sh, this.arms[0].pad, this.legs[0].hip]) o.scale.x = -1;
@@ -309,10 +335,19 @@ export class Rig {
 
   /** Puts a sole on `foot` (hips space), knee forward. */
   private plant(leg: { hip: THREE.Object3D; knee: THREE.Object3D }, foot: THREE.Vector3) {
-    const a = this.d.legU, b = this.d.legL, to = v1.subVectors(foot, leg.hip.position), L = THREE.MathUtils.clamp(to.length(), Math.abs(a - b) + 0.05, (a + b) * 0.998); to.normalize();
+    const a = this.d.legU, b = this.d.ankle ?? this.d.legL, to = v1.subVectors(foot, leg.hip.position), L = THREE.MathUtils.clamp(to.length(), Math.abs(a - b) + 0.05, (a + b) * 0.998); to.normalize();
     const cosA = THREE.MathUtils.clamp((a * a + L * L - b * b) / (2 * a * L), -1, 1), cosK = THREE.MathUtils.clamp((a * a + b * b - L * L) / (2 * a * b), -1, 1);
     const side = v2.crossVectors(Z, to).normalize(), y = v3.copy(to).applyAxisAngle(side, -Math.acos(cosA)).negate(), z = v4.crossVectors(side, y);
     leg.hip.quaternion.setFromRotationMatrix(m1.makeBasis(side, y, z)); leg.knee.quaternion.setFromAxisAngle(X, Math.PI - Math.acos(cosK));
+  }
+
+  /** Keeps a jointed foot level with the ground whatever the shin does, as far as an ankle bends. */
+  private level(leg: { hip: THREE.Object3D; knee: THREE.Object3D; foot?: THREE.Object3D }, pitch: number, yaw: number) {
+    if (!leg.foot) return;
+    const q = leg.foot.quaternion.copy(leg.hip.quaternion).premultiply(this.hips.quaternion).invert().multiply(q1.setFromEuler(e1.set(pitch, yaw, 0, 'YXZ')));
+    if (leg.hip.scale.x < 0) q.set(q.x, -q.y, -q.z, q.w);
+    q.premultiply(q1.copy(leg.knee.quaternion).invert());
+    const bend = q.angleTo(q1.identity()); if (bend > 0.85) q.slerp(q1, 1 - 0.85 / bend);
   }
 
   update(want: Pose) {
@@ -335,11 +370,11 @@ export class Rig {
     this.hips.rotation.x = p.sprint * 0.25 + p.crouch * 0.2 + THREE.MathUtils.clamp(p.vz, -4, 6) * 0.012; this.hips.rotation.z = -p.vx * 0.012;
     this.hips.updateMatrix(); m2.copy(this.hips.matrix).invert();
     this.legs.forEach((leg, i) => {
-      const s = i ? 1 : -1, u = (((this.phase / (Math.PI * 2) + i * 0.5) % 1) + 1) % 1; let along: number, lift = 0;
-      if (u < ground) along = 0.5 - u / ground; else { const w = (u - ground) / (1 - ground), e = w * w * (3 - 2 * w); along = e - 0.5; lift = Math.sin(w * Math.PI); }
+      const s = i ? 1 : -1, u = (((this.phase / (Math.PI * 2) + i * 0.5) % 1) + 1) % 1; let along: number, lift = 0, pitch = 0;
+      if (u < ground) along = 0.5 - u / ground; else { const w = (u - ground) / (1 - ground), e = w * w * (3 - 2 * w); along = e - 0.5; lift = Math.sin(w * Math.PI); pitch = Math.sin(w * Math.PI * 2) * 0.5 * k; }
       const span = ground / rate, rest = Math.max(still, p.crouch * (1 - k));
-      foot.set(s * (d.hipW * (1 + 0.1 * k) + rest * 0.07) + along * p.vx * span, reach + lift * (0.1 + 0.035 * speed) * k + tuck * 0.42, along * p.vz * span + rest * (i ? 0.24 : -0.17) - lift * p.vz * 0.02 + tuck * 0.12);
-      this.plant(leg, foot.applyMatrix4(m2));
+      foot.set(s * (d.hipW * (1 + 0.1 * k) + rest * 0.07) + along * p.vx * span, reach + d.legL - (d.ankle ?? d.legL) + lift * (0.1 + 0.035 * speed) * k + tuck * 0.42, along * p.vz * span + rest * (i ? 0.24 : -0.17) - lift * p.vz * 0.02 + tuck * 0.12);
+      this.plant(leg, foot.applyMatrix4(m2)); this.level(leg, pitch, this.hips.rotation.y * 0.8 + s * (0.1 + rest * 0.12));
     });
     // chest: undo the pelvis turn, add aim pitch
     this.chest.rotation.set(d.hunch * (1 - p.aim * 0.4) + p.pitch * 0.55 - this.hips.rotation.x * 0.6 - this.flinch * 0.25 - this.kick * 0.03, -this.hips.rotation.y - Math.sin(this.phase) * 0.12 * p.sprint, -this.hips.rotation.z + Math.sin(this.phase) * 0.025 * k + this.flinch * 0.08);
