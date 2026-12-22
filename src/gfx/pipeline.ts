@@ -1,3 +1,4 @@
+import { touch } from '../mobile';
 import * as THREE from 'three';
 
 const QUAD_VS = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -193,8 +194,9 @@ export class Pipeline {
   close(on: boolean) { if (on !== this.fine) { this.fine = on; this.resize(); } }
 
   resize() {
-    const cap = this.quality === 'high' ? 2 : 1;
-    this.renderer.setPixelRatio(this.fine ? 2 : Math.min(devicePixelRatio, cap) * this.scale);
+    // a phone's page is laid out larger than its screen, and its chip is smaller
+    const high = this.quality === 'high', cap = touch ? (high ? 1.5 : 1) : high ? 2 : 1;
+    this.renderer.setPixelRatio(this.fine ? (touch ? 1.5 : 2) : Math.min(devicePixelRatio, cap) * this.scale);
     this.renderer.setSize(innerWidth, innerHeight, false);
     const s = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     this.target.dispose();
@@ -202,11 +204,11 @@ export class Pipeline {
     this.bloom.setSize(Math.max(2, s.x), Math.max(2, s.y)); this.depthful.target.setSize(Math.max(2, s.x >> 1), Math.max(2, s.y >> 1));
   }
 
-  /** Drops the resolution a step when a laptop cannot hold the frame rate. */
+  /** Drops the resolution a step when the machine cannot hold the frame rate. */
   watch(dt: number) {
     if (dt > 0.09) { this.slow = 1 / 60; return; } // a loading hitch or a hidden tab, not a slow machine
     this.slow = this.slow * 0.99 + dt * 0.01;
-    if (this.slow > 1 / 42 && this.scale > 0.75 && document.visibilityState === 'visible') { this.scale -= 0.12; this.slow = 1 / 60; this.resize(); }
+    if (this.slow > 1 / 42 && this.scale > (touch ? 0.55 : 0.75) && document.visibilityState === 'visible') { this.scale -= 0.12; this.slow = 1 / 60; this.resize(); }
   }
 
   render(scene: THREE.Scene, camera: THREE.Camera, dt: number, output: THREE.WebGLRenderTarget | null = null) {

@@ -5,7 +5,7 @@
     "productionScale": 60,
     "timeScale": 0.2,
     "goldPerMinute": 1,
-    "goldPerRaid": 5,
+    "goldPerRaid": 40,
     "skillCostScale": 0.15,
     "producedRarity": 1
   },

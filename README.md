@@ -9,7 +9,7 @@ A browser third-person shooter with a home base: raid hex-room bases, bring the 
     npm test         # game rules
     npm run build    # static files in dist/
 
-Desktop browser with mouse and keyboard. Progress is saved in the browser.
+Desktop browser with mouse and keyboard, or a phone or tablet held sideways with touch controls. On an iPhone, add it to the home screen for full screen. Progress is saved in the browser.
 
 | Key | Action |
 | --- | --- |

@@ -5,6 +5,7 @@ import { Fx } from '../gfx/fx';
 import { beamMaterial, INFO_OUT, inkMaterial, env, motes } from '../gfx/ink';
 import { Kit } from '../gfx/kit';
 import { factionOf, stronghold, type Faction } from '../gfx/factions';
+import { touch } from '../mobile';
 import { Haul } from '../gfx/haul';
 import { desert } from '../gfx/outdoors';
 import type { Pipeline } from '../gfx/pipeline';
@@ -177,13 +178,22 @@ export class Raid {
     for (const s of this.slots) if (s) { s.ammo = s.w.magazine; s.reserve = Math.max(s.reserve, s.w.magazine * 3); }
   }
 
+  /** Thumbs are less exact than a mouse. While firing or aiming, the view leans towards the mutant next to the crosshair, and swipes slow down over it. Returns that slowdown. */
+  private assist(dt: number) {
+    const p = this.player, i = this.input; if (!i.buttons.has(0) && !i.buttons.has(2)) return 1; const o = this.camera.position, to = new THREE.Vector3(); let best = 0.13, yaw = 0, pitch = 0;
+    for (const e of this.enemies) {
+      if (e.dead) continue; to.set(e.x - o.x, e.height * 0.68 - o.y, e.z - o.z); const d = to.length(), turn = Math.atan2(to.x, to.z) - p.yaw, a = Math.atan2(Math.sin(turn), Math.cos(turn)), b = Math.atan2(to.y, Math.hypot(to.x, to.z)) - p.pitch, off = Math.hypot(a, b);
+      if (d > 45 || off >= best || Math.cos(turn) < 0) continue; const dir = to.divideScalar(d), from = o.clone().addScaledVector(dir, this.camDist + 0.2); if (rayWorld(from, dir, d - this.camDist, this.solids) < d - this.camDist - 0.6) continue; best = off; yaw = a; pitch = b;
+    }
+    if (best >= 0.13) return 1; const k = 1 - Math.exp(-dt * (i.dx || i.dy ? 2.5 : 6)); p.yaw += yaw * k; p.pitch += pitch * k; return 0.6;
+  }
   private updatePlayer(dt: number) {
     const p = this.player, i = this.input, k = i.down, g = this.gun, w = g.w, sens = 0.0021 * this.s.settings.sensitivity * (this.fovNow / 68);
-    p.yaw -= i.dx * sens; p.pitch = THREE.MathUtils.clamp(p.pitch - i.dy * sens, -1.15, 1.1);
-    let mx = +k.has('KeyD') - +k.has('KeyA'), mz = +k.has('KeyW') - +k.has('KeyS'); const l = Math.hypot(mx, mz) || 1; mx /= l; mz /= l; const s = Math.sin(p.yaw), c = Math.cos(p.yaw), moving = !!(mx || mz), wx = s * mz - c * mx, wz = c * mz + s * mx;
+    const slow = touch ? this.assist(dt) : 1; p.yaw -= i.dx * sens * slow; p.pitch = THREE.MathUtils.clamp(p.pitch - i.dy * sens * slow, -1.15, 1.1);
+    let mx = +k.has('KeyD') - +k.has('KeyA') + i.stick.x, mz = +k.has('KeyW') - +k.has('KeyS') + i.stick.y; const l = Math.max(1, Math.hypot(mx, mz)); mx /= l; mz /= l; const s = Math.sin(p.yaw), c = Math.cos(p.yaw), moving = !!(mx || mz), wx = s * mz - c * mx, wz = c * mz + s * mx;
     if (i.pressed.has('KeyC') || i.pressed.has('ControlLeft')) p.wantCrouch = !p.wantCrouch;
     const aiming = i.buttons.has(2) && p.reload <= 0, sprint = k.has('ShiftLeft') && mz > 0.3 && !aiming && !i.buttons.has(0) && p.reload <= 0; if (sprint) p.wantCrouch = false;
-    p.dodgeCd -= dt; if (i.pressed.has('Space') && p.dodgeCd <= 0) { p.dodge = 1; p.dodgeCd = P.dodgeCooldown; p.ddx = moving ? wx : -s; p.ddz = moving ? wz : -c; p.roll = p.ddx * s + p.ddz * c > 0.3; p.wantCrouch = false; p.reload = 0; sound.play('dodge'); }
+    p.dodgeCd -= dt; if (i.pressed.has('Space') && p.dodgeCd <= 0) { p.dodge = 1; p.dodgeCd = P.dodgeCooldown; const n = Math.hypot(wx, wz); p.ddx = moving ? wx / n : -s; p.ddz = moving ? wz / n : -c; p.roll = p.ddx * s + p.ddz * c > 0.3; p.wantCrouch = false; p.reload = 0; sound.play('dodge'); }
     p.crouch = damp(p.crouch, p.wantCrouch ? 1 : 0, 12, dt); p.aim = damp(p.aim, aiming ? 1 : 0, 15, dt); p.sprint = damp(p.sprint, sprint && moving ? 1 : 0, 10, dt);
     let sp = aiming ? P.aimSpeed : p.wantCrouch ? P.crouchSpeed : sprint ? P.sprint : P.walk; if (p.dodge > 0) { p.dodge -= dt / P.dodgeTime; sp = P.dodgeSpeed * (0.62 + 0.76 * Math.max(0, p.dodge)); p.vx = p.ddx * sp; p.vz = p.ddz * sp; } else { p.vx = damp(p.vx, wx * sp * +moving, 13, dt); p.vz = damp(p.vz, wz * sp * +moving, 13, dt); }
     p.x += p.vx * dt; p.z += p.vz * dt; this.push(p, 0.42);

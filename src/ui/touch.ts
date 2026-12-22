@@ -1,0 +1,31 @@
+import type { Input } from '../input';
+import { el } from './dom';
+import { icon, type Icon } from './icons';
+
+/** How far the thumb moves the stick from rest to full speed, and how much a swipe turns compared with a mouse. */
+const REACH = 62, SWIPE = 2.3;
+/** Thumb controls for a raid: a stick wherever the left thumb lands, look by swiping on the right, buttons around the right thumb. They write to the same `Input` as keys and mouse. */
+export function touchControls(hud: HTMLElement, input: Input, pause: () => void) {
+  const move = el('div', 'pad move', '<div class="stick"><i></i><b></b></div>'), look = el('div', 'pad look'), stick = move.querySelector<HTMLElement>('.stick')!, knob = stick.querySelector('b')!, key = (cls: string, name: Icon, label: string, tap = '') => { const b = el('button', `tb ${cls}`, icon(name)); b.setAttribute('aria-label', label); if (tap) b.dataset.tap = tap; hud.append(b); return b; };
+  hud.prepend(move, look);
+  const fire = key('fire', 'ammo', 'Fire'), aim = key('aim', 'aim', 'Aim'), stop = key('stop', 'pause', 'Pause'); key('dodge', 'dodge', 'Dodge', 'Space'); key('reload', 'reload', 'Reload', 'KeyR'); key('duck', 'crouch', 'Crouch', 'KeyC');
+  hud.querySelector<HTMLElement>('.arms')!.dataset.tap = 'KeyE'; hud.querySelector<HTMLElement>('.near')!.dataset.tap = 'KeyF';
+  /** Follows one finger from landing to lifting; a second finger on the same control is ignored. */
+  const follow = (on: HTMLElement, down: (e: PointerEvent) => void, drag: (e: PointerEvent, dx: number, dy: number) => void, up: () => void) => {
+    let id = -1, x = 0, y = 0; const end = (e: PointerEvent) => { if (e.pointerId === id) { id = -1; up(); } };
+    on.addEventListener('pointerdown', e => { if (id >= 0) return; id = e.pointerId; x = e.clientX; y = e.clientY; on.setPointerCapture(id); down(e); });
+    on.addEventListener('pointermove', e => { if (e.pointerId !== id) return; drag(e, e.clientX - x, e.clientY - y); x = e.clientX; y = e.clientY; });
+    on.addEventListener('pointerup', end); on.addEventListener('pointercancel', end); on.addEventListener('lostpointercapture', end);
+  };
+  let ox = 0, oy = 0; const turn = (_: PointerEvent, dx: number, dy: number) => { input.dx += dx * SWIPE; input.dy += dy * SWIPE; };
+  const rest = () => { input.stick.x = input.stick.y = 0; input.down.delete('ShiftLeft'); stick.className = 'stick'; stick.style.left = stick.style.top = ''; knob.style.transform = ''; };
+  follow(move, e => { ox = e.clientX; oy = e.clientY; const r = move.getBoundingClientRect(); stick.style.left = `${ox - r.left}px`; stick.style.top = `${oy - r.top}px`; stick.classList.add('on'); }, e => {
+    const x = (e.clientX - ox) / REACH, y = (oy - e.clientY) / REACH, l = Math.hypot(x, y), k = Math.max(1, l), run = l > 1.35 && y > l * 0.7; // pushed well past the ring: sprint
+    input.stick.x = l < 0.15 ? 0 : x / k; input.stick.y = l < 0.15 ? 0 : y / k; input.down[run ? 'add' : 'delete']('ShiftLeft'); stick.classList.toggle('run', run); knob.style.transform = `translate(${x / k * REACH}px, ${-y / k * REACH}px)`;
+  }, rest);
+  follow(look, () => undefined, turn, () => undefined);
+  follow(fire, () => { input.buttons.add(0); input.clicked.add(0); }, turn, () => { input.buttons.delete(0); });
+  aim.addEventListener('pointerdown', () => { if (!input.buttons.delete(2)) input.buttons.add(2); });
+  stop.addEventListener('click', pause);
+  hud.addEventListener('pointerdown', e => { const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tap]'); if (t) input.pressed.add(t.dataset.tap!); });
+}

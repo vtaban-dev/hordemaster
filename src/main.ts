@@ -1,4 +1,5 @@
 import './ui/style.css';
+import { canFull, fullScreen, homeScreenHint, touch, upright } from './mobile';
 import { sound } from './audio';
 import { BaseScene } from './gfx/basescene';
 import { Departure } from './gfx/departure';
@@ -14,6 +15,8 @@ import { baseSpec, playerSpec, type RaidSpec } from './rules/raidspec';
 import { BUILDINGS } from './rules/data';
 import { el, patch } from './ui/dom';
 import { Hud } from './ui/hud';
+import { icon } from './ui/icons';
+import { touchControls } from './ui/touch';
 import { buildingPanel, dock, panel, questCard, report, rivals, settingsBody, topbar } from './ui/panels';
 import { usePictures } from './ui/pictures';
 
@@ -28,14 +31,15 @@ const applySettings = () => { sound.volumes(s.settings.music, s.settings.sfx); p
 /* ---------- layers ---------- */
 const layer = (cls: string) => { const e = el('div', cls); ui.append(e); return e; };
 const hud = new Hud(ui), top = layer('topbar'), quest = layer('quest'), nav = layer('dock'), side = layer('side'), modal = layer('modal'), note = layer('note'), hintbar = layer('hintbar'), cine = layer('cine'); cine.hidden = true;
+layer('rotate').innerHTML = `<img src="${import.meta.env.BASE_URL}emblem.svg" alt=""><h2>Turn your phone sideways</h2><p>If nothing happens, switch off rotation lock.</p>`;
 const put = (e: HTMLElement, html: string) => { if (e.dataset.html === html) return; e.dataset.html = html; patch(e, html); e.hidden = !html; };
 let screen: 'title' | 'base' | 'leave' | 'raid' | 'report' = 'title', stage: Stage | null = null, base: BaseScene | null = null, leaving: Departure | null = null, raid: Raid | null = null, open = '', chosen: number | null = null, paused = false, overlay = ''; const view = { slot: 0, pick: '', part: 'chest' as PartSlot | '' }; let locker: Locker | null = null;
 let noteT = 0; const say = (text: string, bad = false) => { note.textContent = text; note.className = `note on${bad ? ' bad' : ''}`; clearTimeout(noteT); noteT = window.setTimeout(() => note.className = 'note', 2600); };
 
 function draw() {
-  const now = Date.now(), home = screen === 'base', bar = home && open !== 'loadout'; for (const e of [top, quest, nav]) e.hidden = !bar; if (bar) { put(top, topbar(s)); put(quest, questCard(s)); put(nav, dock(s)); }
+  const now = Date.now(), home = screen === 'base', bar = home && open !== 'loadout'; for (const e of [top, quest, nav]) e.hidden = !bar; if (bar) { put(top, topbar(s)); put(quest, questCard(s)); put(nav, dock(s)); if (touch && base!.placing) nav.hidden = true; }
   const b = home && chosen !== null ? s.buildings.find(x => x.id === chosen) : null; put(side, b && !open && !base!.placing ? buildingPanel(s, b, now) : ''); hud.el.hidden = screen !== 'raid' || !!raid?.ride;
-  put(modal, overlay || (home && open ? panel(open, s, now, view) : '')); put(hintbar, home && base!.placing ? '<span><kbd>Click</kbd>Place</span><span><kbd>R</kbd>Rotate</span><span><kbd>Esc</kbd>Cancel</span>' : ''); if (base) base.focusX = side.hidden ? 0 : 0.18; live();
+  put(modal, overlay || (home && open ? panel(open, s, now, view) : '')); put(hintbar, home && base!.placing ? touch ? '<button class="btn gold" data-act="drop">Place here</button><button class="btn" data-act="rotate">Rotate</button><button class="btn ghost" data-act="unplace">Cancel</button>' : '<span><kbd>Click</kbd>Place</span><span><kbd>R</kbd>Rotate</span><span><kbd>Esc</kbd>Cancel</span>' : ''); if (base) base.focusX = side.hidden ? 0 : 0.18; live();
 }
 /** Timers and meters move without rebuilding the markup under the mouse. */
 function live() {
@@ -45,7 +49,7 @@ function live() {
 }
 
 /* ---------- screens ---------- */
-function title() { screen = 'title'; stage ??= new Stage(pipe, lookOf(s)); overlay = `<section class="title"><div class="logo"><img class="emblem" src="${import.meta.env.BASE_URL}emblem.svg" alt=""><h1><img src="${import.meta.env.BASE_URL}title.svg" alt="Hordemaster"></h1><small>Raid. Build. Raise a horde.</small></div><div class="col"><button class="btn big gold" data-act="${started ? 'continue' : 'new'}">${started ? 'Continue' : 'Start raid'}</button>${started ? '<button class="btn ghost" data-act="new">New game</button>' : ''}</div></section>`; sound.playMusic('base'); draw(); }
+function title() { screen = 'title'; stage ??= new Stage(pipe, lookOf(s)); overlay = `<section class="title"><div class="logo"><img class="emblem" src="${import.meta.env.BASE_URL}emblem.svg" alt=""><h1><img src="${import.meta.env.BASE_URL}title.svg" alt="Hordemaster"></h1><small>Raid. Build. Raise a horde.</small></div><div class="col"><button class="btn big gold" data-act="${started ? 'continue' : 'new'}">${started ? 'Continue' : 'Start raid'}</button>${started ? '<button class="btn ghost" data-act="new">New game</button>' : ''}${canFull ? `<button class="btn ghost" data-act="full">${icon('full')}Full screen</button>` : homeScreenHint ? '<p class="hint">For full screen, tap Share, then Add to Home Screen.</p>' : ''}</div></section>`; sound.playMusic('base'); draw(); }
 function home() { raid?.dispose(); raid = null; input.active = false; input.unlock(); overlay = ''; screen = 'base'; stage = null; base ??= new BaseScene(s, pipe); open = ''; paused = false; sound.playMusic('base'); save(); draw(); }
 /** Out of the gate and into the ship. A drill stays at home, so it starts at once. */
 function attack(spec: RaidSpec) {
@@ -55,7 +59,7 @@ function attack(spec: RaidSpec) {
   d.onEnd = skipped => { d.onEnd = () => undefined; cine.className = 'cine out'; setTimeout(() => { d.dispose(); leaving = null; cine.hidden = true; land(spec); if (skipped) raid!.skip(); }, 460); };
 }
 /** Letterbox for the scenes without controls. */
-function bars(name: string, sub: string) { cine.className = 'cine'; cine.innerHTML = `<i></i><h2>${name}</h2><p>${sub}</p><span>Any key to skip</span>`; cine.hidden = false; }
+function bars(name: string, sub: string) { cine.className = 'cine'; cine.innerHTML = `<i></i><h2>${name}</h2><p>${sub}</p><span>${touch ? 'Tap' : 'Any key'} to skip</span>`; cine.hidden = false; }
 function land(spec: RaidSpec) {
   screen = 'raid'; overlay = ''; open = ''; paused = false; stage = null; started = true; save(); raid = new Raid(spec, s, pipe, input, hud);
   raid.onRide = () => { const r = raid!.ride; overlay = ''; paused = false; input.release(); input.active = !r; if (!r) cine.hidden = true; else if (r.kind === 'arrive') bars(spec.name, spec.faction); else bars('Heading home', spec.name); draw(); if (!r && !input.captured) void input.lock(); };
@@ -63,6 +67,7 @@ function land(spec: RaidSpec) {
   raid.onEnd = r => { cine.hidden = true; const out = applyRaid(s, r); save(); input.active = false; input.unlock(); screen = 'report'; overlay = report(r, out, s); sound.play(out.levelAfter > out.levelBefore ? 'level' : r.win ? 'clear' : 'fail'); draw(); };
 }
 function pause(on: boolean) { if (screen !== 'raid' || raid?.ride) return; paused = on; if (on) input.unlock(); overlay = on ? `<section class="pause"><h1>Paused</h1><button class="btn big gold" data-act="resume">Resume</button>${settingsBody(s)}<button class="btn ghost" data-act="retreat">Retreat, keep half the loot</button></section>` : ''; draw(); }
+if (touch) { touchControls(hud.el, input, () => pause(true)); const away = () => { if ((document.hidden || upright()) && raid && !paused) pause(true); }; document.addEventListener('visibilitychange', away); addEventListener('resize', away); }
 input.onUnlock = () => { if (raid && screen === 'raid' && !raid.ride) pause(true); };
 
 /* ---------- actions ---------- */
@@ -70,32 +75,38 @@ const at = (id: string) => s.buildings.find(b => b.id === +id)!;
 const done = (error: string | null | undefined, ok = '', sfx: 'ok' | 'build' = 'ok') => { if (error) { say(error, true); sound.play('no'); } else { if (ok) say(ok); sound.play(sfx); save(); } };
 function take(b: Building) { const n = collect(s, b, Date.now()); if (n) { sound.play('collect'); say(`+${short(n)} ${BUILDING_INFO[b.type].makes}`); base!.celebrate(b); save(); } else done(stored(b, Date.now()) < 1 ? 'Nothing to collect yet' : 'Storage is full'); }
 function begin(error: string | null, label: string) { done(error, error ? '' : `${label} started`); }
+/** Without a mouse to hover with, a building starts in the middle of the view. */
+const centre = () => { if (touch) base!.pointer(innerWidth / 2, innerHeight / 2); };
+function drop() { const g = base!.ghostSpot; if (!g) return; const error = g.id >= 0 ? move(s, g.id, g.q, g.r, g.rot) : construct(s, g.type, g.q, g.r, g.rot, Date.now()); done(error, g.id >= 0 ? 'Moved' : `${BUILDING_INFO[g.type].name} built`, 'build'); if (!error) { base!.stopPlacing(); const n = s.buildings.find(x => x.q === g.q && x.r === g.r); if (n) { chosen = n.id; base!.celebrate(n); } } }
 const ACT: Record<string, (arg: string) => void> = {
   new: () => { if (started && !confirm('Start over? Your current base will be lost.')) return; s = newGame(Date.now()); base = null; applySettings(); attack(baseSpec(NPC_BASES[0])); }, continue: home, home,
   open: a => { base?.stopPlacing(); open = a; view.pick = ''; }, close: () => { open = ''; }, deselect: () => { chosen = null; },
-  collect: a => take(at(a)), upgrade: a => begin(startUpgrade(s, at(a), Date.now()), 'Upgrade'), move: a => { const b = at(a); chosen = null; base!.place(b.type, b.level, b.id, b.rot); }, place: a => { open = ''; chosen = null; base!.place(a as BuildingType, 1); },
+  collect: a => take(at(a)), upgrade: a => begin(startUpgrade(s, at(a), Date.now()), 'Upgrade'), move: a => { const b = at(a); chosen = null; base!.place(b.type, b.level, b.id, b.rot); centre(); }, place: a => { open = ''; chosen = null; base!.place(a as BuildingType, 1); centre(); }, drop, rotate: () => base!.rotateGhost(1), unplace: () => base!.stopPlacing(),
   'guard+': a => { const [i, r] = a.split(':'), b = at(i); done(setGuards(s, b, r as GuardRole, (b.guards[r as GuardRole] ?? 0) + 1)); }, 'guard-': a => { const [i, r] = a.split(':'), b = at(i); done(setGuards(s, b, r as GuardRole, (b.guards[r as GuardRole] ?? 0) - 1)); },
   speed: a => { const had = s.res.gold, no = speedUp(s, a as JobKind, Date.now()); done(no, no ? '' : `${had - s.res.gold} gold spent`); finishJobs(); }, produce: a => begin(produce(s, a, Date.now()), 'Production'), research: a => begin(research(s, a, Date.now()), 'Research'), skill: a => begin(researchSkill(s, a as SkillId, Date.now()), 'Research'), grow: a => begin(researchMutant(s, a as GuardRole, Date.now()), 'Growth'),
   slot: a => { view.slot = +a; view.part = ''; }, part: a => { view.part = a as PartSlot; }, equip: a => done(equip(s, view.slot, +a), 'Equipped'), wear: a => done(wear(s, +a), 'Armor on'), uppart: a => begin(upgradePart(s, +a, Date.now()), 'Upgrade'), scrappart: a => done(scrapPart(s, +a), 'Scrapped'), scrap: a => done(scrap(s, +a), 'Scrapped'),
   pick: a => { view.pick = a; }, attack: a => attack(baseSpec(a[0] === 'r' ? rivals(s)[+a.slice(1)] : NPC_BASES[+a.slice(1)], a[0] === 'r')), drill: () => attack(playerSpec(s)),
   claim: () => { const q = claimQuest(s); if (q) { sound.play('level'); say(`${q.name} complete`); save(); } }, quality: a => { s.settings.quality = a as 'high'; applySettings(); save(); if (paused) pause(true); },
-  reset: () => ACT.new(''), resume: () => { pause(false); void input.lock(); }, retreat: () => { paused = false; raid!.end(false); },
+  full: () => void fullScreen(), reset: () => ACT.new(''), resume: () => { pause(false); void input.lock(); }, retreat: () => { paused = false; raid!.end(false); },
 };
-ui.addEventListener('click', e => { sound.unlock(); const t = (e.target as HTMLElement).closest<HTMLElement>('[data-act]'); if (!t) { if (e.target === modal && open) { open = ''; draw(); } return; } if (t.dataset.why) { say(t.dataset.why, true); sound.play('no'); return; } sound.play('click'); ACT[t.dataset.act!](t.dataset.arg ?? ''); if (screen !== 'raid') draw(); });
+ui.addEventListener('click', e => { sound.unlock(); const t = (e.target as HTMLElement).closest<HTMLElement>('[data-act]'); if (!t) { if (e.target === modal && open) { open = ''; draw(); } return; } if (t.dataset.why) { say(t.dataset.why, true); sound.play('no'); return; } sound.play('click'); if (touch && ['new', 'continue', 'attack', 'resume'].includes(t.dataset.act!)) void fullScreen(true); ACT[t.dataset.act!](t.dataset.arg ?? ''); if (screen !== 'raid') draw(); });
 ui.addEventListener('input', e => { const t = e.target as HTMLInputElement, k = t.dataset.set as 'music'; if (!k) return; s.settings[k] = +t.value; applySettings(); save(); });
 
 /* ---------- loadout: drag turns the hero ---------- */
-let turning = false; ui.addEventListener('pointerdown', e => { const t = (e.target as HTMLElement).closest('.turn'); if (t) { turning = true; t.setPointerCapture(e.pointerId); } }); for (const t of ['pointerup', 'pointercancel']) ui.addEventListener(t, () => { turning = false; }); ui.addEventListener('pointermove', e => { if (turning) locker?.drag(e.movementX); });
+let turning = false, turnX = 0; ui.addEventListener('pointerdown', e => { const t = (e.target as HTMLElement).closest('.turn'); if (t) { turning = true; turnX = e.clientX; t.setPointerCapture(e.pointerId); } }); for (const t of ['pointerup', 'pointercancel']) ui.addEventListener(t, () => { turning = false; }); ui.addEventListener('pointermove', e => { if (turning) { locker?.drag(e.clientX - turnX); turnX = e.clientX; } });
 
-/* ---------- base mouse ---------- */
-let drag: { x: number; y: number; far: number } | null = null;
+/* ---------- base: mouse and fingers ---------- */
+let drag: { x: number; y: number; far: number } | null = null, pinch = 0; const fingers = new Map<number, { x: number; y: number }>(), apart = () => { const [a, b] = fingers.values(); return Math.hypot(a.x - b.x, a.y - b.y); };
 const skip = (e: Event) => { if (screen === 'leave') leaving?.onEnd(true); else if (screen === 'raid' && raid?.ride) { raid.skip(); e.stopImmediatePropagation(); } };
 addEventListener('keydown', e => { if (!e.metaKey && !e.repeat) skip(e); }); canvas.addEventListener('mousedown', skip);
-canvas.addEventListener('pointerdown', e => { sound.unlock(); if (screen === 'base') { drag = { x: e.clientX, y: e.clientY, far: 0 }; canvas.setPointerCapture(e.pointerId); } });
-canvas.addEventListener('pointermove', e => { if (screen !== 'base' || !base) return; if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.far += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY; if (drag.far > 6) base.pan(dx, dy); } canvas.style.cursor = base.pointer(e.clientX, e.clientY) || base.placing ? 'pointer' : 'grab'; });
+canvas.addEventListener('pointerdown', e => { sound.unlock(); if (screen === 'base') { fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size === 2) { drag = null; pinch = apart(); } else drag = { x: e.clientX, y: e.clientY, far: 0 }; canvas.setPointerCapture(e.pointerId); } });
+canvas.addEventListener('pointermove', e => { if (screen !== 'base' || !base) return; const f = fingers.get(e.pointerId); if (f) { f.x = e.clientX; f.y = e.clientY; } if (fingers.size === 2) { const d = apart(); base.zoomBy((pinch - d) * 0.025); pinch = d; return; } if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.far += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY; if (drag.far > TAP) base.pan(dx, dy); } if (e.pointerType === 'touch') return; canvas.style.cursor = base.pointer(e.clientX, e.clientY) || base.placing ? 'pointer' : 'grab'; });
+/** A press that moves less than this is a click. */
+const TAP = touch ? 16 : 6;
+canvas.addEventListener('pointercancel', e => { fingers.delete(e.pointerId); drag = null; });
 canvas.addEventListener('pointerup', e => {
-  const click = drag && drag.far <= 6; drag = null; if (!click || screen !== 'base' || !base) return; const b = base.pointer(e.clientX, e.clientY);
-  if (base.placing) { const g = base.ghostSpot; if (!g) return; const error = g.id >= 0 ? move(s, g.id, g.q, g.r, g.rot) : construct(s, g.type, g.q, g.r, g.rot, Date.now()); done(error, g.id >= 0 ? 'Moved' : `${BUILDING_INFO[g.type].name} built`, 'build'); if (!error) { base.stopPlacing(); const n = s.buildings.find(x => x.q === g.q && x.r === g.r); if (n) { chosen = n.id; base.celebrate(n); } } }
+  fingers.delete(e.pointerId); const click = drag && drag.far <= TAP; drag = null; if (!click || screen !== 'base' || !base) return; const b = base.pointer(e.clientX, e.clientY);
+  if (base.placing) { if (!touch) drop(); } // a finger hides the spot, so there a tap only moves the building and a button places it
   else if (b) { if (stored(b, Date.now()) >= 20) take(b); chosen = b.id; base.look(b); sound.play('click'); } else chosen = null; draw();
 });
 canvas.addEventListener('wheel', e => { if (screen === 'base' && base) { if (base.placing && e.shiftKey) base.rotateGhost(Math.sign(e.deltaY)); else base.zoomBy(Math.sign(e.deltaY)); } }, { passive: true });
