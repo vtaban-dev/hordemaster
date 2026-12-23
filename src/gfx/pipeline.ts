@@ -244,6 +244,7 @@ export class Pipeline {
   private makeTarget(w: number, h: number) {
     const t = new THREE.WebGLRenderTarget(w, h, { count: 2, type: THREE.HalfFloatType, samples: this.quality !== 'high' ? 0 : touch ? 2 : this.scale > 0.7 ? 4 : 0, /* a phone keeps every sample in memory, and moving memory is what makes it hot: two and the last pass look like four */ minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     t.textures[1].minFilter = t.textures[1].magFilter = THREE.NearestFilter;
+    t.resolveDepthBuffer = false; // nobody reads the depth afterwards, and copying it out cost a phone a tenth of its picture
     return t;
   }
 

@@ -184,12 +184,20 @@ export class Kit {
   }
 
   get empty() { return !this.pos.length; }
+  /** Corners that are the same in every way are kept once and pointed at: a phone works out every corner it is sent, and half of them were repeats. */
   build(): THREE.BufferGeometry {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    g.setAttribute('aFx', new THREE.Float32BufferAttribute(this.fx, 3));
+    const g = new THREE.BufferGeometry(), { pos, nor, col, fx } = this, n = pos.length / 3, index = new Uint32Array(n), first = new Uint32Array(n), q = new Int32Array(12); let size = 16, kept = 0; while (size < n * 2) size *= 2;
+    const slots = new Int32Array(size).fill(-1), keys = new Int32Array(n * 12);
+    for (let i = 0; i < n; i++) {
+      let h = 0; for (let k = 0; k < 3; k++) { const a = i * 3 + k; q[k] = Math.round(pos[a] * 1e5); q[k + 3] = Math.round(nor[a] * 4096); q[k + 6] = Math.round(col[a] * 8192); q[k + 9] = Math.round(fx[a] * 8192); }
+      for (let k = 0; k < 12; k++) { h = Math.imul(h ^ q[k], 0x9e3779b1); h ^= h >>> 15; }
+      for (let at = h & (size - 1); ; at = (at + 1) & (size - 1)) {
+        const v = slots[at]; if (v < 0) { slots[at] = kept; first[kept] = i; keys.set(q, kept * 12); index[i] = kept++; break; }
+        let same = true; for (let k = 0; k < 12; k++) if (keys[v * 12 + k] !== q[k]) { same = false; break; } if (same) { index[i] = v; break; }
+      }
+    }
+    for (const [name, from] of [['position', pos], ['normal', nor], ['color', col], ['aFx', fx]] as const) { const to = new Float32Array(kept * 3); for (let v = 0; v < kept; v++) for (let k = 0; k < 3; k++) to[v * 3 + k] = from[first[v] * 3 + k]; g.setAttribute(name, new THREE.BufferAttribute(to, 3)); }
+    g.setIndex(new THREE.BufferAttribute(kept < 65536 ? new Uint16Array(index) : index, 1));
     g.computeBoundingSphere();
     return g;
   }
