@@ -14,13 +14,14 @@ import { clamp, ease, Ship } from './ship';
 
 /** One place on the map. `id` is what the menu calls it: `home`, `n3` or `r1`. */
 export interface Spot { id: string; land: FactionId; open: boolean; done: boolean; level: number; boss?: BossDef }
-/** Columns and rows, the front row first. The road runs there and back like a snake, away from home and up to the labs. */
-const COL = 13.5, ROW = 14.5, at = (c: number, r: number) => ({ x: (c - 2) * COL + (r % 2 ? 2.4 : -2.4), z: (1.5 - r) * ROW - (c % 2) * 3.4 });
+/** One honeycomb, points up and down. Every base fills a cell of its own; column and row of the comb -> the middle of the cell. */
+const HEX = 5.7, SX = HEX * Math.sqrt(3), SZ = HEX * 1.5, cell = (i: number, j: number) => ({ x: (i + (j & 1) / 2) * SX, z: (j + 1) * SZ });
 const ROAD = ['home', 'n0', 'n1', 'n2', 'n3', 'n4', 'n5', 'n6', 'n7', 'n8', 'n9', 'n10', 'n11', 'n12', 'n13'];
-/** Column of every place, row by row; the last row has the badlands of the rivals on the left and the labs on the right. */
-const ROWS: [string, number][][] = [ROAD.slice(0, 5).map((id, i) => [id, i]), ROAD.slice(5, 10).map((id, i) => [id, 4 - i]), [['n9', 0], ['n10', 2], ['n11', 4]], [['r0', -0.1], ['r1', 1], ['r2', 2.05], ['n13', 3], ['n12', 4.1]]];
-const PLACE = new Map(ROWS.flatMap((row, r) => row.map(([id, c], i): [string, { x: number; z: number }] => [id, r === 3 ? { x: at(c, r).x, z: -1.5 * ROW - (i % 2) * 4.6 } : at(c, r)])));
-const HEX = 5.6, SX = HEX * Math.sqrt(3), SZ = HEX * 1.5, HOUSE: Record<string, BuildingType[]> = { miners: ['forge', 'junk', 'silo'], mecha: ['workshop', 'armory', 'junk'], plasma: ['lab', 'chem'], rival: ['mutantlab', 'armory', 'forge'], home: ['hq'] };
+/** Which of five columns every place has, row by row from the front: the road runs there and back like a snake, away from home and up to the labs. The last row has the badlands of the rivals on the left and the labs on the right. */
+const ROWS: [string, number][][] = [ROAD.slice(0, 5).map((id, i) => [id, i]), ROAD.slice(5, 10).map((id, i) => [id, 4 - i]), [['n9', 0], ['n10', 2], ['n11', 4]], [['r0', 0], ['r1', 1], ['r2', 2], ['n13', 3], ['n12', 4]]];
+/** Columns are a cell and a half apart, so every other one sits a row further back. */
+const PLACE = new Map(ROWS.flatMap((row, r) => row.map(([id, c]): [string, { x: number; z: number }] => { const odd = c % 2; return [id, cell(Math.floor((c - 2) * 1.5), 2 - r * 2 + (r === 3 ? odd : -odd))]; })));
+const HOUSE: Record<string, BuildingType[]> = { miners: ['forge', 'junk', 'silo'], mecha: ['workshop', 'armory', 'junk'], plasma: ['lab', 'chem'], rival: ['mutantlab', 'armory', 'forge'], home: ['hq'] };
 /** The camera looks down at this slope. */
 const DOWN = new THREE.Vector3(0, 0.8, 0.6);
 
@@ -30,19 +31,20 @@ export class Atlas {
   private from = new THREE.Vector3(); private to = new THREE.Vector3(); private fly = 1; private picked = ''; private fitted = ''; private d = 90; private mid = new THREE.Vector3(); private lean = new THREE.Vector3(); private ox = 0; private oy = 0; private v = new THREE.Vector3(); private yaw = Math.PI;
   constructor(private pipe: Pipeline) {
     const sun = new THREE.DirectionalLight('#fff0d8', 3); sun.position.set(-34, 52, 22); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -58, right: 58, top: 52, bottom: -52, near: 5, far: 150 }); sun.shadow.normalBias = 0.12;
-    const k = new Kit(); k.tube([[0, 6.1, 6.1], [0.35, 6.1, 6.1], [0.35, 5.3, 5.3], [0, 5.3, 5.3]], { color: '#ffc02e', glow: 1.7, rot: [0, Math.PI / 6, 0] }, 6, false); this.ring = new THREE.Mesh(k.build(), inkMaterial(false));
+    const k = new Kit(); k.tube([[0, 5.65, 5.65], [0.35, 5.65, 5.65], [0.35, 4.95, 4.95], [0, 4.95, 4.95]], { color: '#ffc02e', glow: 1.7, rot: [0, Math.PI / 6, 0] }, 6, false); this.ring = new THREE.Mesh(k.build(), inkMaterial(false));
     this.ship.group.scale.setScalar(0.5); this.scene.add(sun, new THREE.HemisphereLight('#b0c6ff', '#a8705a', 1.35), this.homes, this.road, this.ring, this.ship.group); this.ground();
   }
-  /** Hex plateaus in the colours of whoever lives nearest, with something growing on them. */
+  /** The comb in the colours of whoever lives nearest, fading into each other where two lands meet; mountains only stand outside the road. */
   private ground() {
-    const k = new Kit(), r = rng(77), all = [...PLACE], owner = (id: string): FactionId => id === 'home' ? 'home' : id[0] === 'r' ? 'rival' : +id.slice(1) < 6 ? 'miners' : +id.slice(1) < 12 ? 'mecha' : 'plasma'; k.cyl(190, 1, { color: '#3a2c44', at: [0, -7, 0] }, 40);
-    for (let j = -8; j <= 7; j++) for (let i = -10; i <= 11; i++) {
-      const x = i * SX + (j & 1 ? SX / 2 : 0), z = j * SZ, near = all.map(([id, p]) => ({ id, p, d: Math.hypot(p.x - x, (p.z - z) * 1.25) })).sort((a, b) => a.d - b.d), l = FACTIONS[owner(near[0].id)].land, d = near[0].d, edge = d > 17, n = r(), y = d < 8.5 ? 0 : edge ? n * 5 - 1 : n * 1.5 - 0.7;
-      if (!edge && d > 8.5 && n < 0.09) { r(); continue; }
-      k.tube([[-7, HEX * 1.1, HEX * 1.1], [y - 1.1, HEX * 0.99, HEX * 0.99]], { color: l.rock[Math.floor(n * 97) % 3], at: [x, 0, z] }, 6, false); k.tube([[y - 1.1, HEX * 0.985, HEX * 0.985], [y - 0.25, HEX * 0.985, HEX * 0.985], [y, HEX * 0.93, HEX * 0.93]], { color: [l.ground, l.dune[0], l.dune[1]][Math.floor(n * 53) % 3], at: [x, 0, z] }, 6, false);
-      if (d < 8) continue; const f = owner(near[0].id), count = edge ? 3 : 1 + Math.floor(r() * 2);
+    const k = new Kit(), r = rng(77), all = [...PLACE], owner = (id: string): FactionId => id === 'home' ? 'home' : id[0] === 'r' ? 'rival' : +id.slice(1) < 6 ? 'miners' : +id.slice(1) < 12 ? 'mecha' : 'plasma', A = new THREE.Color(), B = new THREE.Color(); k.cyl(190, 1, { color: '#3a2c44', at: [0, -7, 0] }, 40);
+    const legs = ROAD.slice(1).map((id, i) => [PLACE.get(ROAD[i])!, PLACE.get(id)!]), offRoad = (x: number, z: number) => Math.min(...legs.map(([a, b]) => { const dx = b.x - a.x, dz = b.z - a.z, u = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz), 0, 1); return Math.hypot(x - a.x - dx * u, z - a.z - dz * u); }));
+    for (let j = -9; j <= 7; j++) for (let i = -11; i <= 10; i++) {
+      const { x, z } = cell(i, j), near = all.map(([id, p]) => ({ id, d: Math.hypot(p.x - x, p.z - z) })).sort((a, b) => a.d - b.d), mine = owner(near[0].id), l = FACTIONS[mine].land, d = near[0].d, edge = d > 21, n = r(), y = edge ? Math.min(3.4, (d - 21) * 0.13) + n * 0.9 : 0;
+      const next = near.find(q => owner(q.id) !== mine)!, mix = 0.5 * clamp(1 - (next.d - d) / 11, 0, 1), top = A.set(l.ground).lerp(B.set(l.dune[0]), n * 0.45).lerp(B.set(FACTIONS[owner(next.id)].land.ground), mix).getHex();
+      k.tube([[-7, HEX * 0.97, HEX * 0.97], [y - 0.7, HEX * 0.97, HEX * 0.97]], { color: l.rock[0], at: [x, 0, z], rot: [0, Math.PI / 6, 0] }, 6, false); k.tube([[y - 0.7, HEX * 0.97, HEX * 0.97], [y - 0.16, HEX * 0.97, HEX * 0.97], [y, HEX * 0.93, HEX * 0.93]], { color: top, at: [x, 0, z], rot: [0, Math.PI / 6, 0] }, 6, false);
+      if (d < 1 || !edge && (offRoad(x, z) < 4 || r() < 0.3)) continue; const f = mine, count = edge ? 2 + Math.floor(r() * 2) : 1 + Math.floor(r() * 2);
       for (let q = 0; q < count; q++) {
-        const a = r() * 6.28, e = r() * 3.2, px = x + Math.cos(a) * e, pz = z + Math.sin(a) * e, h = (edge ? 3.5 : 1.4) + r() * (edge ? 6 : 1.8), c = l.rock[q % 3];
+        const a = r() * 6.28, e = r() * 2.6, px = x + Math.cos(a) * e, pz = z + Math.sin(a) * e, h = (edge ? 3.5 : 1.4) + r() * (edge ? 6 : 1.8), c = l.rock[q % 3];
         if (f === 'plasma') k.tube([[0, 0.5, 0.5], [h * 0.6, 0.62, 0.62], [h, 0.05, 0.05]], { color: q % 2 ? '#5ff0b8' : '#c98aff', glow: q % 2 ? 0.7 : 0.25, gloss: 1, at: [px, y - 0.1, pz], rot: [r() * 0.6 - 0.3, a, r() * 0.6 - 0.3] }, 5, false);
         else if (f === 'mecha' && !edge) for (let s = 0; s < 3; s++) k.cone(1.15 - s * 0.28, 1.3, { color: s === 2 ? '#e8f2fa' : l.plant[s % 2], at: [px, y + 0.8 + s * 0.75, pz], rot: [0, a, 0] }, 7);
         else if (f === 'rival' && !edge) { k.pipe([px, y - 0.2, pz], [px + 0.5, y + h, pz], 0.24, { color: '#d8c9a8' }, 0.05); k.pipe([px + 1.4, y - 0.2, pz], [px + 0.9, y + h * 0.8, pz], 0.2, { color: '#d8c9a8' }, 0.04); }
@@ -56,7 +58,7 @@ export class Atlas {
   set(spots: Spot[], pick: string) {
     const sign = spots.map(s => `${s.id}${s.open}${s.done}${s.level}${s.land}`).join(); if (sign !== this.sign) {
       this.sign = sign; for (const g of [this.homes, this.road]) { release(g); g.clear(); }
-      for (const [i, s] of spots.entries()) { const p = PLACE.get(s.id)!, kinds = HOUSE[s.land], big = s.boss && !s.boss.champ, m = buildingMesh(big ? 'hq' : kinds[i % kinds.length], s.id === 'home' ? 6 : big ? 10 : clamp(s.level + 1, 1, 8)); m.position.set(p.x, 0, p.z); m.rotation.y = 0.3 + i * 1.3; m.scale.setScalar(big ? 1.22 : 1); if (!s.open) (m.material as THREE.MeshToonMaterial).color.set('#7c84a6'); this.homes.add(m);
+      for (const [i, s] of spots.entries()) { const p = PLACE.get(s.id)!, kinds = HOUSE[s.land], big = s.boss && !s.boss.champ, m = buildingMesh(big ? 'hq' : kinds[i % kinds.length], s.id === 'home' ? 6 : big ? 10 : clamp(s.level + 1, 1, 8)); m.position.set(p.x, 0, p.z); m.rotation.y = i * Math.PI / 3; m.scale.setScalar(big ? 1.08 : 1); if (!s.open) (m.material as THREE.MeshToonMaterial).color.set('#7c84a6'); this.homes.add(m);
         if (s.done || s.id === 'home') { const k = new Kit(); k.pipe([-3.6, 0.8, 2], [-3.6, 9.5, 2], 0.16, { color: '#c3cde0' }); k.box(3.4, 2, 0.14, { color: '#ffb000', at: [-1.8, 8.3, 2], rot: [0, 0.2, 0] }, 0.05); k.box(1.2, 1.1, 0.2, { color: '#1a2034', at: [-1.8, 8.3, 2], rot: [0, 0.2, 0.78] }, 0.05); const f = new THREE.Mesh(k.build(), inkMaterial(true)); f.position.set(p.x, 0, p.z); f.castShadow = true; this.homes.add(f); } }
       const lit = new Kit(), dull = new Kit(); for (let i = 1; i < ROAD.length; i++) { const a = PLACE.get(ROAD[i - 1])!, b = PLACE.get(ROAD[i])!, l = Math.hypot(b.x - a.x, b.z - a.z), n = Math.floor((l - 9.4) / 1.9), k = spots.find(s => s.id === ROAD[i])?.open ? lit : dull; for (let j = 0; j <= n; j++) { const u = (4.9 + (l - 9.8) * (n ? j / n : 0.5)) / l; k.box(1.15, 0.34, 0.8, { color: k === lit ? '#ffc02e' : '#59627a', glow: k === lit ? 0.9 : 0, at: [a.x + (b.x - a.x) * u, 0.75, a.z + (b.z - a.z) * u], rot: [0, -Math.atan2(b.z - a.z, b.x - a.x), 0] }, 0.1); } }
       for (const k of [lit, dull]) if (!k.empty) this.road.add(new THREE.Mesh(k.build(), inkMaterial(true)));

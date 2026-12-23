@@ -3,7 +3,7 @@ import type { Look } from '../rules/armor';
 import { Rig, type Pose } from './characters';
 
 /** Drawn at this size right in front of the lens: it looks the same, and a gun never pokes through a wall. */
-const SIZE = 0.5, HIP = new THREE.Vector3(-0.02, 1.67, 0.04), TURN = new THREE.Quaternion(0, 1, 0, 0);
+const SIZE = 0.5, HIP = new THREE.Vector3(0.03, 1.7, -0.24), TURN = new THREE.Quaternion(0, 1, 0, 0);
 
 /** What the hero sees of themself: the same arms, gun and moves as from outside, held in front of the camera. */
 export class Arms {

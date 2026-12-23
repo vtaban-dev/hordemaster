@@ -3,7 +3,7 @@ import { dye, outfit } from './outfit';
 import { markOf, MAX_PART_LEVEL, PART_SLOTS, type Look, type PartSlot } from '../rules/armor';
 import * as THREE from 'three';
 import type { Role } from '../rules/data';
-import { boot, both, H, hand, INK, kits, muscleArm, type Dims, type Parts } from './body';
+import { boot, both, H, hand, INK, kits, muscleArm, trousers, type Dims, type Parts } from './body';
 import { chairman, doorman, half, ohm, shortFuse, twoForOne } from './horde';
 import { inkMaterial, type InkMaterial } from './ink';
 import { Kit } from './kit';
@@ -15,7 +15,7 @@ import { weaponMesh, weaponModel } from './weapons';
  */
 export type Figure = 'hero' | Exclude<Role, 'Boss'> | BossBody;
 
-const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1), v4 = new THREE.Vector3(), foot = new THREE.Vector3(), m2 = new THREE.Matrix4(), e1 = new THREE.Euler();
+const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), v4 = new THREE.Vector3(), foot = new THREE.Vector3(), m2 = new THREE.Matrix4(), e1 = new THREE.Euler();
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), m1 = new THREE.Matrix4();
 
 /** Closes the right half of an outline (top to bottom) into a symmetric one. */
@@ -183,7 +183,7 @@ function hero(style = SUITS.BalancedProtection_Mk1, level = 1): [Dims, Parts] {
   l.bulge([0, 0.06, 0], [0, -0.3, 0], 0.08, { color: suit, gloss: 0.5 }); l.tube([[-0.265, 0.066, 0.068], [-0.23, 0.076, 0.08], [-0.05, 0.098, 0.1], [-0.02, 0.09, 0.092]], { color: steel, gloss: 0.8 }, 8, false);
   l.shell([[-0.12, 0.03], [-0.03, 0.075], [0.06, 0.07], [0.13, 0.0], [0.12, -0.14], [0.07, -0.25], [-0.06, -0.25], [-0.12, -0.13]], 0.032, { color: plate, rim: dark, R: 0.098, flare: -0.12, bevel: 0.014, rot: [0, H + 0.5, 0] });
   l.shell([[-0.06, -0.02], [0.04, 0.0], [0.065, -0.06], [0.05, -0.17], [-0.04, -0.17], [-0.065, -0.1]], 0.014, { color: steel, rim: copper, R: 0.128, flare: -0.12, rot: [0, H + 0.5, 0] }); l.shell([[-0.012, -0.035], [0.014, -0.03], [0.012, -0.14], [-0.01, -0.14]], 0.008, { color: cyan, glow: 1.6, R: 0.142, flare: -0.12, rot: [0, H + 0.5, 0] });
-  l.shell([[-0.07, -0.05], [0.07, -0.05], [0.06, -0.2], [-0.06, -0.2]], 0.02, { color: deep, R: 0.09, flare: -0.12, rot: [0, -0.6, 0] }); l.push([0, 0, 0], [0, 0, 0], [1.25, 1, 1.25]); hand(l, -0.305, 1, dark, steel); l.pop(); l.shell([[-0.045, -0.255], [0.045, -0.255], [0.045, -0.33], [-0.045, -0.33]], 0.018, { color: plate, R: 0.055, rot: [0, H, 0] });
+  l.shell([[-0.07, -0.05], [0.07, -0.05], [0.06, -0.2], [-0.06, -0.2]], 0.02, { color: deep, R: 0.09, flare: -0.12, rot: [0, -0.6, 0] }); hand(p, -0.305, 1, deep, plate, false, true);
   // thighs
   t.bulge([0, 0.08, 0], [0, -0.47, 0], 0.145, { color: suit, gloss: 0.5 }, 1.05, 0.6); t.bulge([0.02, -0.05, 0.06], [0.0, -0.42, 0.04], 0.095, { color: rib, gloss: 0.5 }, 0.9, 0.6);
   t.shell([[-0.09, -0.07], [0.06, -0.03], [0.13, -0.08], [0.13, -0.24], [0.07, -0.34], [-0.06, -0.34], [-0.11, -0.22]], 0.034, { color: plate, rim: dark, R: 0.138, bevel: 0.014, rot: [0, 0.35, 0] }); t.shell([[-0.045, -0.12], [0.06, -0.1], [0.075, -0.2], [0.03, -0.27], [-0.04, -0.27], [-0.06, -0.19]], 0.014, { color: steel, rim: copper, R: 0.17, rot: [0, 0.35, 0] });
@@ -200,7 +200,7 @@ function hero(style = SUITS.BalancedProtection_Mk1, level = 1): [Dims, Parts] {
   g.shell(sym([[0.035, -0.09], [0.055, -0.14], [0.036, -0.25], [0.016, -0.3]]), 0.012, { color: plate, rim: copper, R: 0.134, flare: -0.13, prof: [[-0.35, -0.006], [-0.14, 0.02], [-0.05, 0.004]], rot: [0, Math.PI, 0] });
   const ankle = 0.44, b = p.foot = new Kit(); b.push([0, ankle + 0.538 * 0.06, 0], [0, 0, 0], [0.8, 1.06, 0.8]); greave(b, plate, steel, dark, copper);
   dress(p, style, level);
-  return [{ hip: 1.02, hipW: 0.115, legU: 0.48, legL: 0.53, chest: 0.14, shoulderW: 0.282, shoulderY: 0.47, armU: 0.31, armL: 0.32, neck: 0.62, scale: 1, hunch: 0.12, hold: [-0.17, 0.27, 0.42], ankle }, p];
+  return [{ hip: 1.02, hipW: 0.115, legU: 0.48, legL: 0.53, chest: 0.14, shoulderW: 0.282, shoulderY: 0.47, armU: 0.31, armL: 0.32, neck: 0.62, scale: 1, hunch: 0.12, hold: [-0.17, 0.27, 0.42], ankle, sole: 1.1 }, p];
 }
 
 /** Armored boot. One last gives the shape of the foot; the upper, the sole and every plate are cut from it, so the layers always hug each other. */
@@ -275,9 +275,9 @@ function grunt(): [Dims, Parts] {
   both(s => { f.box(0.055, 0.035, 0.03, { color: INK, at: [s * 0.044, 0.15, 0.1], rot: [0, 0, s * 0.25] }, 0.008); f.ball(0.019, { color: '#ffdf3a', glow: 2.6, at: [s * 0.042, 0.147, 0.112] }, 8, 6); f.box(0.08, 0.026, 0.045, { color: deep, at: [s * 0.045, 0.178, 0.104], rot: [0, 0, s * 0.32] }, 0.008); f.cyl(0.035, 0.05, { color: rust, at: [s * 0.112, 0.04, 0.03], rot: [0, 0, H] }, 9); f.box(0.02, 0.07, 0.045, { color: skin, at: [s * 0.11, 0.14, -0.01], rot: [0, 0, s * -0.3] }, 0.008); });
   f.tube([[0.175, 0.113, 0.126], [0.235, 0.1, 0.112], [0.285, 0.05, 0.06]], { color: rust, panel: 0.5 }, 8, false); f.box(0.035, 0.06, 0.24, { color: metal, at: [0, 0.27, -0.005] }, 0.012, 0.7); for (let i = 0; i < 3; i++) f.cone(0.018, 0.07, { color: bone, at: [0, 0.32 - i * 0.012, 0.05 - i * 0.065], rot: [-i * 0.4, 0, 0] }, 5);
   muscleArm(u, l, 0.29, 0.31, 0.078, skin, deep); p.pad.box(0.21, 0.11, 0.23, { color: metal, panel: 0.7, at: [0, 0.075, 0] }, 0.05, 0.7); p.pad.box(0.225, 0.03, 0.245, { color: rust, at: [0, 0.02, 0] }, 0.012); for (const z of [-0.05, 0.05]) p.pad.cone(0.026, 0.11, { color: bone, at: [0, 0.175, z], rot: [z * 4, 0, 0] }, 6); u.box(0.165, 0.03, 0.17, { color: strap, at: [0, -0.21, 0.02] }, 0.01);
-  l.box(0.155, 0.15, 0.165, { color: rust, panel: 0.6, at: [0, -0.19, 0] }, 0.04, 1.1); for (const y of [-0.14, -0.23]) l.box(0.165, 0.025, 0.175, { color: strap, at: [0, y, 0] }, 0.008); l.cone(0.02, 0.09, { color: bone, at: [0, -0.18, -0.11], rot: [-1.6, 0, 0] }, 5); hand(l, -0.305, 1, '#3c3a33', metal);
-  t.bulge([0, 0.08, 0], [0, -0.43, 0], 0.122, { color: cloth }, 1.05, 0.6); t.plate(0.15, 0.17, 0.05, { color: rust, inner: metal, at: [0, -0.2, 0.115] }); t.box(0.23, 0.03, 0.235, { color: strap, at: [0, -0.31, 0] }, 0.01);
-  g.bulge([0, 0.04, 0], [0, -0.38, -0.01], 0.088, { color: cloth }, 1.1, 0.7); g.plate(0.14, 0.13, 0.08, { color: metal, inner: rust, at: [0, 0.01, 0.075] }, 0.85); g.tube([[-0.4, 0.075, 0.08], [-0.16, 0.098, 0.105]], { color: '#23222e' }, 9); for (let i = 0; i < 3; i++) g.box(0.2, 0.022, 0.215, { color: '#59627a', at: [0, -0.2 - i * 0.065, 0], rot: [i % 2 ? 0.1 : -0.1, 0, 0] }, 0.008); boot(g, -0.405, 1, '#23222e', metal);
+  l.box(0.155, 0.15, 0.165, { color: rust, panel: 0.6, at: [0, -0.19, 0] }, 0.04, 1.1); for (const y of [-0.14, -0.23]) l.box(0.165, 0.025, 0.175, { color: strap, at: [0, y, 0] }, 0.008); l.cone(0.02, 0.09, { color: bone, at: [0, -0.18, -0.11], rot: [-1.6, 0, 0] }, 5); hand(p, -0.305, 1, '#3c3a33', metal);
+  trousers(t, 0.122, 0.43, '#1a1c2b', strap, metal); t.bulge([0, 0.08, 0], [0, -0.43, 0], 0.122, { color: cloth }, 1.05, 0.6); t.plate(0.15, 0.17, 0.05, { color: rust, inner: metal, at: [0, -0.2, 0.115] }); t.box(0.23, 0.03, 0.235, { color: strap, at: [0, -0.31, 0] }, 0.01);
+  g.bulge([0, 0.04, 0], [0, -0.38, -0.01], 0.088, { color: cloth }, 1.1, 0.7); g.plate(0.14, 0.13, 0.08, { color: metal, inner: rust, at: [0, 0.01, 0.075] }, 0.85); g.tube([[-0.4, 0.075, 0.08], [-0.16, 0.098, 0.105]], { color: '#23222e' }, 9); for (let i = 0; i < 3; i++) g.box(0.2, 0.022, 0.215, { color: '#59627a', at: [0, -0.2 - i * 0.065, 0], rot: [i % 2 ? 0.1 : -0.1, 0, 0] }, 0.008); boot(p, -0.405, 1, '#23222e', metal);
   return [{ hip: 0.92, hipW: 0.12, legU: 0.43, legL: 0.48, chest: 0.11, shoulderW: 0.29, shoulderY: 0.41, armU: 0.29, armL: 0.31, neck: 0.53, scale: 0.98, hunch: 0.32, hold: [-0.14, 0.22, 0.34] }, p];
 }
 
@@ -286,6 +286,8 @@ function raider(): [Dims, Parts] {
   const { hips: h, chest: c, head: f, armU: u, armL: l, legU: t, legL: g } = p;
   h.tube([[-0.2, 0.22, 0.2], [0, 0.32, 0.29], [0.12, 0.3, 0.27]], { color: pants }); h.box(0.66, 0.11, 0.58, { color: strap, at: [0, 0.09, 0] }, 0.04); h.plate(0.2, 0.17, 0.06, { color: yellow, inner: INK, at: [0, 0.09, 0.3] }); both(s => { h.box(0.13, 0.17, 0.13, { color: '#3a3040', at: [s * 0.29, 0.02, 0.13] }, 0.035); h.cyl(0.035, 0.13, { color: '#f2601d', at: [s * 0.16, 0.07, 0.31] }, 8); h.cyl(0.02, 0.04, { color: metal, at: [s * 0.16, 0.15, 0.31] }, 6); });
   c.tube([[-0.05, 0.28, 0.26, 0, 0.03], [0.08, 0.345, 0.34, 0, 0.07], [0.24, 0.365, 0.34, 0, 0.05], [0.42, 0.38, 0.27], [0.56, 0.25, 0.19], [0.62, 0.13, 0.13]], { color: skin }, 16); c.bulge([0, 0.02, 0.33], [0, 0.22, 0.36], 0.2, { color: lite }, 0.5); c.ball(0.018, { color: deep, at: [0, 0.08, 0.425] }, 6, 5);
+  c.pipe([-0.17, 0.2, 0.385], [-0.05, 0.02, 0.425], 0.008, { color: deep }); for (let i = 0; i < 5; i++) c.box(0.05, 0.009, 0.012, { color: INK, at: [-0.155 + i * 0.025, 0.178 - i * 0.036, 0.396 + i * 0.007], rot: [0, -0.3, 0.6] }, 0.002);
+  both(s => { for (let i = 0; i < 3; i++) c.pipe([s * 0.29, 0.2 - i * 0.075, 0.24], [s * 0.35, 0.17 - i * 0.075, 0.06], 0.009, { color: deep }, 0.003, 6); for (let i = 0; i < 3; i++) c.box(0.012, 0.03, 0.12, { color: INK, at: [s * (0.362 - i * 0.004), 0.3 - i * 0.045, -0.02], rot: [s * 0.5, 0, 0] }, 0.003); });
   both(s => { c.bulge([s * 0.04, 0.42, 0.24], [s * 0.34, 0.47, 0.13], 0.13, { color: lite }, 0.75); c.bulge([s * 0.08, 0.62, -0.03], [s * 0.36, 0.53, -0.02], 0.1, { color: skin }); c.pipe([s * 0.21, 0.6, 0.12], [s * 0.24, 0.02, 0.33], 0.04, { color: strap }); c.box(0.09, 0.09, 0.04, { color: yellow, at: [s * 0.235, 0.23, 0.36], rot: [-0.1, 0, 0] }, 0.02); });
   c.plate(0.44, 0.24, 0.12, { color: metal, inner: '#4a546e', panel: 0.6, at: [0, 0.43, 0.27], rot: [-0.24, 0, 0] }, 0.85); c.cyl(0.075, 0.06, { color: INK, at: [0, 0.43, 0.345], rot: [H - 0.24, 0, 0] }, 12); c.cyl(0.055, 0.075, { color: '#4dff2e', glow: 1.9, at: [0, 0.43, 0.35], rot: [H - 0.24, 0, 0] }, 12);
   both(s => { c.cyl(0.115, 0.52, { color: yellow, panel: 0.5, at: [s * 0.15, 0.34, -0.37] }, 12); c.ball(0.115, { color: yellow, at: [s * 0.15, 0.6, -0.37] }, 12, 8); c.cyl(0.05, 0.12, { color: metal, at: [s * 0.15, 0.72, -0.37] }, 8); for (const y of [0.18, 0.45]) c.cyl(0.123, 0.05, { color: INK, at: [s * 0.15, y, -0.37] }, 12); for (let i = 0; i < 3; i++) c.box(0.05, 0.025, 0.02, { color: INK, at: [s * 0.15 + (i - 1) * 0.05, 0.3, -0.485], rot: [0, 0, 0.7] }, 0.004); c.pipe([s * 0.15, 0.75, -0.37], [s * 0.25, 0.82, -0.12], 0.035, { color: INK }); c.pipe([s * 0.25, 0.82, -0.12], [s * 0.17, 0.68, 0.12], 0.035, { color: INK }); }); c.box(0.46, 0.36, 0.12, { color: strap, at: [0, 0.35, -0.26] }, 0.04);
@@ -293,9 +295,9 @@ function raider(): [Dims, Parts] {
   f.tube([[-0.05, 0.22, 0.22], [0.03, 0.245, 0.245], [0.08, 0.225, 0.225]], { color: metal, panel: 0.5 }, 14); for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; f.box(0.035, 0.035, 0.035, { color: yellow, at: [Math.cos(a) * 0.24, 0.02, Math.sin(a) * 0.24], rot: [0, -a, 0] }, 0.01); } f.ball(0.228, { color: glass, at: [0, 0.16, 0], scale: [1, 0.98, 1] }, 18, 12); f.box(0.3, 0.13, 0.08, { color: INK, at: [0, 0.16, 0.195] }, 0.045); both(s => f.ball(0.03, { color: '#ffd23c', glow: 2.5, at: [s * 0.065, 0.165, 0.228] }, 9, 7)); f.box(0.3, 0.03, 0.11, { color: metal, at: [0, 0.24, 0.19], rot: [0.2, 0, 0] }, 0.012);
   f.box(0.075, 0.1, 0.4, { color: metal, panel: 0.5, at: [0, 0.38, -0.01] }, 0.03, 0.8); f.box(0.17, 0.12, 0.13, { color: metal, at: [0, 0.055, 0.23] }, 0.04); for (let i = -1; i <= 1; i++) f.box(0.02, 0.08, 0.02, { color: INK, at: [i * 0.045, 0.055, 0.298] }, 0.005); both(s => f.cyl(0.06, 0.08, { color: yellow, at: [s * 0.225, 0.15, 0.02], rot: [0, 0, H] }, 10));
   muscleArm(u, l, 0.32, 0.34, 0.128, skin, deep); p.pad.box(0.34, 0.17, 0.34, { color: metal, panel: 0.7, at: [0, 0.11, 0] }, 0.08, 0.7); p.pad.box(0.36, 0.04, 0.36, { color: yellow, at: [0, 0.025, 0] }, 0.015); for (const [x, z] of [[0, 0.1], [0, -0.1], [0.08, 0], [-0.08, 0]]) p.pad.cone(0.036, 0.15, { color: '#e2d8c0', at: [x, 0.25, z], rot: [z * 3, 0, -x * 3] }, 6); u.box(0.26, 0.04, 0.27, { color: strap, at: [0, -0.22, 0.02] }, 0.012);
-  l.box(0.25, 0.18, 0.26, { color: metal, panel: 0.7, at: [0, -0.2, 0] }, 0.06, 1.1); l.box(0.265, 0.035, 0.275, { color: yellow, at: [0, -0.15, 0] }, 0.012); for (const s of [-1, 1]) l.cone(0.026, 0.1, { color: '#e2d8c0', at: [s * 0.15, -0.2, 0], rot: [0, 0, s * -H] }, 5); hand(l, -0.345, 1.45, '#2b2a30', metal);
-  t.bulge([0, 0.1, 0], [0, -0.37, 0], 0.19, { color: pants }, 1.02, 0.62); t.plate(0.2, 0.18, 0.06, { color: metal, inner: yellow, at: [0, -0.16, 0.18] });
-  g.bulge([0, 0.05, 0], [0, -0.34, 0], 0.125, { color: skin }, 1.05, 0.66); g.plate(0.2, 0.17, 0.1, { color: metal, inner: '#4a546e', at: [0, 0.01, 0.1] }, 0.85); g.tube([[-0.36, 0.115, 0.12], [-0.12, 0.145, 0.15]], { color: '#23222e' }, 9); for (let i = 0; i < 2; i++) g.box(0.29, 0.035, 0.3, { color: metal, at: [0, -0.17 - i * 0.09, 0] }, 0.012); boot(g, -0.36, 1.4, '#23222e', metal);
+  l.box(0.25, 0.18, 0.26, { color: metal, panel: 0.7, at: [0, -0.2, 0] }, 0.06, 1.1); l.box(0.265, 0.035, 0.275, { color: yellow, at: [0, -0.15, 0] }, 0.012); for (const s of [-1, 1]) l.cone(0.026, 0.1, { color: '#e2d8c0', at: [s * 0.15, -0.2, 0], rot: [0, 0, s * -H] }, 5); hand(p, -0.345, 1.45, '#2b2a30', metal);
+  trousers(t, 0.19, 0.37, '#1b1a30', strap, yellow); t.bulge([0, 0.1, 0], [0, -0.37, 0], 0.19, { color: pants }, 1.02, 0.62); t.plate(0.2, 0.18, 0.06, { color: metal, inner: yellow, at: [0, -0.16, 0.18] });
+  g.bulge([0, 0.05, 0], [0, -0.34, 0], 0.125, { color: skin }, 1.05, 0.66); g.plate(0.2, 0.17, 0.1, { color: metal, inner: '#4a546e', at: [0, 0.01, 0.1] }, 0.85); g.tube([[-0.36, 0.115, 0.12], [-0.12, 0.145, 0.15]], { color: '#23222e' }, 9); for (let i = 0; i < 2; i++) g.box(0.29, 0.035, 0.3, { color: metal, at: [0, -0.17 - i * 0.09, 0] }, 0.012); boot(p, -0.36, 1.4, '#23222e', metal);
   return [{ hip: 0.84, hipW: 0.185, legU: 0.37, legL: 0.45, chest: 0.14, shoulderW: 0.46, shoulderY: 0.49, armU: 0.32, armL: 0.34, neck: 0.63, scale: 1.12, hunch: 0.12, hold: [-0.18, 0.16, 0.5] }, p];
 }
 
@@ -306,8 +308,8 @@ function healer(): [Dims, Parts] {
   c.tube([[-0.05, 0.15, 0.125], [0.12, 0.175, 0.14], [0.32, 0.24, 0.165], [0.46, 0.17, 0.12], [0.52, 0.09, 0.09]], { color: coat }, 12); c.plate(0.3, 0.26, 0.07, { color: dark, inner: '#3d4a40', at: [0, 0.27, 0.15], rot: [-0.08, 0, 0] }, 1.1, false); c.box(0.05, 0.16, 0.03, { color: red, glow: 0.35, at: [0, 0.28, 0.2] }, 0.01); c.box(0.16, 0.05, 0.03, { color: red, glow: 0.35, at: [0, 0.28, 0.2] }, 0.01);
   both(s => { c.cyl(0.1, 0.46, { color: green, glow: 0.95, at: [s * 0.125, 0.33, -0.27] }, 12); for (let i = 0; i < 4; i++) c.box(0.012, 0.46, 0.02, { color: dark, at: [s * 0.125 + Math.cos(i * 1.57 - 2.35) * 0.1, 0.33, -0.27 + Math.sin(i * 1.57 - 2.35) * 0.1] }, 0.003); for (const y of [0.09, 0.57]) { c.cyl(0.116, 0.07, { color: dark, at: [s * 0.125, y, -0.27] }, 12); c.cyl(0.12, 0.018, { color: '#c8a03c', at: [s * 0.125, y, -0.27] }, 12); } c.pipe([s * 0.125, 0.62, -0.27], [s * 0.17, 0.7, -0.05], 0.025, { color: INK }); c.pipe([s * 0.17, 0.7, -0.05], [s * 0.09, 0.6, 0.12], 0.025, { color: INK }); c.box(0.06, 0.42, 0.04, { color: strap, at: [s * 0.15, 0.32, 0.125], rot: [-0.1, 0, s * 0.12] }, 0.012); }); c.box(0.4, 0.09, 0.09, { color: dark, at: [0, 0.32, -0.17] }, 0.025); c.cyl(0.035, 0.3, { color: '#c8a03c', at: [0, 0.52, -0.3] }, 8);
   f.tube([[0, 0.06, 0.075, 0, 0.025], [0.08, 0.095, 0.108], [0.18, 0.104, 0.118], [0.27, 0.05, 0.065]], { color: skin }, 12); f.tube([[-0.05, 0.13, 0.12, 0, -0.03], [0.04, 0.125, 0.11, 0, -0.04], [0.17, 0.138, 0.135, 0, -0.022], [0.27, 0.1, 0.115, 0, -0.012], [0.32, 0.035, 0.05, 0, -0.03]], { color: '#16805e' }, 10); f.box(0.17, 0.12, 0.11, { color: dark, at: [0, 0.04, 0.105] }, 0.035); f.cyl(0.05, 0.08, { color: '#8b8580', at: [0, 0.03, 0.18], rot: [H, 0, 0] }, 10); f.cyl(0.036, 0.09, { color: INK, at: [0, 0.03, 0.182], rot: [H, 0, 0] }, 10); both(s => { f.cyl(0.04, 0.09, { color: '#8b8580', at: [s * 0.09, 0.01, 0.13], rot: [H, 0, s * 0.6] }, 9); f.cyl(0.052, 0.05, { color: '#c8a03c', at: [s * 0.054, 0.145, 0.115], rot: [H, 0, 0] }, 12); f.cyl(0.038, 0.06, { color: green, glow: 1.7, at: [s * 0.054, 0.145, 0.117], rot: [H, 0, 0] }, 12); });
-  u.bulge([0, 0.08, 0], [0, -0.31, 0], 0.1, { color: coat }, 1, 0.6); p.pad.box(0.2, 0.09, 0.22, { color: dark, panel: 0.6, at: [0, 0.075, 0] }, 0.04, 0.72); u.box(0.075, 0.075, 0.02, { color: red, at: [0, -0.06, 0.1] }, 0.01); u.box(0.19, 0.04, 0.19, { color: stain, at: [0, -0.24, 0] }, 0.015); l.bulge([0, 0.05, 0], [0, -0.3, 0], 0.082, { color: skin }, 1, 0.66); l.tube([[-0.29, 0.066, 0.066], [-0.12, 0.088, 0.088]], { color: '#16805e' }, 9); l.cyl(0.024, 0.13, { color: green, glow: 1.4, at: [0, -0.18, -0.095] }, 8); hand(l, -0.31, 1, '#16805e', '#3fd08a');
-  t.bulge([0, 0.06, 0], [0, -0.43, 0], 0.108, { color: dark }, 1.05, 0.6); g.bulge([0, 0.04, 0], [0, -0.38, 0], 0.085, { color: dark }, 1.1, 0.7); g.plate(0.13, 0.13, 0.07, { color: '#8b8580', inner: dark, at: [0, 0.0, 0.075] }); g.tube([[-0.4, 0.076, 0.08], [-0.12, 0.1, 0.105]], { color: '#202820' }, 9); boot(g, -0.405, 1, '#202820', '#5f6a60');
+  u.bulge([0, 0.08, 0], [0, -0.31, 0], 0.1, { color: coat }, 1, 0.6); p.pad.box(0.2, 0.09, 0.22, { color: dark, panel: 0.6, at: [0, 0.075, 0] }, 0.04, 0.72); u.box(0.075, 0.075, 0.02, { color: red, at: [0, -0.06, 0.1] }, 0.01); u.box(0.19, 0.04, 0.19, { color: stain, at: [0, -0.24, 0] }, 0.015); l.bulge([0, 0.05, 0], [0, -0.3, 0], 0.082, { color: skin }, 1, 0.66); l.tube([[-0.29, 0.066, 0.066], [-0.12, 0.088, 0.088]], { color: '#16805e' }, 9); l.cyl(0.024, 0.13, { color: green, glow: 1.4, at: [0, -0.18, -0.095] }, 8); hand(p, -0.31, 1, '#16805e', '#3fd08a');
+  trousers(t, 0.108, 0.43, '#1a211c', strap, '#c8a03c'); t.bulge([0, 0.06, 0], [0, -0.43, 0], 0.108, { color: dark }, 1.05, 0.6); g.bulge([0, 0.04, 0], [0, -0.38, 0], 0.085, { color: dark }, 1.1, 0.7); g.plate(0.13, 0.13, 0.07, { color: '#8b8580', inner: dark, at: [0, 0.0, 0.075] }); g.tube([[-0.4, 0.076, 0.08], [-0.12, 0.1, 0.105]], { color: '#202820' }, 9); boot(p, -0.405, 1, '#202820', '#5f6a60');
   return [{ hip: 0.92, hipW: 0.105, legU: 0.43, legL: 0.48, chest: 0.11, shoulderW: 0.275, shoulderY: 0.43, armU: 0.29, armL: 0.31, neck: 0.55, scale: 1, hunch: 0.2, hold: [-0.13, 0.26, 0.36] }, p];
 }
 
@@ -318,8 +320,8 @@ function scout(): [Dims, Parts] {
   c.tube([[-0.06, 0.105, 0.085], [0.1, 0.12, 0.1], [0.32, 0.2, 0.13], [0.48, 0.14, 0.1], [0.56, 0.065, 0.065]], { color: skin }, 12); for (let i = 0; i < 3; i++) both(s => c.bulge([s * 0.01, i * 0.058, 0.082 + i * 0.008], [s * 0.075, 0.004 + i * 0.062, 0.07 + i * 0.01], 0.028, { color: lite }, 0.7)); both(s => { c.bulge([s * 0.02, 0.35, 0.11], [s * 0.18, 0.41, 0.06], 0.066, { color: lite }, 0.75); c.box(0.05, 0.42, 0.03, { color: leather, at: [s * 0.09, 0.34, 0.12], rot: [-0.1, 0, s * -0.35] }, 0.01); }); c.plate(0.13, 0.13, 0.05, { color: metal, inner: cape, at: [0, 0.3, 0.145] }); c.box(0.42, 0.13, 0.27, { color: cape, at: [0, 0.5, -0.02], rot: [-0.1, 0, 0] }, 0.06, 0.6); c.box(0.46, 0.7, 0.035, { color: cape, at: [0, 0.12, -0.18], rot: [0.12, 0, 0] }, 0.012, 0.72); for (let i = 0; i < 5; i++) c.box(0.07, 0.14 + (i % 2) * 0.08, 0.03, { color: '#a01830', at: [(i - 2) * 0.1, -0.27, -0.225], rot: [0.12, 0, (i - 2) * 0.05] }, 0.008); c.cyl(0.045, 0.55, { color: leather, at: [0.1, 0.32, -0.23], rot: [0, 0, 0.5] }, 9); c.tube([[0.5, 0.07, 0.07], [0.68, 0.055, 0.06, 0, 0.02]], { color: skin }, 9);
   f.tube([[0, 0.045, 0.06, 0, 0.03], [0.05, 0.075, 0.09, 0, 0.015], [0.16, 0.09, 0.106], [0.27, 0.045, 0.06]], { color: skin }, 12); f.tube([[0.13, 0.1, 0.108, 0, -0.016], [0.25, 0.08, 0.09, 0, -0.012], [0.3, 0.03, 0.04]], { color: '#1a1c22' }, 9); for (let i = 0; i < 14; i++) { const a = Math.PI + (i / 13) * Math.PI, q = i % 3; f.pipe([Math.cos(a) * 0.09, 0.22, Math.sin(a) * 0.1], [Math.cos(a) * 0.15, 0.02, Math.sin(a) * 0.17], 0.024, { color: q ? '#22252d' : '#343a46' }, 0.021, 6); f.pipe([Math.cos(a) * 0.15, 0.02, Math.sin(a) * 0.17], [Math.cos(a) * 0.17, -0.2 - q * 0.05, Math.sin(a) * 0.2], 0.021, { color: q ? '#22252d' : '#343a46' }, 0.007, 6); if (!q) f.cyl(0.026, 0.03, { color: '#c8a03c', at: [Math.cos(a) * 0.15, 0.03, Math.sin(a) * 0.17] }, 7); }
   f.box(0.23, 0.035, 0.24, { color: leather, at: [0, 0.145, 0] }, 0.01); f.cyl(0.056, 0.05, { color: '#c8a03c', at: [-0.042, 0.14, 0.115], rot: [H, 0, 0] }, 12); f.cyl(0.046, 0.14, { color: metal, at: [-0.042, 0.14, 0.14], rot: [H, 0, 0] }, 12); f.cyl(0.036, 0.03, { color: '#ff3022', glow: 3, at: [-0.042, 0.14, 0.205], rot: [H, 0, 0] }, 12); f.ball(0.017, { color: '#ffdf3a', glow: 2, at: [0.042, 0.14, 0.1] }, 8, 6); f.box(0.13, 0.085, 0.07, { color: leather, at: [0, 0.035, 0.085] }, 0.025); for (let i = -2; i <= 2; i++) f.cone(0.009, 0.035, { color: bone, at: [i * 0.022, 0.075, 0.122], rot: [Math.PI, 0, 0] }, 4);
-  muscleArm(u, l, 0.32, 0.34, 0.06, skin, deep); p.pad.box(0.18, 0.09, 0.19, { color: leather, panel: 0.5, at: [0, 0.065, 0] }, 0.04, 0.7); p.pad.box(0.19, 0.022, 0.2, { color: metal, at: [0, 0.02, 0] }, 0.008); l.tube([[-0.29, 0.056, 0.056], [-0.1, 0.07, 0.07]], { color: leather }, 9); for (let i = 0; i < 4; i++) l.box(0.13, 0.014, 0.13, { color: '#e0263c', at: [0, -0.12 - i * 0.045, 0], rot: [i % 2 ? 0.15 : -0.15, 0, 0] }, 0.004); hand(l, -0.335, 0.86, '#26282c', leather);
-  t.bulge([0, 0.06, 0], [0, -0.49, 0], 0.098, { color: cloth }, 1.05, 0.6); t.box(0.19, 0.04, 0.2, { color: leather, at: [0, -0.25, 0] }, 0.012); t.box(0.03, 0.2, 0.05, { color: metal, at: [0.1, -0.27, 0.02] }, 0.01); g.bulge([0, 0.04, 0], [0, -0.44, -0.01], 0.075, { color: skin }, 1.15, 0.7); g.plate(0.11, 0.12, 0.06, { color: metal, inner: leather, at: [0, 0.0, 0.065] }); g.tube([[-0.46, 0.062, 0.066], [-0.18, 0.082, 0.088]], { color: leather }, 9); for (let i = 0; i < 3; i++) g.box(0.165, 0.02, 0.175, { color: '#e0263c', at: [0, -0.24 - i * 0.07, 0] }, 0.006); boot(g, -0.465, 0.88, leather, metal);
+  muscleArm(u, l, 0.32, 0.34, 0.06, skin, deep); p.pad.box(0.18, 0.09, 0.19, { color: leather, panel: 0.5, at: [0, 0.065, 0] }, 0.04, 0.7); p.pad.box(0.19, 0.022, 0.2, { color: metal, at: [0, 0.02, 0] }, 0.008); l.tube([[-0.29, 0.056, 0.056], [-0.1, 0.07, 0.07]], { color: leather }, 9); for (let i = 0; i < 4; i++) l.box(0.13, 0.014, 0.13, { color: '#e0263c', at: [0, -0.12 - i * 0.045, 0], rot: [i % 2 ? 0.15 : -0.15, 0, 0] }, 0.004); hand(p, -0.335, 0.86, '#26282c', leather);
+  trousers(t, 0.098, 0.49, '#171a2b', leather, metal); t.bulge([0, 0.06, 0], [0, -0.49, 0], 0.098, { color: cloth }, 1.05, 0.6); t.box(0.19, 0.04, 0.2, { color: leather, at: [0, -0.25, 0] }, 0.012); t.box(0.03, 0.2, 0.05, { color: metal, at: [0.1, -0.27, 0.02] }, 0.01); g.bulge([0, 0.04, 0], [0, -0.44, -0.01], 0.075, { color: skin }, 1.15, 0.7); g.plate(0.11, 0.12, 0.06, { color: metal, inner: leather, at: [0, 0.0, 0.065] }); g.tube([[-0.46, 0.062, 0.066], [-0.18, 0.082, 0.088]], { color: leather }, 9); for (let i = 0; i < 3; i++) g.box(0.165, 0.02, 0.175, { color: '#e0263c', at: [0, -0.24 - i * 0.07, 0] }, 0.006); boot(p, -0.465, 0.88, leather, metal);
   return [{ hip: 1.04, hipW: 0.1, legU: 0.49, legL: 0.53, chest: 0.1, shoulderW: 0.235, shoulderY: 0.47, armU: 0.32, armL: 0.34, neck: 0.63, scale: 1.03, hunch: 0.16, hold: [-0.12, 0.34, 0.3] }, p];
 }
 
@@ -335,10 +337,10 @@ function boss(): [Dims, Parts] {
   f.tube([[0.2, 0.138, 0.148], [0.28, 0.105, 0.115], [0.32, 0.04, 0.05]], { color: metal, panel: 0.6 }, 9, false); f.cyl(0.056, 0.07, { color: '#c8a03c', at: [0.05, 0.165, 0.135], rot: [H, 0, 0] }, 11); f.cyl(0.042, 0.08, { color: '#ff3022', glow: 2.8, at: [0.05, 0.165, 0.138], rot: [H, 0, 0] }, 11); f.ball(0.024, { color: '#ffdf3a', glow: 2.3, at: [-0.055, 0.16, 0.125] }, 8, 6);
   muscleArm(u, l, 0.34, 0.38, 0.15, skin, deep); p.pad.box(0.43, 0.21, 0.42, { color: metal, panel: 0.8, at: [0, 0.13, 0] }, 0.1, 0.7); p.pad.box(0.45, 0.05, 0.44, { color: rust, at: [0, 0.03, 0] }, 0.02); p.pad.box(0.38, 0.09, 0.38, { color: dark, at: [0, -0.03, 0] }, 0.03); for (const [x, z, k] of [[0, 0, 1.4], [0.11, 0.09, 1], [-0.11, 0.09, 1], [0.11, -0.09, 1], [-0.11, -0.09, 1]]) p.pad.cone(0.045 * k, 0.19 * k, { color: bone, at: [x, 0.29, z], rot: [z * 3, 0, -x * 3] }, 7); u.box(0.31, 0.05, 0.32, { color: strap, at: [0, -0.24, 0.02] }, 0.016);
   p.armUR = u; const d = p.armLR = new Kit();
-  l.box(0.29, 0.24, 0.3, { color: rust, panel: 0.8, at: [0, -0.21, 0] }, 0.07, 1.1); for (const y of [-0.13, -0.28]) l.box(0.305, 0.035, 0.315, { color: metal, at: [0, y, 0] }, 0.012); both(s => l.cone(0.034, 0.14, { color: bone, at: [s * 0.17, -0.2, 0], rot: [0, 0, s * -H] }, 6)); hand(l, -0.39, 1.75, skin, bone);
+  l.box(0.29, 0.24, 0.3, { color: rust, panel: 0.8, at: [0, -0.21, 0] }, 0.07, 1.1); for (const y of [-0.13, -0.28]) l.box(0.305, 0.035, 0.315, { color: metal, at: [0, y, 0] }, 0.012); both(s => l.cone(0.034, 0.14, { color: bone, at: [s * 0.17, -0.2, 0], rot: [0, 0, s * -H] }, 6)); hand(p, -0.39, 1.75, skin, bone, true);
   d.tube([[-0.16, 0.22, 0.22], [-0.02, 0.19, 0.19], [0.09, 0.13, 0.13]], { color: metal, panel: 0.7 }, 10, false); d.cyl(0.25, 0.2, { color: rust, panel: 0.7, at: [0, -0.24, 0] }, 10); d.cyl(0.26, 0.04, { color: '#e3a617', at: [0, -0.18, 0] }, 10); d.cyl(0.26, 0.04, { color: INK, at: [0, -0.31, 0] }, 10); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; d.box(0.05, 0.08, 0.05, { color: '#cfc9c0', at: [Math.cos(a) * 0.25, -0.245, Math.sin(a) * 0.25], rot: [0, -a, 0] }, 0.015); } both(s => d.pipe([s * 0.17, 0.02, -0.08], [s * 0.2, -0.2, -0.16], 0.03, { color: INK }));
   for (let i = 0; i < 9; i++) d.tube([[-0.42 - i * 0.078, 0.18 - i * 0.02, 0.18 - i * 0.02], [-0.375 - i * 0.078, 0.235 - i * 0.023, 0.235 - i * 0.023], [-0.33 - i * 0.078, 0.18 - i * 0.02, 0.18 - i * 0.02]], { color: i % 2 ? '#b9c2d4' : '#6b7590', rot: [0.12, i * 0.55, 0] }, 8, false); d.cone(0.045, 0.16, { color: '#ffffff', at: [0, -1.1, 0], rot: [Math.PI, 0, 0] }, 7);
-  t.bulge([0, 0.1, 0], [0, -0.4, 0], 0.18, { color: '#2b2e40' }, 1.03, 0.6); t.plate(0.22, 0.22, 0.07, { color: rust, inner: metal, panel: 0.5, at: [0, -0.18, 0.165] }); t.box(0.35, 0.045, 0.35, { color: strap, at: [0, -0.31, 0] }, 0.014); g.bulge([0, 0.05, 0], [0, -0.38, 0], 0.13, { color: '#2b2e40' }, 1.08, 0.68); g.plate(0.22, 0.2, 0.12, { color: metal, inner: rust, at: [0, 0.01, 0.1] }, 0.85); g.cone(0.035, 0.14, { color: bone, at: [0, 0.02, 0.21], rot: [H, 0, 0] }, 6); g.box(0.26, 0.26, 0.27, { color: dark, panel: 0.5, at: [0, -0.22, 0] }, 0.07, 1.12); for (const y of [-0.15, -0.27]) g.box(0.29, 0.035, 0.3, { color: metal, at: [0, y, 0] }, 0.012); boot(g, -0.4, 1.45, dark, metal);
+  trousers(t, 0.18, 0.4, '#1a1c2b', strap, metal); t.bulge([0, 0.1, 0], [0, -0.4, 0], 0.18, { color: '#2b2e40' }, 1.03, 0.6); t.plate(0.22, 0.22, 0.07, { color: rust, inner: metal, panel: 0.5, at: [0, -0.18, 0.165] }); t.box(0.35, 0.045, 0.35, { color: strap, at: [0, -0.31, 0] }, 0.014); g.bulge([0, 0.05, 0], [0, -0.38, 0], 0.13, { color: '#2b2e40' }, 1.08, 0.68); g.plate(0.22, 0.2, 0.12, { color: metal, inner: rust, at: [0, 0.01, 0.1] }, 0.85); g.cone(0.035, 0.14, { color: bone, at: [0, 0.02, 0.21], rot: [H, 0, 0] }, 6); g.box(0.26, 0.26, 0.27, { color: dark, panel: 0.5, at: [0, -0.22, 0] }, 0.07, 1.12); for (const y of [-0.15, -0.27]) g.box(0.29, 0.035, 0.3, { color: metal, at: [0, y, 0] }, 0.012); boot(p, -0.4, 1.45, dark, metal);
   return [{ hip: 0.88, hipW: 0.17, legU: 0.4, legL: 0.48, chest: 0.13, shoulderW: 0.53, shoulderY: 0.53, armU: 0.34, armL: 0.38, neck: 0.68, scale: 1.7, hunch: 0.2, hold: [-0.1, 0.2, 0.4] }, p];
 }
 
@@ -346,7 +348,7 @@ const BUILD: Record<Figure, () => [Dims, Parts]> = { hero: () => hero(), Grunt: 
 type Geos = Record<string, THREE.BufferGeometry>;
 const cache = new Map<string, { d: Dims; g: Geos }>();
 /** Which meshes belong to which piece of armor. */
-const PIECE: Record<PartSlot, string[]> = { helmet: ['head'], chest: ['chest', 'hips'], arms: ['pad', 'armU', 'armL'], legs: ['legU', 'legL', 'foot'] };
+const PIECE: Record<PartSlot, string[]> = { helmet: ['head'], chest: ['chest', 'hips'], arms: ['pad', 'armU', 'armL', 'grip', 'cradle'], legs: ['legU', 'legL', 'foot'] };
 function figure(f: Figure, look?: Look): { d: Dims; g: Geos } {
   if (look) { const g: Geos = {}; let d!: Dims; for (const s of PART_SLOTS) { const x = suited(look[s].suit, look[s].level); d = x.d; for (const k of PIECE[s]) g[k] = x.g[k]; } return { d, g }; }
   return built(f, BUILD[f]);
@@ -355,8 +357,8 @@ const suited = (suit: string, level: number) => built(`${suit}${level}`, () => h
 function built(f: string, make: () => [Dims, Parts]) {
   let c = cache.get(f);
   if (!c) {
-    const [d, p] = make();
-    c = { d, g: Object.fromEntries(Object.entries(p).map(([k, v]) => [k, (v as Kit).build()])) };
+    const [d, { hand: h, ankle, sole, ...p }] = make();
+    c = { d: { ankle, sole, ...d, ...(h && { wrist: -h.wrist, grasp: h.hold }) }, g: Object.fromEntries(Object.entries({ ...p, ...(h ? h.left ? { cradle: h.cradle } : { grip: h.grip, cradle: h.cradle } : {}) }).map(([k, v]) => [k, v.build()])) };
     cache.set(f, c);
   }
   return c;
@@ -366,7 +368,7 @@ function built(f: string, make: () => [Dims, Parts]) {
 export function pieceModel(slot: PartSlot, suit: string, level: number): THREE.Group {
   const { d, g } = suited(suit, level), out = new THREE.Group(), mat = inkMaterial(false, 0.75), put = (k: string, x: number, y: number, flip = false, turn = 0) => { const m = new THREE.Mesh(g[k], mat); m.position.set(x, y, 0); m.rotation.z = turn; if (flip) m.scale.x = -1; out.add(m); };
   if (slot === 'helmet') put('head', 0, 0); else if (slot === 'chest') { put('chest', 0, d.chest); put('hips', 0, 0); }
-  else for (const s of [-1, 1]) { const f = s < 0; if (slot === 'arms') { put('pad', s * 0.2, 0, f); put('armU', s * 0.2, 0, f); put('armL', s * 0.2, -d.armU, f); } else { put('legU', s * 0.13, 0, f); put('legL', s * 0.13, -d.legU, f); put('foot', s * 0.13, -d.legU - d.ankle!, f); } }
+  else for (const s of [-1, 1]) { const f = s < 0; if (slot === 'arms') { put('pad', s * 0.2, 0, f); put('armU', s * 0.2, 0, f); put('armL', s * 0.2, -d.armU, f); put('grip', s * 0.2, -d.armU - d.wrist!, f); } else { put('legU', s * 0.13, 0, f); put('legL', s * 0.13, -d.legU, f); put('foot', s * 0.13, -d.legU - d.ankle!, f); } }
   return out;
 }
 
@@ -385,12 +387,15 @@ export interface Pose {
 /** How each kind of body walks: bounce, hip sway, shoulder swing, foot lift, cadence, and how far it leans into the walk. */
 interface Gait { bounce: number; sway: number; swing: number; lift: number; pace: number; lean: number }
 const GAIT: Record<Figure, Gait> = {
-  hero: { bounce: 1, sway: 1, swing: 1, lift: 1, pace: 1, lean: 1 }, Grunt: { bounce: 1.6, sway: 1.7, swing: 1.9, lift: 1.25, pace: 1.08, lean: 2.2 },
-  Flusher: { bounce: 1.4, sway: 2.6, swing: 1.4, lift: 0.9, pace: 0.82, lean: 0.4 }, Support: { bounce: 0.7, sway: 0.8, swing: 0.7, lift: 0.85, pace: 1.14, lean: 1.2 },
-  Sniper: { bounce: 0.45, sway: 0.6, swing: 0.6, lift: 1.35, pace: 0.92, lean: 2.6 }, Boss: { bounce: 1.8, sway: 2.2, swing: 1.3, lift: 1, pace: 0.8, lean: 1 },
-  Shield: { bounce: 1.2, sway: 2, swing: 0.5, lift: 0.8, pace: 0.85, lean: 0.4 }, Bomber: { bounce: 2.2, sway: 2.2, swing: 1, lift: 1.5, pace: 1.2, lean: 1.4 }, Splitter: { bounce: 1.5, sway: 2.8, swing: 1.6, lift: 1, pace: 0.85, lean: 1.2 }, Imp: { bounce: 2, sway: 2, swing: 2.2, lift: 1.5, pace: 1.25, lean: 2.8 },
-  Chairman: { bounce: 1.7, sway: 1.2, swing: 0.6, lift: 1.2, pace: 0.72, lean: 0.3 }, Ohm: { bounce: 0, sway: 0.4, swing: 0.3, lift: 0, pace: 0.5, lean: 3 },
+  hero: { bounce: 1, sway: 1, swing: 1, lift: 1, pace: 1, lean: 1 }, Grunt: { bounce: 1.1, sway: 1.4, swing: 1.6, lift: 1.1, pace: 1.08, lean: 2.2 },
+  Flusher: { bounce: 1.1, sway: 2, swing: 1.4, lift: 0.9, pace: 0.82, lean: 0.4 }, Support: { bounce: 0.7, sway: 0.8, swing: 0.7, lift: 0.85, pace: 1.14, lean: 1.2 },
+  Sniper: { bounce: 0.45, sway: 0.6, swing: 0.6, lift: 1.35, pace: 0.92, lean: 2.6 }, Boss: { bounce: 1.2, sway: 1.8, swing: 1.3, lift: 1, pace: 0.8, lean: 1 },
+  Shield: { bounce: 1, sway: 1.6, swing: 0.5, lift: 0.8, pace: 0.85, lean: 0.4 }, Bomber: { bounce: 1.5, sway: 1.8, swing: 1, lift: 1.3, pace: 1.2, lean: 1.4 }, Splitter: { bounce: 1.1, sway: 2.1, swing: 1.5, lift: 1, pace: 0.85, lean: 1.2 }, Imp: { bounce: 1.4, sway: 1.7, swing: 1.8, lift: 1.3, pace: 1.25, lean: 2.8 },
+  Chairman: { bounce: 1.1, sway: 1.1, swing: 0.6, lift: 1.2, pace: 0.72, lean: 0.3 }, Ohm: { bounce: 0, sway: 0.4, swing: 0.3, lift: 0, pace: 0.5, lean: 3 },
 };
+/** A hand on the gun, from where its fingers and its palm point: the right one from behind around the grip, the left one from below across the barrel. */
+const held = (fingers: [number, number, number], palm: [number, number, number]) => { const y = new THREE.Vector3(...fingers).normalize().negate(), z = new THREE.Vector3(...palm), x = new THREE.Vector3().crossVectors(y, z.addScaledVector(y, -z.dot(y)).normalize()); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); };
+const GRIP = held([0.12, 0.3, 1], [1, 0, -0.1]), CRADLE = held([-0.85, 0.12, 0.5], [0.15, 1, 0]), /** From the side, the way it shows from behind the gun: in line with the forearm, so the wrist never breaks. */ CLASP = held([-0.58, 0.3, 0.75], [-0.62, 0.7, 0]);
 const smooth = (x: number) => { const t = THREE.MathUtils.clamp(x, 0, 1); return t * t * (3 - 2 * t); }, bump = (x: number, a: number, b: number, c: number, d: number) => smooth((x - a) / (b - a)) * (1 - smooth((x - c) / (d - c)));
 export const REST: Pose = { vx: 0, vz: 0, crouch: 0, pitch: 0, aim: 0, sprint: 0, reload: 0, roll: 0, throwing: 0, dt: 0 };
 
@@ -402,10 +407,10 @@ export class Rig {
   readonly head: THREE.Object3D; readonly chest: THREE.Object3D;
   private readonly body = new THREE.Group();
   private readonly hips: THREE.Object3D;
-  private readonly arms: { sh: THREE.Object3D; el: THREE.Object3D; pad: THREE.Object3D }[] = [];
+  private readonly arms: { sh: THREE.Object3D; el: THREE.Object3D; pad: THREE.Object3D; hand?: THREE.Object3D; /** The palm turned to the thigh, for a hand that holds nothing. */ rest: THREE.Quaternion }[] = [];
   private readonly legs: { hip: THREE.Object3D; knee: THREE.Object3D; foot?: THREE.Object3D }[] = [];
   private readonly hold = new THREE.Group();
-  private readonly d: Dims;
+  private d: Dims;
   /** What a mutant carries in front of or above itself. `guard` 1 has it in place, 0 swung away. */
   private readonly gear: THREE.Object3D | null = null; guard = 1; private guardNow = 1;
   private weapon: THREE.Mesh | null = null;
@@ -434,7 +439,8 @@ export class Rig {
     for (const s of [-1, 1]) {
       const right = s < 0;
       const sh = part(right && g.armUR ? g.armUR : g.armU, this.chest, s * d.shoulderW, d.shoulderY), el = part(right && g.armLR ? g.armLR : g.armL, sh, 0, -d.armU);
-      this.arms.push({ sh, el, pad: part(g.pad, this.chest, s * d.shoulderW, d.shoulderY) });
+      const held = right ? g.grip : g.cradle, hand = held && part(held, el, 0, -d.wrist!); if (hand && right && kind !== 'hero') hand.scale.x = -1; if (hand && kind !== 'hero') hand.castShadow = false; // lost in the shadow of the arm and the gun
+      this.arms.push({ sh, el, pad: part(g.pad, this.chest, s * d.shoulderW, d.shoulderY), hand, rest: new THREE.Quaternion().setFromAxisAngle(Y, right && kind !== 'hero' ? 1.2 : -1.2) }); hand?.quaternion.copy(this.arms.at(-1)!.rest);
       const hip = part(g.legU, this.hips, s * d.hipW, -0.04), knee = part(g.legL, hip, 0, -d.legU);
       this.legs.push({ hip, knee, foot: g.foot && part(g.foot, knee, 0, -d.ankle!) });
     }
@@ -447,7 +453,14 @@ export class Rig {
   }
 
   /** Leaves only the arms and the gun, for the view through the hero's own eyes. */
-  armsOnly() { this.own = true; const none = new THREE.BufferGeometry(), gone = [this.hips, this.chest, this.head, ...this.arms.map(a => a.pad), ...this.legs.flatMap(l => [l.hip, l.knee, l.foot])]; for (const o of gone) if (o) (o as THREE.Mesh).geometry = none; this.root.traverse(o => { o.castShadow = false; o.frustumCulled = false; }); }
+  armsOnly() { this.own = true; for (const [i, a] of this.arms.entries()) a.sh.position.set(i ? 0.34 : -0.3, 0.02, i ? 0.02 : -0.05); /* from below the picture, so nobody looks into a sleeve */ const none = new THREE.BufferGeometry(), gone = [this.hips, this.chest, this.head, ...this.arms.flatMap(a => [a.pad, a.sh]), ...this.legs.flatMap(l => [l.hip, l.knee, l.foot])]; for (const o of gone) if (o) (o as THREE.Mesh).geometry = none; 
+    // the upper arms are gone, so each forearm runs on in a ribbed sleeve until it has left the picture
+    const k = new Kit(); k.tube([[-0.06, 0.07, 0.072], [0.05, 0.084, 0.086], [0.3, 0.1, 0.1], [0.75, 0.12, 0.12]], { color: '#1d2f30', gloss: 0.5 }, 14); for (let i = 0; i < 6; i++) k.tube([[0.05 + i * 0.075, 0.087 + i * 0.006, 0.089 + i * 0.006], [0.075 + i * 0.075, 0.094 + i * 0.006, 0.096 + i * 0.006], [0.1 + i * 0.075, 0.087 + i * 0.006, 0.089 + i * 0.006]], { color: '#2f4746', gloss: 0.5 }, 14);
+    k.tube([[-0.03, 0.082, 0.084], [-0.015, 0.098, 0.1], [0.06, 0.1, 0.102], [0.075, 0.086, 0.088]], { color: '#8fa2c0', gloss: 0.9 }, 10, false);
+    // slimmer wrists and larger hands than from outside: this close, a small hand looks cut off from its arm
+    const sleeve = k.build(); this.d = { ...this.d, grasp: [this.d.grasp![0] * 1.4, 0.045] }; for (const a of this.arms) { const el = a.el as THREE.Mesh; el.geometry = el.geometry.clone().scale(0.84, 1, 0.84); el.add(new THREE.Mesh(sleeve, this.mat)); a.hand?.scale.multiplyScalar(1.4); }
+   
+    this.root.traverse(o => { o.castShadow = false; o.frustumCulled = false; }); }
   setWeapon(alias: string | null, rarity = 0) {
     if (this.weapon) { this.hold.remove(this.weapon); this.draw = 1; }
     this.weapon = null;
@@ -467,7 +480,7 @@ export class Rig {
 
   /** Bends a two-bone limb so its end reaches `target` (in the parent's space). */
   private reach(limb: { sh: THREE.Object3D; el: THREE.Object3D }, target: THREE.Vector3, pole: THREE.Vector3) {
-    const a = this.d.armU, b = this.d.armL, to = v1.subVectors(target, limb.sh.position), L = Math.min(to.length(), (a + b) * 0.999);
+    const a = this.d.armU, b = this.d.wrist ?? this.d.armL, to = v1.subVectors(target, limb.sh.position), L = Math.min(to.length(), (a + b) * 0.999);
     to.normalize();
     const cosA = THREE.MathUtils.clamp((a * a + L * L - b * b) / (2 * a * L), -1, 1), cosE = THREE.MathUtils.clamp((a * a + b * b - L * L) / (2 * a * b), -1, 1);
     // elbow plane
@@ -476,6 +489,14 @@ export class Rig {
     const y = elbow.clone().negate(), z = new THREE.Vector3().crossVectors(side, y);
     limb.sh.quaternion.setFromRotationMatrix(m1.makeBasis(side, y, z));
     limb.el.quaternion.setFromAxisAngle(X, -(Math.PI - Math.acos(cosE)));
+  }
+
+  /** Closes a hand around `at` (chest space), turned the way `how` says on the gun; `hold` 0 lets the wrist hang loose instead. */
+  private grasp(i: number, at: THREE.Vector3, how: THREE.Quaternion, pole: THREE.Vector3, hold: number) {
+    const arm = this.arms[i], g = this.d.grasp; if (!arm.hand || !g) { this.reach(arm, at, pole); return; }
+    const turn = this.hold.quaternion.clone().multiply(how), back = new THREE.Vector3(0, g[0], i ? -g[1] : -Math.min(g[1], 0.025)).applyQuaternion(turn).multiplyScalar(hold); this.reach(arm, at.clone().add(back), pole);
+    const q = q1.copy(arm.sh.quaternion).invert().multiply(turn); if (arm.sh.scale.x < 0) q.set(q.x, -q.y, -q.z, q.w); q.premultiply(q2.copy(arm.el.quaternion).invert());
+    arm.hand.quaternion.copy(arm.rest).slerp(q, hold);
   }
 
   /** Puts a sole on `foot` (hips space), knee forward. */
@@ -518,29 +539,39 @@ export class Rig {
     this.kick *= Math.exp(-dt * 16); this.jolt *= Math.exp(-dt * 9); this.flinch = ease(this.flinch, this.jolt, 32);
     // the pelvis leans into the direction of travel, forwards or backwards, while the chest keeps aiming
     const turn = speed > 0.05 ? Math.atan2(p.vx * Math.sign(p.vz || 1), Math.abs(p.vz) + 0.6) * k : 0;
-    this.hips.rotation.y = ease(this.hips.rotation.y, turn * 0.55 - still * 0.4 + Math.sin(this.phase) * 0.1 * k * gait.swing - THREE.MathUtils.clamp(this.spin * 0.05, -0.25, 0.25) * (1 - k), 10);
-    const sway = Math.cos(this.phase * 2), reach = d.hip - 0.04 - d.legU - d.legL;
+    this.pelvis = ease(this.pelvis, turn * 0.55 - still * 0.4 - THREE.MathUtils.clamp(this.spin * 0.05, -0.25, 0.25) * (1 - k), 10);
+    // a walk is highest over the standing leg and a run is lowest there; in between the body hardly rises at all. `over` is 1 with a leg right under the body
+    const side = Math.sin(this.phase + Math.PI * (0.5 - ground)), front = Math.cos(this.phase + Math.PI * (0.5 - ground)), over = Math.cos(2 * (this.phase - Math.PI * ground)), run = smooth((speed - 2) / 3.2), bob = over * (0.013 - 0.036 * run) * k * gait.bounce;
+    this.hips.rotation.y = this.pelvis + front * 0.1 * k * gait.swing;
+    const reach = d.hip - 0.04 - d.legU - d.legL;
     const rock = Math.sin(this.breathe * 0.31) * still;
-    this.hips.position.set(Math.sin(this.phase) * 0.022 * k * gait.sway + rock * 0.035, d.hip - dash * 0.2 - p.crouch * d.legL * 0.8 - 0.06 * k - still * 0.035 + sway * 0.026 * k * gait.bounce + Math.sin(this.breathe) * 0.005, 0);
-    this.hips.rotation.x = p.sprint * 0.25 + p.crouch * 0.2 + THREE.MathUtils.clamp(p.vz, -4, 6) * 0.012 * gait.lean + this.leanZ + dash * dz * 0.3; this.hips.rotation.z = -p.vx * 0.012 - this.leanX - dash * dx * 0.38 + Math.sin(this.phase) * 0.028 * k * (gait.sway - 0.4) - rock * 0.05 + THREE.MathUtils.clamp(this.spin * speed * 0.006, -0.16, 0.16);
+    this.hips.position.set(-side * 0.02 * k * gait.sway * (1 - run * 0.5) + rock * 0.035, d.hip - dash * 0.2 - p.crouch * d.legL * 0.8 - 0.06 * k - still * 0.035 + bob + Math.sin(this.breathe) * 0.005, 0);
+    this.hips.rotation.x = p.sprint * 0.25 + p.crouch * 0.2 + THREE.MathUtils.clamp(p.vz, -4, 6) * 0.012 * gait.lean + this.leanZ + dash * dz * 0.3; this.hips.rotation.z = -p.vx * 0.012 - this.leanX - dash * dx * 0.38 - side * 0.03 * k * (gait.sway - 0.3) - rock * 0.05 + THREE.MathUtils.clamp(this.spin * speed * 0.006, -0.16, 0.16);
+    // the spine and the neck take up most of the step, so the head and the gun glide
+    this.chest.position.y = d.chest - bob * 0.4; this.head.position.y = d.neck - bob * 0.3;
     this.hips.updateMatrix(); m2.copy(this.hips.matrix).invert();
     const air = this.air = ease(this.air, want.jump ?? 0, 18);
     this.legs.forEach((leg, i) => {
-      const s = i ? 1 : -1, u = (((this.phase / (Math.PI * 2) + i * 0.5) % 1) + 1) % 1; let along: number, lift = 0, pitch = 0;
-      if (u < ground) along = 0.5 - u / ground; else { // the foot leaves and meets the ground at the ground's own speed, so it never snaps
-        const w = (u - ground) / (1 - ground), m = -(1 - ground) / ground; along = w * w * (3 - 2 * w) - 0.5 + m * (w * (1 - w) * (1 - 2 * w)); lift = Math.sin(w * Math.PI) ** 2; pitch = Math.sin(w * Math.PI * 2) * lift * 0.65 * k; }
+      const s = i ? 1 : -1, u = (((this.phase / (Math.PI * 2) + i * 0.5) % 1) + 1) % 1; let along: number, lift = 0, pitch: number;
+      const ahead = THREE.MathUtils.clamp(go.y / 1.5, -0.35, 1) * k; // heel first, over the sole, off the toes
+      if (u < ground) { along = 0.5 - u / ground; const q = u / ground; pitch = (0.6 * smooth((q - 0.55) / 0.45) - 0.3 * (1 - smooth(q / 0.22))) * ahead; } else { // the foot leaves and meets the ground at the ground's own speed, so it never snaps
+        const w = (u - ground) / (1 - ground), m = -(1 - ground) / ground; along = w * w * (3 - 2 * w) - 0.5 + m * (w * (1 - w) * (1 - 2 * w)); lift = Math.sin(w * Math.PI) ** 2; pitch = (0.6 - 0.9 * smooth(w / 0.85)) * ahead; }
+      const tip = Math.sin(Math.abs(pitch)) * (pitch > 0 ? 0.17 : 0.075) * (d.sole ?? 0);
       const span = ground / rate, rest = Math.max(still, p.crouch * (1 - k));
-      foot.set(s * (d.hipW * (1 + 0.1 * k) + rest * 0.07) + along * go.x * span + dash * dx * (s * dx > 0 ? 0.3 : -0.16), reach + d.legL - (d.ankle ?? d.legL) + lift * ((0.1 + 0.035 * speed) * k * gait.lift + shuffle * 0.07) + tuck * 0.42 + dash * (s * dx > 0 ? 0.22 : 0.05), along * go.y * span + rest * (i ? 0.24 : -0.17) - lift * go.y * 0.02 + tuck * 0.12 + dash * dz * (i ? 0.26 : -0.12));
+      foot.set(s * (d.hipW * (1 + 0.1 * k) + rest * 0.07) + along * go.x * span + dash * dx * (s * dx > 0 ? 0.3 : -0.16), reach + d.legL - (d.ankle ?? d.legL) + tip + lift * ((0.05 + 0.04 * speed) * k * gait.lift + shuffle * 0.07) + tuck * 0.42 + dash * (s * dx > 0 ? 0.22 : 0.05), along * go.y * span + rest * (i ? 0.24 : -0.17) - lift * go.y * 0.02 + tuck * 0.12 + dash * dz * (i ? 0.26 : -0.12));
       if (air > 0) { const up = THREE.MathUtils.clamp((want.rise ?? 0) / 5, -1, 1), near = s * (go.y < -0.5 ? -1 : 1) > 0; foot.lerp(v4.set(s * (d.hipW + 0.03), reach + d.legL - (d.ankle ?? d.legL) + (near ? 0.36 : 0.16) * (0.65 + up * 0.35), near ? 0.26 : -0.24 - up * 0.08), air); pitch += (near ? 0.25 : 0.75) * air; } // one knee up, the other leg trailing
       this.plant(leg, foot.applyMatrix4(m2)); this.level(leg, pitch, this.hips.rotation.y * 0.8 + s * (0.1 + rest * 0.12));
     });
     // chest: undo the pelvis turn, add aim pitch
-    this.chest.rotation.set(d.hunch * (1 - p.aim * 0.4) + p.pitch * 0.55 - this.hips.rotation.x * 0.6 - this.flinch * 0.25 - this.kick * 0.03 + check * 0.1 - loosen * 0.12 + p.strike * 0.35, -this.hips.rotation.y - Math.sin(this.phase) * (0.12 * p.sprint + 0.035 * (gait.swing - 1) * k) + glance * scan * 0.22 + this.flinch * this.side * 0.22 + p.strike * 0.5, -this.hips.rotation.z * (1 - dash * 0.5) + Math.sin(this.phase) * 0.025 * k * gait.swing + this.flinch * this.side * 0.1 + loosen * wag * 0.07);
-    this.head.rotation.set(-d.hunch * 0.8 + p.pitch * 0.35 + this.flinch * 0.3 + check * 0.42 + loosen * 0.1 - sway * 0.02 * k * gait.bounce, glance * scan * 0.6 + THREE.MathUtils.clamp(this.spin * 0.07, -0.35, 0.35) * (1 - p.aim) - check * 0.2 - this.flinch * this.side * 0.3, loosen * wag * 0.32 - this.hips.rotation.z * 0.3);
+    this.chest.rotation.set(d.hunch * (1 - p.aim * 0.4) + p.pitch * 0.55 - this.hips.rotation.x * 0.6 - this.flinch * 0.25 - this.kick * 0.03 + check * 0.1 - loosen * 0.12 + p.strike * 0.35, -this.hips.rotation.y - front * (0.1 * p.sprint + 0.045 * gait.swing * k) + glance * scan * 0.22 + this.flinch * this.side * 0.22 + p.strike * 0.5, -this.hips.rotation.z * (1 - dash * 0.5) + side * 0.02 * k * gait.swing + this.flinch * this.side * 0.1 + loosen * wag * 0.07);
+    this.head.rotation.set(-d.hunch * 0.8 + p.pitch * 0.35 + this.flinch * 0.3 + check * 0.42 + loosen * 0.1 + bob * 0.35, glance * scan * 0.6 + front * 0.045 * gait.swing * k + THREE.MathUtils.clamp(this.spin * 0.07, -0.35, 0.35) * (1 - p.aim) - check * 0.2 - this.flinch * this.side * 0.3, loosen * wag * 0.32 - this.hips.rotation.z * 0.3);
     const [hx, hy, hz] = d.hold, up = 0.11 * p.aim;
-    this.hold.position.set(hx * (1 - p.aim * 0.35), hy + up - p.sprint * 0.1 - this.draw * 0.16 + this.hop * 0.035 + check * 0.1 + p.strike * 0.12 - glance * 0.05 + Math.sin(this.breathe) * 0.004 + Math.sin(this.phase * 2) * 0.008 * k * gait.bounce, hz - this.kick * 0.06 + p.strike * 0.2);
+    this.hold.position.set(hx * (1 - p.aim * 0.35) + side * 0.008 * k * gait.sway, hy + up + (this.own ? p.sprint * 0.08 + p.reload * (this.shells ? 0.16 : 0.04) : p.sprint * -0.1) - this.draw * 0.16 + this.hop * 0.035 + check * 0.1 + p.strike * 0.12 - glance * 0.05 + Math.sin(this.breathe) * 0.004 - Math.cos(2 * (this.phase - Math.PI * ground) - 0.9) * 0.007 * k * gait.bounce, hz - this.kick * 0.06 + p.strike * 0.2);
     this.hold.rotation.set(p.pitch * 0.45 - d.hunch * (1 - p.aim * 0.4) - this.kick * 0.09 + p.sprint * 0.35 + p.reload * (this.shells ? 0.15 : -0.35) + this.draw * 0.8 - check * 0.5 + glance * 0.25 - p.strike * 0.5, p.sprint * 0.9 + check * 0.45 + p.strike * 0.9 - THREE.MathUtils.clamp(this.spin * 0.03, -0.14, 0.14) * (1 - p.aim * 0.7), p.reload * (this.shells ? -0.75 : 0.45) + check * -0.55);
     this.lay = want.lay ?? 0; if (this.lay > 0.001) this.stretch(want);
+    // a long gun is held side on: the left shoulder comes forward until its hand reaches the barrel, while the gun and the eyes stay on the target
+    this.bladed = ease(this.bladed, this.weapon && this.kind !== 'Shield' ? THREE.MathUtils.clamp(this.fore.z * 2, 0, 0.78) * (1 - p.sprint * 0.35) : 0, 9); const blade = this.bladed * (1 - this.lay);
+    if (blade > 0.001) { this.hold.position.z -= blade * 0.17; q2.setFromAxisAngle(Y, blade); this.chest.quaternion.multiply(q1.copy(q2).invert()); this.hold.position.applyQuaternion(q2); this.hold.quaternion.premultiply(q2); this.head.quaternion.premultiply(q2); }
     if (this.gear) {
       this.guardNow = ease(this.guardNow, this.guard, 9); const [x, y, z] = d.gear!, off = 1 - this.guardNow;
       if (this.kind === 'Shield') { this.gear.position.set(x + off * 0.62, y + Math.sin(this.phase * 2) * 0.02 * k - p.crouch * 0.2, z - off * 0.4 + this.flinch * -0.05); this.gear.rotation.set(-0.05 - this.flinch * 0.06, off * 1.15, 0); }
@@ -557,16 +588,19 @@ export class Rig {
       this.arms[1].sh.rotation.set(-0.3 - Math.sin(this.phase) * 0.4 * k - p.throwing * 1.8, 0, 0.35); this.arms[1].el.rotation.set(-0.6, 0, 0);
     } else if (this.weapon) {
       this.hold.updateMatrix();
-      const grip = new THREE.Vector3(0, -0.05, -0.02).applyMatrix4(this.hold.matrix), fore = this.fore.clone().setY(this.fore.y - 0.02);
+      const grip = new THREE.Vector3(0, -0.055, -0.015).multiplyScalar(this.kind === 'hero' ? 1.16 : 1).applyMatrix4(this.hold.matrix), fore = this.fore.clone().setY(this.fore.y - 0.02);
       const r = want.reload > 0 ? 1 - want.reload : 1, belt = new THREE.Vector3(0.24, -0.02, 0.16), port = this.fore.clone().multiplyScalar(0.35).setY(-0.16).applyMatrix4(this.hold.matrix); fore.applyMatrix4(this.hold.matrix);
+      { // as far out along the barrel as the arm goes
+        const sh = this.arms[1].sh.position, far = (d.armU + (d.wrist ?? d.armL)) * 0.97 + 0.1, end = v1.set(0, fore.y, 0).copy(this.hold.position), dir = v2.set(0, 0, 1).applyQuaternion(this.hold.quaternion); for (let i = 0; i < 12 && fore.distanceTo(sh) > far && fore.distanceTo(end) > 0.16; i++) fore.addScaledVector(dir, -0.035);
+      }
       if (want.reload > 0) { // shells go in one by one; a magazine comes out, a new one goes in, and the bolt is pulled
         if (this.shells) { const n = Math.max(0, r - 0.12) / 0.7 * 3, q = r > 0.82 ? 0 : 0.5 - 0.5 * Math.cos((n % 1) * Math.PI * 2); fore.lerp(port, bump(r, 0, 0.12, 0.84, 0.95)).lerp(belt, q); this.hop = 0; }
         else { fore.lerp(port, bump(r, 0, 0.16, 0.76, 0.88)).lerp(belt, bump(r, 0.2, 0.38, 0.44, 0.62)); fore.y += bump(r, 0.76, 0.84, 0.88, 0.97) * 0.12; this.hop = bump(r, 0.6, 0.64, 0.66, 0.76) + bump(r, 0.82, 0.86, 0.88, 0.96) * 0.7; }
       } else this.hop = ease(this.hop, 0, 14);
       if (p.throwing > 0.01) { const w = 1 - want.throwing, back = new THREE.Vector3(0.42, 0.72, -0.12), front = new THREE.Vector3(0.2, 0.5, 0.58); fore.lerp(back.lerp(front, smooth((w - 0.12) / 0.4)).setY(0.72 + Math.sin(smooth((w - 0.12) / 0.4) * Math.PI) * 0.12 - smooth((w - 0.5) / 0.5) * 0.4), smooth(p.throwing)); this.chest.rotation.y += (smooth((w - 0.12) / 0.4) - 0.6) * -0.45 * p.throwing; }
-      this.reach(this.arms[0], grip, new THREE.Vector3(-0.55, -1, -0.35));
+      this.grasp(0, grip, GRIP, new THREE.Vector3(-0.55, -1, -0.35), 1);
       if (this.kind === 'Shield') fore.lerp(v1.set(0.4 + (1 - this.guardNow) * 0.3, 0.02, 0.42), 0.999); // the other hand holds the door
-      this.reach(this.arms[1], fore, new THREE.Vector3(this.own ? 0.12 : 0.6, -1, -0.2));
+      this.grasp(1, fore, this.own ? CLASP : CRADLE, new THREE.Vector3(this.own ? 0.9 : 0.6, -1, -0.2), this.kind === 'Shield' ? 0 : 1 - smooth(p.throwing));
     } else {
       this.arms.forEach((a, i) => { a.sh.rotation.set(Math.sin(this.phase + i * Math.PI) * 0.5 * k, 0, (i ? 1 : -1) * 0.14); a.el.rotation.set(-0.25, 0, 0); });
     }
@@ -577,7 +611,7 @@ export class Rig {
     this.body.position.set(0, tuck * 0.2 + (1 - Math.cos(roll * Math.PI * 2)) * 0.42, 0);
     if (this.lay > 0.001) { const hip = d.hip * d.scale; this.body.quaternion.copy(this.tilt); this.body.position.set(0, THREE.MathUtils.lerp(hip, 0.26 + (want.lift ?? 0), this.lay), 0).sub(v1.set(0, hip, 0).applyQuaternion(this.tilt)); }
   }
-  private lay = 0; private air = 0; private readonly tilt = new THREE.Quaternion();
+  private pelvis = 0; private lay = 0; private air = 0; private bladed = 0; private readonly tilt = new THREE.Quaternion();
   /** The body lies along the leap while the gun and the eyes stay on the target, so turning rolls the figure around its own length. */
   private stretch(want: Pose) {
     const w = this.lay, x = want.layX ?? 0, z = want.layZ ?? 1, air = Math.min(1, (want.lift ?? 0) * 2.2), pitch = this.now.pitch;
