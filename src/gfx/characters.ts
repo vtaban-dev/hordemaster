@@ -6,7 +6,7 @@ import type { Role } from '../rules/data';
 import { boot, both, H, hand, INK, kits, muscleArm, trousers, type Dims, type Parts } from './body';
 import { chairman, doorman, half, ohm, shortFuse, twoForOne } from './horde';
 import { inkMaterial, type InkMaterial } from './ink';
-import { Kit } from './kit';
+import { Kit, thrifty } from './kit';
 import { weaponMesh, weaponModel } from './weapons';
 
 /**
@@ -427,7 +427,7 @@ export class Rig {
     this.d = d;
     this.mat = inkMaterial(false, big(kind) ? 0.55 : 0.75);
     const part = (geo: THREE.BufferGeometry, parent: THREE.Object3D, x = 0, y = 0, z = 0) => {
-      const m = new THREE.Mesh(geo, this.mat);
+      const m = thrifty(new THREE.Mesh(geo, this.mat), true);
       m.castShadow = true; m.position.set(x, y, z); parent.add(m);
       return m;
     };

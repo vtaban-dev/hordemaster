@@ -152,12 +152,12 @@ export class Pipeline {
         tColor: { value: null }, tBloom: { value: null }, tInfo: { value: null }, uPx: { value: new THREE.Vector2() }, uTime: { value: 0 },
         uFog: { value: new THREE.Color('#223') }, uFogNear: { value: 20 }, uFogFar: { value: 90 }, uFogMax: { value: 0.8 },
         uSkyTop: { value: new THREE.Color('#1b2a55') }, uSkyLow: { value: new THREE.Color('#7fa0c8') },
-        uHurt: { value: 0 }, uFrost: { value: 0 }, uRage: { value: 0 }, uGrey: { value: 0 }, /** Near death, 0 to 1, and the heartbeat on top of it. */ uDying: { value: 0 }, uBeat: { value: 0 }, uLine: { value: 1.1 }, uClear: { value: 0 },
+        /** 1 thins the ink on far figures; 0 keeps it bold on the models of the base and the map. */ uFine: { value: 1 }, uHurt: { value: 0 }, uFrost: { value: 0 }, uRage: { value: 0 }, uGrey: { value: 0 }, /** Near death, 0 to 1, and the heartbeat on top of it. */ uDying: { value: 0 }, uBeat: { value: 0 }, uLine: { value: 1.1 }, uClear: { value: 0 },
         tDepthful: { value: null }, uDepthful: { value: 1 }, uTan: { value: new THREE.Vector2(1, 1) }, uCam: { value: new THREE.Matrix3() }, uSun: { value: new THREE.Vector3(0.62, 0.34, 0.7).normalize() },
       },
       vertexShader: QUAD_VS,
       fragmentShader: `
-        uniform sampler2D tColor, tInfo, tBloom, tDepthful; uniform float uDepthful; uniform vec2 uTan; uniform mat3 uCam; uniform vec3 uSun; uniform vec2 uPx; uniform float uTime, uFogNear, uFogFar, uFogMax, uHurt, uFrost, uRage, uGrey, uDying, uBeat, uLine, uClear;
+        uniform sampler2D tColor, tInfo, tBloom, tDepthful; uniform float uDepthful; uniform vec2 uTan; uniform mat3 uCam; uniform vec3 uSun; uniform vec2 uPx; uniform float uTime, uFogNear, uFogFar, uFogMax, uHurt, uFrost, uRage, uGrey, uDying, uBeat, uLine, uClear, uFine;
         uniform vec3 uFog, uSkyTop, uSkyLow; varying vec2 vUv;
         float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -183,12 +183,14 @@ export class Pipeline {
           vec2 o = uPx * w;
           vec4 a = texture2D(tInfo, vUv + o), b = texture2D(tInfo, vUv - o);
           vec4 d = texture2D(tInfo, vUv + vec2(o.x, -o.y)), e = texture2D(tInfo, vUv + vec2(-o.x, o.y));
-          float i0 = inv(g);
+          float ia = inv(a), ib = inv(b), ic = inv(d), ie = inv(e), i0 = inv(g), front = max(i0, max(max(ia, ib), max(ic, ie)));
+          // the pen is as wide as ever on something far off and small, and would fill it in: there it keeps to the inside, skips the creases and takes on the colour under it
+          float small = uClear > 0.5 ? 0.0 : uFine * smoothstep(0.0035, 0.015, 2.0 * uTan.y * uPx.y / max(front, 0.002)), behind = smoothstep(1.03, 1.10, front / max(i0, 1e-4));
           // 1/distance is linear on a flat surface, so this only fires on real silhouettes
-          float dz = max(abs(inv(a) + inv(b) - 2.0 * i0), abs(inv(d) + inv(e) - 2.0 * i0)) / max(i0, 0.004);
-          float edge = smoothstep(0.035, 0.10, dz);
+          float dz = max(abs(ia + ib - 2.0 * i0), abs(ic + ie - 2.0 * i0)) / max(i0, 0.004);
+          float edge = smoothstep(0.035, 0.10, dz) * (1.0 - small * behind);
           float dn = max(1.0 - dot(normalize(a.xyz + 1e-5), normalize(b.xyz + 1e-5)), 1.0 - dot(normalize(d.xyz + 1e-5), normalize(e.xyz + 1e-5)));
-          if (g.w > 0.01) edge = max(edge, smoothstep(0.35, 0.75, dn) * 0.85 * (1.0 - smoothstep(25.0, 70.0, g.w)));
+          if (g.w > 0.01) edge = max(edge, smoothstep(0.35, 0.75, dn) * 0.85 * (1.0 - 0.75 * small) * (1.0 - smoothstep(25.0, 70.0, g.w)));
           float near = g.w > 0.01 ? g.w : uClear > 0.5 ? 0.0 : 1e3; // a picture's outline is solid ink, with no sky behind it to show through
           vec3 col = c.rgb;
           if (g.w <= 0.01) {
@@ -202,7 +204,7 @@ export class Pipeline {
             sum /= max(tot, 1e-3); float lamp = smoothstep(1.0, 1.6, max(col.r, max(col.g, col.b)));
             col *= mix(mix(vec3(0.20, 0.15, 0.36), vec3(1.0), sum.a), vec3(1.0), lamp); col += sum.rgb;
           }
-          col = mix(col, vec3(0.012, 0.010, 0.022), edge * (1.0 - smoothstep(60.0, 160.0, near) * 0.6));
+          col = mix(col, mix(vec3(0.012, 0.010, 0.022), col * 0.3, small * 0.75), edge * (1.0 - smoothstep(60.0, 160.0, near) * 0.6));
           if (g.w > 0.01) { vec3 d = normalize(uCam * vec3((vUv * 2.0 - 1.0) * uTan, -1.0)); vec3 fog = uFog + vec3(1.0, 0.55, 0.25) * pow(max(0.0, dot(d, uSun)), 5.0) * 0.35 * step(100.0, uFogFar); col = mix(col, fog, smoothstep(uFogNear, uFogFar, g.w) * uFogMax); }
           col += texture2D(tBloom, vUv).rgb * 0.55;
           // grade

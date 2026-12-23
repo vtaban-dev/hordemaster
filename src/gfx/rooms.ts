@@ -9,7 +9,7 @@ import { Haul } from './haul';
 import { Terminal } from './terminal';
 import { machine, type Machine } from './machines';
 import { inkMaterial, shaftMaterial } from './ink';
-import { Kit } from './kit';
+import { Kit, thrifty } from './kit';
 import { FACTIONS, type Faction, type FactionId } from './factions';
 import { clutter, dressCeiling, dressFloor, dressGate, dressPad, dressWall, feature, gantry, hoist, litter, scrawl, trade } from './dress';
 import { Ship } from './ship';
@@ -332,7 +332,7 @@ export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Fa
       const dk = new Kit(); dk.box(1.9, 3, 0.16, { color: t.trim, panel: 0.6 }, 0.06); dk.box(0.5, 1.9, 0.2, { color: '#7dff5a', glow: 0.7 }, 0.05); const door = new THREE.Mesh(dk.build(), inkWorld()); door.position.set(sx - Math.cos(a) * 1.15, 1.75, sz - Math.sin(a) * 1.15); door.rotation.y = -a - Math.PI / 2; group.add(glow, door);
       spawns.push({ x: x + sx, z: z + sz, ox: x + Math.cos(a) * (R - 2.4), oz: z + Math.sin(a) * (R - 2.4), glow, door, open: 0 });
     }
-    if (goal) { const own = new Kit(); CENTER[spec.type](Object.create(b, { kit: { value: own } }) as Builder); core = new THREE.Mesh(own.build(), inkWorld()); core.castShadow = core.receiveShadow = true; group.add(core); } else if (!maze) CENTER[spec.type](b); ceiling(b, group); dressCeiling(shell, { ...t, type: spec.type }, rand); litter(shell, { ...t, type: spec.type }, rand); for (let i = 0; i < 3; i++) hoist(shell, { ...t, type: spec.type }, rand, i * 2.0944 + Math.PI / 6);
+    if (goal) { const own = new Kit(); CENTER[spec.type](Object.create(b, { kit: { value: own } }) as Builder); core = thrifty(new THREE.Mesh(own.build(), inkWorld())); core.castShadow = core.receiveShadow = true; group.add(core); } else if (!maze) CENTER[spec.type](b); ceiling(b, group); dressCeiling(shell, { ...t, type: spec.type }, rand); litter(shell, { ...t, type: spec.type }, rand); for (let i = 0; i < 3; i++) hoist(shell, { ...t, type: spec.type }, rand, i * 2.0944 + Math.PI / 6);
     { const a = rand() * 6.283; group.add(lay(graffiti(3.6, pick(['#ffffff', t.accent, '#ffd23c']), Math.floor(rand() * 6)), Math.cos(a) * 13, Math.sin(a) * 13, rand() * 6, 0.058)); }
     for (let i = 0; i < 3; i++) { const a = rand() * 6.283, R = 11 + rand() * 3; group.add(lay(blot(1.2 + rand() * 1.4, i % 3 ? '#141726' : pick([t.paint, t.accent, '#dfe5f2']), i), Math.cos(a) * R, Math.sin(a) * R, rand() * 6, 0.045 + i * 0.001)); }
   }
@@ -398,7 +398,7 @@ export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Fa
   }
   const props = spots.map((p): PropSpot => ({ kind: p.kind, solid: cylSolid(x + p.x, z + p.z, p.r, p.h) }));
   const move = (s: Solid) => ({ ...s, x: s.x + x, z: s.z + z }), solids = [...b.solids.map(move), ...walls, ...props.map(p => p.solid)], nav = new NavGrid(x, z, solids, APOTHEM, 0.55, maze ? 0.5 : 1);
-  const mesh = (k: Kit, cast: boolean) => { const m = new THREE.Mesh(k.build(), inkWorld()); m.castShadow = cast; m.receiveShadow = true; group.add(m); };
+  const mesh = (k: Kit, cast: boolean) => { const m = new THREE.Mesh(k.build(), inkWorld()); if (cast) thrifty(m); m.castShadow = cast; m.receiveShadow = true; group.add(m); };
   mesh(shell, false); mesh(kit, true);
   if (pad) { group.add(lay(emblem(owner.id, 5, t.accent, 0.8), 6, 0, -Math.PI / 2), lay(label(owner.sign, owner.id === 'home' ? 1.6 : 1.1, '#eef2fb', 0.8), 2.2, 11, 0)); }
   return { machines, spec, index, open, x, z, group, solids, nav, spawns, theme: t, chest, stash, haul, props, core, ship: dock?.ship ?? null, berth: dock?.berth.map(move) ?? [], covers: b.covers.map(c => ({ ...c, x: c.x + x, z: c.z + z })).filter(c => nav.free(c.x, c.z)) };

@@ -3,7 +3,7 @@ import { weapon, type WeaponClass } from '../rules/data';
 import { rarityColor } from '../rules/loot';
 import { hash, rng } from '../rules/rng';
 import { inkMaterial } from './ink';
-import { Kit, type Paint } from './kit';
+import { Kit, thrifty, type Paint } from './kit';
 
 /**
  * Weapons are assembled from parts (receiver, barrel, magazine, stock, sight, extras) picked by the weapon's own name,
@@ -102,7 +102,7 @@ export function weaponModel(alias: string, rarity: number): WeaponModel {
 export const CLASS_SAMPLE: Record<WeaponClass, string> = { Pistol: 'BalancedPistol_Mk1', SMG: 'BalancedSMG_Mk1', Shotgun: 'LightShotgun_Mk1', 'Assault Rifle': 'BalancedAR_Mk1', Rifle: 'LightRifle_Mk1', 'Machine Gun': 'BalancedMG_Mk1' };
 let mat: ReturnType<typeof inkMaterial> | null = null;
 export function weaponMesh(alias: string, rarity: number) {
-  const mesh = new THREE.Mesh(weaponModel(alias, rarity).geo, mat ??= inkMaterial(false, 1.6));
+  const mesh = thrifty(new THREE.Mesh(weaponModel(alias, rarity).geo, mat ??= inkMaterial(false, 1.6)), true);
   mesh.castShadow = true;
   return mesh;
 }

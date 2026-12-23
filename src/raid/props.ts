@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Kit } from '../gfx/kit';
+import { Kit, thrifty } from '../gfx/kit';
 import type { BuildingType } from '../rules/data';
 import { inkWorld, type PropSpot, type Room } from '../gfx/rooms';
 import { rayCapsule, type Solid, type Vec } from './world';
@@ -19,7 +19,7 @@ const cooler = (k: Kit, whole: boolean, glow: string) => { // +Z looks away from
     k.tube([[2.05, 0.6, 0.6], [2.3, 0.66, 0.66], [2.55, 0.3, 0.3]], { color: '#2a2f46', gloss: 0.8 }, 8, false); k.pipe([0, 2.4, -0.1], [0, 2.7, -1.5], 0.16, { color: '#8792b0', gloss: 1 }); k.ball(0.12, { color: glow, glow: 2.4, at: [0, 2.62, 0] }, 8, 6);
   } else for (let i = 0; i < 6; i++) { const a = i * 1.047; k.box(0.12, 0.5 + (i % 3) * 0.18, 0.05, { color: '#5a6a80', at: [Math.cos(a) * 0.44, 0.6, Math.sin(a) * 0.44], rot: [0, -a, 0.2] }, 0.01, [1, 0.3]); }
 };
-const mesh = (g: THREE.BufferGeometry) => { const m = new THREE.Mesh(g, inkWorld()); m.castShadow = m.receiveShadow = true; return m; };
+const mesh = (g: THREE.BufferGeometry) => { const m = thrifty(new THREE.Mesh(g, inkWorld())); m.castShadow = m.receiveShadow = true; return m; };
 
 /** The job in each kind of room: what to shoot, what blows, and in which colours. */
 export interface Job { part: string; core: string; glow: string; blast: string }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { touch } from '../mobile';
 
 type V3 = [number, number, number];
 export interface Paint {
@@ -201,6 +202,45 @@ export class Kit {
     g.computeBoundingSphere();
     return g;
   }
+}
+
+/** The same triangles with every corner moved to the first one in its cell, `cell` metres wide; those that fall flat are dropped. `paint` keeps folds and colours apart. */
+function coarse(g: THREE.BufferGeometry, cell: number, paint: boolean): number[] {
+  const [p, n, c, f] = ['position', 'normal', 'color', 'aFx'].map(k => g.attributes[k].array), index = g.index!.array, count = p.length / 3, out: number[] = [];
+  const cells = new Map<number, number>(), first = new Map<number, number>(), spot = new Uint32Array(count), to = new Uint32Array(count), at = (v: number) => Math.round(v / cell) + 32768;
+  const known = (m: Map<number, number>, key: number, fresh: number) => { const v = m.get(key); if (v !== undefined) return v; m.set(key, fresh); return fresh; };
+  for (let i = 0; i < count; i++) {
+    const k = i * 3; let key = spot[i] = known(cells, (at(p[k]) * 65536 + at(p[k + 1])) * 65536 + at(p[k + 2]), i);
+    if (paint) { for (let a = k; a < k + 3; a++) key = (key * 5 + Math.round(n[a] * 1.5) + 2) * 16 + Math.min(15, Math.round(c[a] * 6)); key = key * 2 + (f[k] > 0 ? 1 : 0); }
+    to[i] = known(first, key, i);
+  }
+  for (let i = 0; i < index.length; i += 3) { const a = index[i], b = index[i + 1], d = index[i + 2]; if (spot[a] !== spot[b] && spot[b] !== spot[d] && spot[d] !== spot[a]) out.push(to[a], to[b], to[d]); }
+  return out;
+}
+
+/**
+ * On a phone a mesh drops what is finer than the dots it is drawn with: always in its shadow, and with `far` in the picture as well,
+ * by how far away it is. The coarser triangles use the same corners and wait behind the full ones in the index.
+ */
+export function thrifty<T extends THREE.Mesh>(mesh: T, far = false): T {
+  const g = mesh.geometry; if (!touch || !g.index || !g.attributes.aFx) return mesh;
+  let lod = g.userData.lod as [start: number, count: number][] | undefined;
+  if (!lod) {
+    const all = [...g.index.array]; lod = [[0, all.length]];
+    for (const part of [coarse(g, 0.04, false), ...(far ? [coarse(g, 0.018, true), coarse(g, 0.036, true)] : [])]) { lod.push([all.length, part.length]); for (const i of part) all.push(i); }
+    g.setIndex(all); g.userData.lod = lod; g.setDrawRange(...lod[0]);
+  }
+  const [full, shade, mid, low] = lod, draw = (part: [number, number]) => mesh.geometry.setDrawRange(...part), back = () => draw(full);
+  mesh.onBeforeShadow = () => { draw(shade); }; mesh.onAfterShadow = back;
+  if (far) {
+    mesh.onBeforeRender = (_r, _s, camera) => {
+      if (!(camera as THREE.PerspectiveCamera).isPerspectiveCamera) return;
+      const away = A.setFromMatrixPosition(mesh.matrixWorld).distanceTo(B.setFromMatrixPosition(camera.matrixWorld)) / camera.projectionMatrix.elements[5] / mesh.matrixWorld.getMaxScaleOnAxis();
+      if (away > 7) draw(away > 14 ? low : mid); // a dot is as wide as the cell there
+    };
+    mesh.onAfterRender = back;
+  }
+  return mesh;
 }
 
 /** Moves every edge of a counter-clockwise outline outwards by `d`. */
