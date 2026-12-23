@@ -85,6 +85,8 @@ const SKIES = {
 };
 const HOURS: (keyof typeof SKIES)[] = ['clear', 'night', 'storm', 'noon'];
 const RATE = 14, ROUND = { bullet: 1.7, rocket: 8, ram: 15, mine: 11 }, START = 40, FINISH = 2.6;
+/** The base shows itself this many metres ahead once the last foe is gone, and the vehicle stops that far from its gate. With so many foes around, the next ones wait. */
+const TAIL = 260, BRAKE = 26, CROWD = 3;
 /** Seconds of holding the trigger until the barrels need a rest, and how fast they cool. */
 const HEAT = 5, COOL = 0.55;
 /** Our rockets: how many the pods hold, seconds the empty rack takes to fill up again, seconds between two locks, how far from the crosshair a foe is still caught (radians), damage, and how far the blast reaches. */
@@ -92,7 +94,7 @@ const PODS = 4, LOAD = 12, LOCK = 0.13, CATCH = touch ? 0.2 : 0.14, WARHEAD = 17
 
 /** The way to a base, from behind a gun. The vehicle drives itself; everything that wants to stop it has to be shot. Everything moves in the vehicle's own frame, `at` metres right, up and ahead of it, and is laid along the winding road when it is drawn. */
 export class Convoy {
-  onEnd: (a: Arrival) => void = () => undefined; t = 0; hull = 100; kills = 0;
+  onEnd: (a: Arrival) => void = () => undefined; t = 0; /** How far into the script it is; stands still while too many are around. */ private course = 0; /** Where the gate stands, once everybody is gone. */ private goal = Infinity; private boost = 1; private total = 0; hull = 100; kills = 0;
   private scene = new THREE.Scene(); private cam = new THREE.PerspectiveCamera(68, 1, 0.1, 420); private fx = new Fx(); /** What travels with the vehicle: flashes, tracers. */ private near = new Fx(); private debris = new Debris(); private air = motes();
   private sun = new THREE.DirectionalLight('#ffe2bc', 3.4); private hemi = new THREE.HemisphereLight('#dfe8ff', '#c8a878', 1.35); private flash = new THREE.PointLight('#ffb43c', 0, 16, 1.8);
   private lamp = new THREE.PointLight('#ffd9a0', 0, 60, 1.2); private weather: (typeof SKIES)['clear']; private flip: number; private canyon: Canyon; private f: Faction; private coat: Coat; private car: Vehicle | null = null; private sea: Water | null = null; private ship: Ship | null = null; private gun = turret(OURS); /** At the gun of the buggy. In the ship they sit inside, and the gun on its roof turns by itself. */ private hero: Rig | null = null; private deck = new THREE.Group();
@@ -100,7 +102,7 @@ export class Convoy {
   private ui: HTMLElement; private $: Record<string, HTMLElement> = {}; private signs: HTMLElement[] = []; private wounds: { el: HTMLElement; from: THREE.Vector3; t: number }[] = []; private blazing = false; private ray = { o: new THREE.Vector3(), d: new THREE.Vector3() };
 
   constructor(private pipe: Pipeline, private input: Input, private hud: Hud, private state: GameState, readonly spec: RaidSpec, readonly how: Approach) {
-    const R = RIDES[how]; this.f = factionOf(spec); this.coat = { main: this.f.paint, trim: this.f.trim, light: this.f.accent, hull: this.f.wall }; const n = placeOf(spec), lap = Math.floor(n / 4) + { buggy: 0, gunship: 2, boat: 3 }[how]; this.weather = SKIES[HOURS[lap % 4]]; this.flip = lap % 2 ? -1 : 1; this.canyon = new Canyon(this.f, START + R.speed * R.time + 26, lap, how === 'boat'); this.calls = [...R.script];
+    const R = RIDES[how]; this.f = factionOf(spec); this.coat = { main: this.f.paint, trim: this.f.trim, light: this.f.accent, hull: this.f.wall }; const n = placeOf(spec), lap = Math.floor(n / 4) + { buggy: 0, gunship: 2, boat: 3 }[how]; this.weather = SKIES[HOURS[lap % 4]]; this.flip = lap % 2 ? -1 : 1; this.canyon = new Canyon(this.f, START + R.speed * R.time + 26, lap, how === 'boat'); this.calls = [...R.script]; this.total = this.togo;
     for (const r of spec.rooms) for (const k of RES) if (r.loot[k]) this.pool[k] = (this.pool[k] ?? 0) + r.loot[k]!;
     this.deck.add(this.gun.root);
     if (how !== 'gunship') { this.hero = new Rig('hero', lookOf(state)); this.hero.setWeapon('BalancedMG_Mk1'); this.hero.lendHands(); this.deck.add(this.hero.root); this.car = how === 'boat' ? gunboat(OURS, false) : buggy(OURS, false); if (how === 'boat') this.scene.add((this.sea = new Water(this.f)).mesh); this.car.body.add(this.deck); this.deck.position.copy(this.car.deck); this.scene.add(this.car.root); } else { this.ship = new Ship(); this.ship.group.add(this.deck); this.deck.position.set(0.3, 4.62, 0); this.deck.rotation.y = -Math.PI / 2; this.scene.add(this.ship.group); }
@@ -109,8 +111,9 @@ export class Convoy {
     this.ui = el('div', 'drive', `<div class="way"><strong>${spec.name}</strong><div><i data-k="done"></i><b data-k="here"></b></div><small data-k="left"></small></div><p class="say" data-k="say"></p><div class="hull"><span>${{ buggy: 'Buggy', boat: 'Gunboat', gunship: 'Gunship' }[how]}</span><div class="bar hp"><i data-k="lag"></i><b data-k="hull"></b><span data-k="num"></span></div></div><div class="tip" data-k="tip">${touch ? 'Hold the rocket button, sweep over them, let go' : '<kbd>LMB</kbd>Fire<kbd>RMB</kbd>Hold, sweep over them, let go'}</div><div class="pods" data-k="pods">${'<i></i>'.repeat(PODS)}</div>`); for (let i = 0; i < PODS; i++) { const a = el('div', 'locked', '<i></i><b></b>'); this.ui.append(a); this.marks.push(a); }
     for (const e of this.ui.querySelectorAll<HTMLElement>('[data-k]')) this.$[e.dataset.k!] = e; for (let i = 0; i < 10; i++) { const a = el('div', 'bogey', '<i></i><u><s></s></u><b></b>'); this.ui.append(a); this.signs.push(a); } for (let i = 0; i < 4; i++) { const a = el('div', 'wound', '<svg viewBox="-150 -150 300 300"><path d="M-62-104A121 121 0 0 1 62-104L50-84A97 97 0 0 0-50-84Z"/></svg>'); this.ui.append(a); this.wounds.push({ el: a, from: new THREE.Vector3(), t: -9 }); } hud.el.before(this.ui); hud.gunner(true); sound.playMusic('raid'); this.place(0); this.was.copy(this.base); this.view(1);
   }
-  get speed() { return RIDES[this.how].speed; }
-  /** How well the gunner does so far, for the player who drives on early. */ get arrival(): Arrival { return { hull: Math.max(0, this.hull) / 100, kills: this.kills, loot: Object.fromEntries(Object.entries(this.loot).map(([k, v]) => [k, Math.round(v!)])) }; }
+  get speed() { return RIDES[this.how].speed * this.boost; }
+  /** Foes still to beat, here and to come. Mines only lie about. */ private get togo() { const n = (all: { kind: Kind }[]) => all.filter(e => e.kind !== 'mine').length; return n(this.foes.filter(e => e.dead < 0)) + this.calls.reduce((a, c) => a + n(c.foes), 0); }
+  /** How well the gunner did. */ get arrival(): Arrival { return { hull: Math.max(0, this.hull) / 100, kills: this.kills, loot: Object.fromEntries(Object.entries(this.loot).map(([k, v]) => [k, Math.round(v!)])) }; }
   private done() { if (this.sent) return; this.sent = true; this.onEnd(this.arrival); }
   private say(text: string) { const e = this.$.say; e.textContent = text; e.className = 'say'; void e.offsetWidth; e.className = 'say on'; this.said = 2.6; }
 
@@ -161,7 +164,7 @@ export class Convoy {
       this.world(e.at, e.root.position); if (Math.random() < 0.6 && e.root.position.y > -0.5) this.fx.add({ at: e.root.position, vel: { x: 0, y: 2, z: 0 }, size: 0.5, end: 1.6, life: 0.8, sprite: 'puff', color: Math.random() < 0.4 ? '#ff8a2a' : '#3a3540' }); return e.dead < 2.2 && e.at.y > (this.sea ? -8 : -90);
     }
     if (e.kind === 'post' || e.kind === 'mine') {
-      e.at.z -= this.speed * dt * (this.over >= 0 && this.hull <= 0 ? 0.3 : 1); if (e.at.z < -70) return false;
+      e.at.z -= this.speed * dt * (this.over >= 0 && this.hull <= 0 ? 0.3 : 1); if (e.at.z < -70) { if (e.kind === 'post' && this.over < 0) this.calls.push({ t: 0, foes: [{ kind: 'post', from: [e.at.x * this.flip, 0, 150], to: [0, 0, 0] }] }); return false; } // a post left standing has another one further on
       if (e.kind === 'mine' && Math.abs(e.at.x) < 2.7 && Math.abs(e.at.z) < 3.4) { this.harm(ROUND.mine, this.world(e.at), e); this.fall(e, false); this.splash(this.world(e.at), 3); return true; }
     }
     else {
@@ -249,11 +252,13 @@ export class Convoy {
   }
 
   update(dt: number) {
-    const i = this.input, R = RIDES[this.how]; this.t += dt; this.s += this.speed * dt * (this.over >= 0 && this.hull <= 0 ? Math.max(0.15, 1 - this.over * 0.5) : 1); sound.space('open'); sound.heat(true);
-    while (this.calls.length && this.t >= this.calls[0].t) this.send(this.calls.shift()!);
-    if (this.over < 0 && this.t > R.time - FINISH) { this.over = 0; if (this.hull > 0) { this.say(this.sea ? 'There is their harbour. Hold on' : this.car ? 'There is the gate. Hold on' : 'There is their base'); sound.play('clear'); } }
+    const i = this.input; this.t += dt; this.s += this.speed * dt * (this.over >= 0 && this.hull <= 0 ? Math.max(0.15, 1 - this.over * 0.5) : 1); sound.space('open'); sound.heat(true);
+    if (this.foes.filter(e => e.dead < 0 && e.kind !== 'mine').length < CROWD) this.course += dt; const next = this.calls.findIndex(c => this.course >= c.t); if (next >= 0) this.send(this.calls.splice(next, 1)[0]);
+    if (this.goal === Infinity && this.over < 0 && !this.togo) { this.goal = this.s + TAIL; this.canyon.finish(this.goal); this.say('All clear. Full speed ahead'); sound.play('clear'); } if (this.goal < Infinity) this.boost += (1.35 - this.boost) * Math.min(1, dt * 1.5);
+    if (this.over < 0 && this.s > this.goal - BRAKE - this.speed * FINISH) { this.over = 0; if (this.hull > 0) { this.say(this.sea ? 'There is their harbour. Hold on' : this.car ? 'There is the gate. Hold on' : 'There is their base'); sound.play('clear'); } }
     if (this.over >= 0) { this.over += dt; if (this.over > FINISH - 0.35) this.done(); }
     this.zoom += ((i.buttons.has(2) ? 0.3 : 0) - this.zoom) * Math.min(1, dt * 11); const sens = 0.0021 * this.state.settings.sensitivity * (this.cam.fov / 68); this.yaw -= i.dx * sens; this.pitch = THREE.MathUtils.clamp(this.pitch - i.dy * sens, -0.75, 0.85);
+    if (this.over >= 0 && this.goal < Infinity) { const k = Math.min(1, dt * 2.6), to = roadYaw(this.s) - this.yaw; this.yaw += Math.atan2(Math.sin(to), Math.cos(to)) * k; this.pitch += ((this.ship ? -0.12 : 0) - this.pitch) * k; } // wherever the last foe was, the eyes end up on the gate
     this.place(dt); this.canyon.update(this.s); const go = this.base.clone().sub(this.was); this.was.copy(this.base); this.near.carry(go); this.tokens = Math.min(2, this.tokens + dt * (0.55 + Math.min(0.35, this.spec.level * 0.03)));
     this.foes = this.foes.filter(e => { if (this.move(e, dt)) return true; this.scene.remove(e.root); e.gunner?.dispose(); release(e.root); return false; }); this.rockets = this.rockets.filter(r => this.fly(r, dt)); this.missiles = this.missiles.filter(m => this.home(m, dt));
     if (this.sea) this.sea.update(this.base.x, this.s, this.t, [{ x: 0, z: this.s, w: 1.7, k: 1 }, ...this.foes.filter(e => e.dead < 0 && (e.kind === 'raider' || e.kind === 'ram' || e.kind === 'truck')).map(e => ({ x: -e.at.x, z: this.s + e.at.z, w: e.kind === 'truck' ? 2.8 : e.kind === 'ram' ? 0.9 : 1.6, k: 0.9 }))]);
@@ -267,7 +272,7 @@ export class Convoy {
   /** A thumb gets a little pull towards what it is almost on. */
   private help(e: Foe | Rocket, dt: number) { const p = ('kind' in e ? e.root.position.clone().setY(e.root.position.y + (e.kind === 'post' ? 6 : 1.2)) : e.mesh.position.clone()).sub(this.ray.o), yaw = Math.atan2(p.x, p.z) - this.yaw, pitch = Math.atan2(p.y, Math.hypot(p.x, p.z)) - this.pitch, k = Math.min(1, dt * 3.2); this.yaw += Math.atan2(Math.sin(yaw), Math.cos(yaw)) * k; this.pitch += pitch * k; }
   private meters(dt: number) {
-    const W = innerWidth, H = innerHeight, R = RIDES[this.how], k = Math.min(1, this.t / R.time), $ = this.$; $.done.style.transform = `scaleX(${k})`; $.here.style.left = `${k * 100}%`; $.left.textContent = `${Math.max(0, Math.ceil((R.time - this.t) * R.speed / 10) * 10)} m`; const h = `scaleX(${this.hull / 100})`; $.hull.style.transform = h; $.lag.style.transform = h; $.num.textContent = String(Math.ceil(this.hull)); if (this.said > 0 && (this.said -= dt) <= 0) $.say.className = 'say'; $.tip.classList.toggle('off', this.t > 9);
+    const W = innerWidth, H = innerHeight, left = this.togo, home = this.goal < Infinity, far = Math.max(0, this.goal - BRAKE - this.s), k = home ? 1 - far / (TAIL - BRAKE) * 0.15 : (1 - left / this.total) * 0.85, $ = this.$; $.done.style.transform = `scaleX(${k})`; $.here.style.left = `${k * 100}%`; $.left.textContent = home ? `${Math.ceil(far / 10) * 10} m` : `${left} left`; const h = `scaleX(${this.hull / 100})`; $.hull.style.transform = h; $.lag.style.transform = h; $.num.textContent = String(Math.ceil(this.hull)); if (this.said > 0 && (this.said -= dt) <= 0) $.say.className = 'say'; $.tip.classList.toggle('off', this.t > 9);
     [...$.pods.children].forEach((e, i) => (e as HTMLElement).style.setProperty('--k', String(this.pods ? +(i < this.pods) : THREE.MathUtils.clamp((1 - this.rack / LOAD) * PODS - i, 0, 1)))); $.pods.className = `pods${this.held ? ' held' : ''}${this.pods ? '' : ' loading'}`; this.hud.el.classList.toggle('reloading', !this.pods); this.hud.el.style.setProperty('--load', `${this.pods ? 360 : (1 - this.rack / LOAD) * 360}deg`);
     const aimedAt = [...new Set([...this.locks, ...this.missiles.map(m => m.foe)])].filter((e): e is Foe => !!e && e.dead < 0), at = new THREE.Vector3(); this.marks.forEach((m, i) => { const e = aimedAt[i]; if (e) this.heart(e, at).project(this.cam); const on = !!e && at.z < 1; m.className = on ? 'locked on' : 'locked'; if (!on) return; m.style.left = `${(at.x + 1) * 50}%`; m.style.top = `${(1 - at.y) * 50}%`; const n = this.locks.filter(x => x === e).length; m.lastElementChild!.textContent = n > 1 ? String(n) : ''; });
     const cross = this.hud.el.querySelector<HTMLElement>('.cross')!; cross.style.setProperty('--s', `${12 + this.kick * 5}px`); cross.style.setProperty('--r', `${this.heat * 360}deg`); this.hud.el.classList.toggle('hot', this.jam);

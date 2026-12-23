@@ -89,33 +89,35 @@ export function routeOf(n: number, count: number): Place[] {
   return Array.from({ length: count }, (_, i) => i === 0 || i >= count - 1 ? 'canyon' : i % 5 === 3 ? 'arch' : wild[(i - 1 - Math.floor((i + 1) / 5)) % 4]);
 }
 
-/** The way to a rival's base: one place after another, until the walls of that base close the road. */
+/** The way to a rival's base: one place after another for as long as it takes. `finish` puts the walls of that base across the road. */
 export class Canyon {
-  readonly group = new THREE.Group(); private pool = new Map<Place | SeaPlace, THREE.Mesh[]>(); private route: (Place | SeaPlace)[]; private horizon: THREE.Mesh; private leaves: THREE.Mesh[] = [];
-  constructor(private f: Faction, private end: number, n: number, /** By water: another coast, and a harbour at the end of it. */ sea = false) {
+  readonly group = new THREE.Group(); private pool = new Map<Place | SeaPlace, THREE.Mesh[]>(); private route: (Place | SeaPlace)[]; private horizon: THREE.Mesh; private leaves: THREE.Mesh[] = []; private gate = new THREE.Group(); private end = Infinity; /** The stretch the base stands in. */ private home = Infinity; private piers: ((end: number) => void) | null = null;
+  constructor(private f: Faction, /** Metres of road before it repeats itself. */ length: number, n: number, /** By water: another coast, and a harbour at the end of it. */ sea = false) {
     const mat = inkMaterial(true), put = (g: THREE.BufferGeometry, to: THREE.Object3D = this.group) => { const m = new THREE.Mesh(g, mat); m.receiveShadow = true; to.add(m); return m; };
-    const count = Math.floor(end / PERIOD) + 1; this.route = sea ? seaRoute(n, count) : routeOf(n, count); for (const p of new Set(this.route)) { const g = sea ? seaStretch(f, p as SeaPlace) : stretch(f, p as Place); this.pool.set(p, [0, 1, 2].map(() => { const m = put(g); m.frustumCulled = false; return m; })); }
+    const count = Math.floor(length / PERIOD) + 1; this.route = sea ? seaRoute(n, count) : routeOf(n, count); for (const p of new Set(this.route)) { const g = sea ? seaStretch(f, p as SeaPlace) : stretch(f, p as Place); this.pool.set(p, [0, 1, 2].map(() => { const m = put(g); m.frustumCulled = false; return m; })); }
     const k = new Kit(); for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283, h = 44 + (i * 37 % 30); k.tube([[-4, 46, 32], [h * 0.55, 25, 16], [h, 5, 4]], { color: f.land.hill[i % 2], at: [Math.cos(a) * 250, 0, Math.sin(a) * 250], rot: [0, -a + Math.PI / 2, 0] }, 7, false); } this.horizon = put(k.build());
     // the end of the road
-    const w = new Kit(), gate = new THREE.Group(), both = (fn: (s: number) => void) => { fn(1); fn(-1); };
+    const w = new Kit(), gate = this.gate, both = (fn: (s: number) => void) => { fn(1); fn(-1); };
     both(s => { rampart(w, s > 0 ? [40, 0] : [-7, 0], s > 0 ? [7, 0] : [-40, 0], 9, 1); w.box(3.4, 13, 4.4, { color: f.wall, panel: 1, at: [s * 7.4, 6.5, 0] }, 0.5, 0.85); w.box(3.7, 0.9, 4.7, { color: f.paint, at: [s * 7.4, 3, 0] }, 0.2); w.box(0.5, 2.6, 0.2, { color: f.accent, glow: 1.8, at: [s * 7.4, 8, -2.25] }, 0.08); }); tower(w, 23, 14, 1.1, 2); tower(w, -21, 16, 1.25, 1);
     if (sea) { // the walls stand in the water; two piers with cranes follow the channel up to the way in
-      both(s => { w.box(34, 3, 3.4, { color: f.trim, panel: 1, at: [s * 24.5, -1.2, 0] }, 0.3); }); const q = new Kit(), wood = ['#8a6244', '#7a5539', '#966c4c'];
-      both(s => { for (let i = 0; i < 6; i++) { const z = end - 6 - i * 7; q.push([roadAt(z) + s * 14.5, 0, z], [0, roadYaw(z), 0]); for (let j = 0; j < 6; j++) q.box(5.6, 0.3, 1.1, { color: wood[(i + j) % 3], at: [0, 1.5, j * 1.18 - 2.95] }, 0.06); for (const o of [-2.4, 2.4]) { q.cyl(0.36, 5.2, { color: '#5a4032', at: [o, 0, 0] }, 8); if (o * s < 0) q.box(0.3, 0.3, 0.3, { color: '#ffc46a', glow: 2.2, at: [o, 2.8, 0] }, 0.08); } if (i % 2) q.box(2, 1.8, 2.8, { color: [f.paint, '#4a6a8e', '#8a4a32'][i % 3], panel: 1, at: [s * 1.2, 2.6, 0] }, 0.1);
-        if (i === (s > 0 ? 2 : 4)) { q.box(2.4, 1, 2.4, { color: '#262c42', at: [0, 2.1, 0] }, 0.2); q.pipe([0, 2, 0], [0, 15, 0], 0.6, { color: f.paint }, 0.45, 8); q.pipe([s * 5, 13, 0], [-s * 7, 17.5, 0], 0.42, { color: f.paint }, 0.28, 8); q.pipe([-s * 6.4, 17.2, 0], [-s * 6.4, 12.4, 0], 0.06, { color: '#1a1e2e' }, 0.06, 4); q.box(2, 1.8, 2, { color: '#4a6a8e', panel: 1, at: [-s * 6.4, 11.5, 0] }, 0.1); } q.pop(); } }); put(q.build());
+      both(s => { w.box(34, 3, 3.4, { color: f.trim, panel: 1, at: [s * 24.5, -1.2, 0] }, 0.3); });
+      this.piers = end => { const q = new Kit(), wood = ['#8a6244', '#7a5539', '#966c4c']; both(s => { for (let i = 0; i < 6; i++) { const z = end - 6 - i * 7; q.push([roadAt(z) + s * 14.5, 0, z], [0, roadYaw(z), 0]); for (let j = 0; j < 6; j++) q.box(5.6, 0.3, 1.1, { color: wood[(i + j) % 3], at: [0, 1.5, j * 1.18 - 2.95] }, 0.06); for (const o of [-2.4, 2.4]) { q.cyl(0.36, 5.2, { color: '#5a4032', at: [o, 0, 0] }, 8); if (o * s < 0) q.box(0.3, 0.3, 0.3, { color: '#ffc46a', glow: 2.2, at: [o, 2.8, 0] }, 0.08); } if (i % 2) q.box(2, 1.8, 2.8, { color: [f.paint, '#4a6a8e', '#8a4a32'][i % 3], panel: 1, at: [s * 1.2, 2.6, 0] }, 0.1);
+        if (i === (s > 0 ? 2 : 4)) { q.box(2.4, 1, 2.4, { color: '#262c42', at: [0, 2.1, 0] }, 0.2); q.pipe([0, 2, 0], [0, 15, 0], 0.6, { color: f.paint }, 0.45, 8); q.pipe([s * 5, 13, 0], [-s * 7, 17.5, 0], 0.42, { color: f.paint }, 0.28, 8); q.pipe([-s * 6.4, 17.2, 0], [-s * 6.4, 12.4, 0], 0.06, { color: '#1a1e2e' }, 0.06, 4); q.box(2, 1.8, 2, { color: '#4a6a8e', panel: 1, at: [-s * 6.4, 11.5, 0] }, 0.1); } q.pop(); } }); put(q.build()); };
     }
     w.box(18.4, 3, 4, { color: f.trim, panel: 1, at: [0, 11.6, 0] }, 0.5); w.box(18.6, 0.4, 4.2, { color: f.paint, at: [0, 10.1, 0] }, 0.1); put(w.build(), gate).castShadow = true;
     const sign = label(f.sign, 1.7, '#fff4e0', 1.1); sign.position.set(0, 11.5, -2.1); sign.rotation.y = Math.PI; gate.add(sign);
     both(s => { const d = new Kit(); d.box(5.7, 10, 0.8, { color: f.wall, panel: 1, at: [0, 5, 0] }, 0.2); d.box(5.8, 1.1, 0.9, { color: f.paint, at: [0, 2.4, 0] }, 0.1); for (let i = 0; i < 4; i++) d.box(0.35, 1.2, 0.95, { color: f.trim, at: [-2.1 + i * 1.4, 2.4, 0], rot: [0, 0, 0.6] }, 0.05); const m = put(d.build(), gate); m.position.set(s * 2.9, 0, 0); this.leaves.push(m); });
-    gate.position.set(roadAt(end), 0, end); gate.rotation.y = roadYaw(end); this.group.add(gate);
+    gate.visible = false; this.group.add(gate);
   }
+  /** The base comes into sight, `end` metres down the road. Ask for it from afar: the land in front of it changes too. */
+  finish(end: number) { this.end = end; this.home = Math.floor((end - 60) / PERIOD); this.gate.position.set(roadAt(end), 0, end); this.gate.rotation.y = roadYaw(end); this.gate.visible = true; this.piers?.(end); }
   /** Keeps the canyon around somebody `z` metres down the road. */
   update(z: number) {
     const from = Math.floor((z - 70) / PERIOD), used = new Map<Place | SeaPlace, number>(); for (let n = from; n < from + 4; n++) { const p = this.at(n), i = used.get(p) ?? 0; used.set(p, i + 1); const m = this.pool.get(p)![i]; if (m) m.position.z = n * PERIOD; }
     for (const [p, list] of this.pool) list.forEach((m, i) => { m.visible = i < (used.get(p) ?? 0); });
     this.horizon.position.set(0, 0, z); const open = THREE.MathUtils.smoothstep(z, this.end - 95, this.end - 45); this.leaves.forEach((l, i) => { l.position.x = (i ? -1 : 1) * (2.9 + open * 5.4); });
   }
-  private at(n: number): Place | SeaPlace { return this.route[THREE.MathUtils.clamp(n, 0, this.route.length - 1)]; }
+  private at(n: number): Place | SeaPlace { const r = this.route, wild = r.length - 2; return n >= this.home ? r[r.length - 1] : n <= 0 ? r[0] : r[1 + (n - 1) % wild]; }
   /** How high the land is beside the road, far enough from it for a lookout. */
   ledge(z: number) { const n = Math.floor(z / PERIOD), row = (z - n * PERIOD) / STEP, p = this.at(n) as Place; return THREE.MathUtils.lerp(8.6, { canyon: 8.6, arch: 8.6, cave: 8.6, gorge: -31, works: 0.2, plain: 0.7 }[p], own(row, p)); }
   /** 1 is deep inside a cave. */
