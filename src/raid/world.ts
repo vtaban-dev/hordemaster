@@ -4,6 +4,7 @@ export interface Solid {
   /** box: half sizes and rotation; cylinder: hx is the radius and `round` is set */
   hx: number; hz: number; cos: number; sin: number; round: boolean; off: boolean;
   /** What stops a bullet or a look, for a round thing that is not as wide all the way up as it is at the floor. */ rings?: Ring[];
+  /** How much further off than its face a body stays: pipes and posts stick out of it, and in first person the eye would go into them. */ pad?: number;
 }
 interface Ring { y0: number; y1: number; r: number }
 /** The outline of a round machine from the floor up, [height, radius], as a stack of thin discs. */
@@ -37,10 +38,10 @@ export function groundAt(p: { x: number; z: number }, r: number, feet: number, s
 }
 
 /** Pushes a standing circle out of everything it touches, except what its feet are above. */
-export function pushOut(p: { x: number; z: number }, r: number, solids: Solid[], feet = 0) {
+export function pushOut(p: { x: number; z: number }, body: number, solids: Solid[], feet = 0) {
   for (let pass = 0; pass < 2; pass++) for (const s of solids) {
     if (s.off || s.y0 > 1.7 || (feet > 0 && under(s, feet))) continue;
-    const dx = p.x - s.x, dz = p.z - s.z, reach = Math.max(s.hx, s.hz) * 1.42 + r;
+    const r = body + (s.pad ?? 0), dx = p.x - s.x, dz = p.z - s.z, reach = Math.max(s.hx, s.hz) * 1.42 + r;
     if (Math.abs(dx) > reach || Math.abs(dz) > reach) continue;
     if (s.round) {
       const d = Math.hypot(dx, dz), m = s.hx + r;
@@ -59,9 +60,21 @@ export function pushOut(p: { x: number; z: number }, r: number, solids: Solid[],
   }
 }
 
-/** Walks (dx, dz) in steps shorter than any wall is thick: a dodge in a slow frame covers most of a metre and would come out on the other side. */
+/** Walks (dx, dz) in steps shorter than any wall is thick: a dodge in a slow frame covers most of a metre and would come out on the other side.
+ *  Between two things closer than it is wide, one may push it into the other or through it: then that step does not happen. */
 export function stride(p: { x: number; z: number }, dx: number, dz: number, r: number, solids: Solid[], feet = 0) {
-  const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.2)); for (let i = 0; i < n; i++) { p.x += dx / n; p.z += dz / n; pushOut(p, r, solids, feet); }
+  const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.2));
+  for (let i = 0; i < n; i++) {
+    const was = { x: p.x, z: p.z }, tx = p.x += dx / n, tz = p.z += dz / n; pushOut(p, r, solids, feet);
+    if ((p.x !== tx || p.z !== tz) && (through(was, p, feet, solids) || squeezed(p, r, solids, feet) > Math.max(0.08, squeezed(was, r, solids, feet)))) { p.x = was.x; p.z = was.z; }
+  }
+}
+/** How far something still pushes at somebody who has just been pushed out of everything. */
+function squeezed(p: { x: number; z: number }, r: number, solids: Solid[], feet: number) { const q = { x: p.x, z: p.z }; let most = 0; for (const s of solids) { pushOut(q, r, [s], feet); most = Math.max(most, Math.hypot(q.x - p.x, q.z - p.z)); q.x = p.x; q.z = p.z; } return most; }
+/** Whether the way from `was` to `to` leads into something, for somebody who was not inside it before. */
+function through(was: { x: number; z: number }, to: { x: number; z: number }, feet: number, solids: Solid[]) {
+  const dx = to.x - was.x, dz = to.z - was.z, l = Math.hypot(dx, dz); if (l < 1e-6) return false;
+  const hit = rayWorld({ x: was.x, y: feet + STEP + 0.03, z: was.z }, { x: dx / l, y: 0, z: dz / l }, l, solids, false); return hit > 0 && hit < l;
 }
 
 const rayRing = (o: Vec, d: Vec, at: { x: number; z: number }, { y0, y1, r }: Ring, max: number) => {
@@ -185,6 +198,7 @@ export class NavGrid {
     const out: { x: number; z: number }[] = [];
     for (let i = goal; i !== start; i = from[i]) out.push(this.at(i));
     out.reverse();
+    if (start !== here && !this.straight(ax, az, this.cell(out[0].x, out[0].z))) out.unshift(this.at(start)); // out of the corner first
     if (this.free(bx, bz)) out[out.length - 1] = { x: bx, z: bz };
     return out;
   }

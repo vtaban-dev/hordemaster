@@ -75,7 +75,7 @@ class Builder {
     for (const sx of [-1, 1]) put(sx * (w / 2 + 0.75), 0);
   }
   column(x: number, z: number, r: number, h: number, ...line: [y: number, r: number][]) {
-    this.solids.push({ ...cylSolid(x, z, r, h), rings: line.length ? outline(...line) : undefined }); this.reserve(x, z, r);
+    this.solids.push({ ...cylSolid(x, z, r, h), rings: line.length ? outline(...line) : undefined, pad: line.length ? 0.28 : 0 }); this.reserve(x, z, r);
     const n = Math.max(6, Math.round(r * 5));
     for (let i = 0; i < n; i++) { const a = i / n * 6.283; this.covers.push({ x: x + Math.cos(a) * (r + 0.75), z: z + Math.sin(a) * (r + 0.75), low: h < 1.6 }); }
   }
@@ -116,7 +116,7 @@ class Builder {
   feature(x: number, z: number, rot: number) { this.kit.push([x, 0, z], [0, rot, 0]); const h = feature(this.kit, { ...this.t, type: this.type }, this.rand); this.kit.pop(); this.block(x, z, rot, 2.8, 1.5, h); }
   /** Corridors between partitions of steel, shelves, pipes or rock, taller than anybody but well below the roof. */
   maze(from: number, to: number, { shape, look: made }: Path, rock: string[]) {
-    const { kit, t, rand } = this, m = maze(rand, from, to, shape), thick = made === 'halls' ? 0.3 : 0.45, L = CELL * 2 / Math.sqrt(3), H = 3.9; let n = 0;
+    const { kit, t, rand } = this, m = maze(rand, from, to, shape), thick = { halls: 0.3, depot: 0.5, pumps: 0.66, trench: 0.58 }[made], L = CELL * 2 / Math.sqrt(3), H = 3.9; let n = 0;
     const frame = (e: Edge, f: () => void) => { kit.push([e.x, 0, e.z], [0, -e.side * Math.PI / 3 - Math.PI / 2, 0]); f(); kit.pop(); };
     for (const e of m.walls) { const look = n++ % 4; frame(e, () => {
       if (made === 'depot') { // shelves up to the top, with whatever was delivered
@@ -137,7 +137,7 @@ class Builder {
         if (look === 0) { kit.box(1.5, 1, 0.14, { color: '#dfe5f2', panel: 0.6, at: [0, 2.2, f * 0.22] }, 0.08); for (let i = 0; i < 4; i++) kit.box(1.1, 0.08, 0.1, { color: t.trim, at: [0, 1.9 + i * 0.2, f * 0.3], rot: [f * 0.5, 0, 0] }, 0.02); }
         else if (look === 1) for (const y of [1.75, 2.1, 2.45]) kit.pipe([-L / 2 + 0.2, y, f * 0.3], [L / 2 - 0.2, y, f * 0.3], 0.09, { color: ['#aab4ce', t.paint, '#ffb000'][Math.round((y - 1.75) / 0.35)], gloss: 1 });
         else if (look === 2) { kit.box(0.9, 1.3, 0.24, { color: '#56628a', panel: 0.7, at: [-0.7, 2.15, f * 0.26] }, 0.06); for (let i = 0; i < 3; i++) kit.box(0.12, 0.12, 0.06, { color: ['#ff4a3c', '#ffc83c', '#4fe08a'][i], glow: 1.6, at: [-0.95 + i * 0.25, 2.55, f * 0.4] }, 0.02); kit.box(1, 0.6, 0.1, { color: '#ffb000', at: [0.9, 2.3, f * 0.22] }, 0.03); } }
-      }); this.solids.push(boxSolid(e.x, e.z, -e.side * Math.PI / 3 - Math.PI / 2, L / 2 + 0.05, thick, H + 0.2)); }
+      }); this.solids.push({ ...boxSolid(e.x, e.z, -e.side * Math.PI / 3 - Math.PI / 2, L / 2 + 0.05, thick, H + 0.2), pad: 0.15 }); }
     for (const e of [...m.walls, ...m.gaps]) for (const s of [-1, 1]) { // posts where the partitions meet
       const a = e.side * Math.PI / 3, x = e.x - Math.sin(a) * s * L / 2, z = e.z + Math.cos(a) * s * L / 2; if (!this.posts.every(p => Math.hypot(p.x - x, p.z - z) > 0.3)) continue; this.posts.push({ x, z });
       if (made === 'trench') { kit.geo(new THREE.IcosahedronGeometry(1, 0), { color: rock[this.posts.length % 3], at: [x, 1.7, z], rot: [0, rand() * 6, 0], scale: [0.62, 2.3 + rand() * 0.5, 0.62] }, true); if (this.posts.length % 3 === 0) { kit.pipe([x, 3, z], [x, 4.7, z], 0.07, { color: '#6e4a2e' }); kit.ball(0.17, { color: '#ffd08a', glow: 2.4, at: [x, 4.8, z] }, 8, 6); } this.solids.push(cylSolid(x, z, 0.5, H + 0.5)); continue; }
@@ -269,6 +269,7 @@ function wallKit(b: Builder, k: number, group: THREE.Group, index: number, nth: 
   for (const x of [-5.3, 5.3]) { b.clad.push([n.x * APOTHEM, 0, n.z * APOTHEM], [0, -a - Math.PI / 2, 0]).box(2.7, 2.9, 0.34, { ...b.coat, at: [x, 3.1, 0.05] }, 0.2).pop(); s.box(2.7, 0.62, 0.42, { color: t.paint, panel: 0.6, at: [x, 2.1, 0.08] }, 0.08); }
   const local = (m: THREE.Mesh, x: number, y: number, z: number) => { const c = Math.cos(-a - Math.PI / 2), q = Math.sin(-a - Math.PI / 2); m.position.set(n.x * APOTHEM + x * c + z * q, y, n.z * APOTHEM - x * q + z * c); m.rotation.y = -a - Math.PI / 2; group.add(m); };
   dressWall(s, look, rand, local); scrawl(s, look, rand, local); if (nth % 2 === 1) gantry(s, look, rand);
+  if (kind < 0) b.solids.push({ ...boxSolid(n.x * (APOTHEM + 0.5), n.z * (APOTHEM + 0.5), -a - Math.PI / 2, 2.3, 0.5, WALL_H), pad: 1.1 }); // the trade bay reaches further into the room than the rest of the wall
   if (kind < 0) trade(s, look, rand, local);
   else if (kind === 1) { // light bay with fins
     s.box(6, 3.5, 0.3, { color: t.trim, at: [0, 3.05, 0.1] }, 0.3); for (let i = -2; i <= 2; i++) { s.box(0.72, 2.7, 0.34, { color: t.accent, glow: i ? 0.85 : 1.25, at: [i * 1.06, 3.05, 0.12] }, 0.1); if (i < 2) s.box(0.16, 3.2, 0.7, { color: '#dfe5f2', at: [i * 1.06 + 0.53, 3.05, 0.25] }, 0.05); }
@@ -330,7 +331,7 @@ function layRoom(spec: RoomSpec, index: number, seed: number, owner: Faction, st
     const a = k * Math.PI / 3, n = sideDir(k), rot = -a + Math.PI / 2, link = spec.links.some(l => l.side === k), h = open ? 2.2 : WALL_H;
     const seg = (off: number, w: number, y0: number, y1: number) => {
       const d = APOTHEM + 0.5, px = n.x * d - n.z * off, pz = n.z * d + n.x * off;
-      b.clad.box(w, y1 - y0, 1, { ...b.coat, at: [px, (y0 + y1) / 2, pz], rot: [0, rot, 0] }, 0.02); walls.push(boxSolid(x + px, z + pz, rot, w / 2, 0.5, open && y0 === 0 ? 6 : y1, y0));
+      b.clad.box(w, y1 - y0, 1, { ...b.coat, at: [px, (y0 + y1) / 2, pz], rot: [0, rot, 0] }, 0.02); walls.push({ ...boxSolid(x + px, z + pz, rot, w / 2, 0.5, open && y0 === 0 ? 6 : y1, y0), pad: 0.78 });
     };
     if (link && !open) { shell.push([n.x * APOTHEM, 0, n.z * APOTHEM], [0, -a - Math.PI / 2, 0]); const c = Math.cos(-a - Math.PI / 2), q = Math.sin(-a - Math.PI / 2); dressGate(shell, { ...t, type: spec.type }, rand, (m, u, y, d) => { m.position.set(n.x * APOTHEM + u * c + d * q, y, n.z * APOTHEM - u * q + d * c); m.rotation.y = -a - Math.PI / 2; group.add(m); }); shell.pop(); }
     if (link) { const w = (SIDE + 1.2 - GATE) / 2; seg(-(GATE + w) / 2, w, 0, h); seg((GATE + w) / 2, w, 0, h); if (!open) seg(0, GATE, 4.2, h); }

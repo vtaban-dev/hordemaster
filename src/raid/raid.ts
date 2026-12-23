@@ -365,7 +365,7 @@ export class Raid {
 
   private updateRooms(dt: number) {
     const p = this.player; this.updateAlarm(dt);
-    if (p.alive) this.rooms.forEach((r, i) => { const dx = p.x - r.room.x, dz = p.z - r.room.z; let far = 0; for (let k = 0; k < 6; k++) { const n = sideDir(k); far = Math.max(far, dx * n.x + dz * n.z); } if (i !== this.cur && far < APOTHEM - 2) this.enterRoom(i); });
+    if (p.alive) this.rooms.forEach((r, i) => { const dx = p.x - r.room.x, dz = p.z - r.room.z; let far = 0; for (let k = 0; k < 6; k++) { const n = sideDir(k); far = Math.max(far, dx * n.x + dz * n.z); } if (i !== this.cur && (far < APOTHEM - 2 || (far < APOTHEM && this.doors.every(d => Math.hypot(p.x - d.x, p.z - d.z) > 6.5)))) this.enterRoom(i); }); // past the doorway, or along the wall next to it
     const r = this.room;
     if (r.state === 'fight') {
       r.next -= dt;

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { sound } from '../src/audio';
+import { APOTHEM, sideDir } from '../src/gfx/rooms';
 import type { Input } from '../src/input';
 import { SKILL_KEYS, USE } from '../src/keys';
 import type { Enemy } from '../src/raid/enemy';
@@ -44,7 +45,8 @@ export class Bot {
     if (this.spot && raid.time - this.last0 > 9) this.spot = null; // nobody hides for ever
     if (this.spot) { if ((p.reload <= 0 && p.hp > p.maxHp * 0.6) || near(this.spot) < 0.8) this.spot = p.hp < p.maxHp * 0.5 && raid.time - this.last0 < 6 ? this.spot : null; else { go = this.walk(this.spot); } } else this.last0 = raid.time;
     if (!go) go = this.errand(foes); go = this.tricks(go, foes, near);
-    const q = seen.length ? undefined : this.cooler(); if (q && !go) { const c = raid.camera.position, dir = raid.camera.getWorldDirection(new THREE.Vector3()), dx = q.at.x - c.x, dz = q.at.z - c.z, wy = turn(Math.atan2(dir.x, dir.z), Math.atan2(dx, dz)); this.look(wy, Math.atan2(1.3 - c.y, Math.hypot(dx, dz)) - Math.asin(dir.y), dt); if (Math.abs(wy) < 0.08) input.buttons.add(0); }
+    const q = seen.length ? undefined : this.cooler(); if (q && !go && (this.aimed += dt) > 4) this.aimed = -2; if (q && this.aimed < 0) { this.aimed += dt; go = this.walk(q.at); } // something the camera looks past stops the shots
+    if (q && !go) { const c = raid.camera.position, dir = raid.camera.getWorldDirection(new THREE.Vector3()), dx = q.at.x - c.x, dz = q.at.z - c.z, wy = turn(Math.atan2(dir.x, dir.z), Math.atan2(dx, dz)); this.look(wy, Math.atan2(1.3 - c.y, Math.hypot(dx, dz)) - Math.asin(dir.y), dt); if (Math.abs(wy) < 0.08) input.buttons.add(0); }
     if (go) this.steer(go, !!t, dt);
     // a shot that is about to hit: sometimes seen in time
     for (const q of raid.incoming) { if (this.judged.has(q)) continue; const dx = p.x - q.at.x, dz = p.z - q.at.z, l = Math.hypot(dx, dz); if (l < 7 && (dx * q.dir.x + dz * q.dir.z) / l > 0.97) { this.judged.add(q); if (p.dodgeCd <= 0 && Math.random() < h.dodge * (q.splash ? 2 : 0.5)) this.key('AltLeft'); } }
@@ -67,7 +69,7 @@ export class Bot {
     const hot = w?.hot; if (hot && Math.hypot(p.x - hot.x, p.z - hot.z) > hot.r - 1) go = this.walk({ x: hot.x + (p.x - hot.x) * 0.5, z: hot.z + (p.z - hot.z) * 0.5 }); return go;
   }
   private cooler(): Prop | undefined { const p = this.raid.player; return this.raid.props.filter(q => q.kind === 'cooler' && !q.dead).sort((a, b) => Math.hypot(a.at.x - p.x, a.at.z - p.z) - Math.hypot(b.at.x - p.x, b.at.z - p.z))[0]; }
-  private last0 = 0;
+  private last0 = 0; /** Seconds of shooting at the same machine. */ private aimed = 0;
   private look(yaw: number, pitch: number, dt: number) { const { raid, input } = this, sens = 0.0021 * raid.sensitivity * (raid.camera.fov / 68), cap = this.hand.turn * dt, g = Math.min(1, dt * 11), c = (v: number) => Math.max(-cap, Math.min(cap, v * g)); input.dx = -c(yaw) / sens; input.dy = -c(pitch) / sens; }
   /** Turns a wanted direction into W A S D. */
   private steer(to: { x: number; z: number }, fighting: boolean, dt: number) {
@@ -88,7 +90,7 @@ export class Bot {
     if (next < 0 && haul === r) return this.walk(r.room.haul!);
     // a tree of rooms: the door that leads towards the goal
     const goal = next < 0 ? raid.rooms.indexOf(haul!) : next, way = this.route(raid.cur, goal), d = raid.doors.find(x => (x.a === way && x.b === raid.cur) || (x.b === way && x.a === raid.cur)); if (!d) return null;
-    if (near(d) > 3.4 && (r.room.nav.free(p.x, p.z) || near(r.room) < 13)) { const back = 2.6 / Math.hypot(d.x - r.room.x, d.z - r.room.z); return this.walk({ x: d.x + (r.room.x - d.x) * back, z: d.z + (r.room.z - d.z) * back }); }
+    if (near(d) > 3.4 && [0, 1, 2, 3, 4, 5].every(k => { const n = sideDir(k); return (p.x - r.room.x) * n.x + (p.z - r.room.z) * n.z < APOTHEM - 1; })) { const back = 2.6 / Math.hypot(d.x - r.room.x, d.z - r.room.z); return this.walk({ x: d.x + (r.room.x - d.x) * back, z: d.z + (r.room.z - d.z) * back }); }
     const o = raid.rooms[way].room, l = Math.hypot(o.x - p.x, o.z - p.z), dx = (o.x - r.room.x), dz = (o.z - r.room.z), L = Math.hypot(dx, dz), side = (p.x - r.room.x) * dz / L - (p.z - r.room.z) * dx / L; return { x: p.x + (o.x - p.x) / l * 3 - dz / L * side, z: p.z + (o.z - p.z) / l * 3 + dx / L * side };
   }
   private route(from: number, to: number) { const seen = new Map([[from, -1]]), q = [from]; for (const n of q) for (const d of this.raid.doors) { const o = d.a === n ? d.b : d.b === n ? d.a : -1; if (o >= 0 && !seen.has(o)) { seen.set(o, n); q.push(o); } } let n = to; while (seen.get(n) !== from && seen.get(n) !== undefined && seen.get(n) !== -1) n = seen.get(n)!; return n; }
