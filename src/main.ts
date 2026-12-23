@@ -10,7 +10,7 @@ import { Locker } from './gfx/locker';
 import { Input } from './input';
 import { Raid } from './raid/raid';
 import { BUILDING_INFO, clock, NPC_BASES, short, type BuildingType, type GuardRole, type SkillId } from './rules/data';
-import { applyRaid, claimQuest, clockIn, nightLeft, collect, construct, deserialize, equip, move, newGame, plunder, lookOf, produce, research, researchMutant, researchSkill, scrap, scrapPart, serialize, setGuards, speedUp, startUpgrade, stored, tick, upgradePart, wear, type Building, type JobKind, type View } from './rules/economy';
+import { applyRaid, claimQuest, clockIn, nightLeft, collect, construct, deserialize, equip, move, newGame, plunder, lookOf, produce, questDone, research, researchMutant, researchSkill, scrap, scrapPart, serialize, setGuards, speedUp, startUpgrade, stored, tick, upgradePart, wear, type Building, type JobKind, type View } from './rules/economy';
 import type { PartSlot } from './rules/armor';
 import { dayName, nightSpec, ruleOf, tonight } from './rules/night';
 import { baseSpec, atHome, playerSpec, revengeSpec, type RaidSpec } from './rules/raidspec';
@@ -19,6 +19,7 @@ import { el, patch } from './ui/dom';
 import { Hud } from './ui/hud';
 import { icon } from './ui/icons';
 import { touchControls } from './ui/touch';
+import { guide, learn } from './ui/guide';
 import { buildingPanel, dock, nightCard, panel, pickOf, questCard, report, rivals, settingsBody, signs, spots, topbar } from './ui/panels';
 import { usePictures } from './ui/pictures';
 
@@ -33,7 +34,7 @@ const applySettings = () => { sound.volumes(s.settings.music, s.settings.sfx); p
 
 /* ---------- layers ---------- */
 const layer = (cls: string) => { const e = el('div', cls); ui.append(e); return e; };
-const plates = layer('signs'), hud = new Hud(ui), top = layer('topbar'), quest = layer('quest'), nav = layer('dock'), side = layer('side'), modal = layer('modal'), shift = layer('shiftbox'), note = layer('note'), hintbar = layer('hintbar'), cine = layer('cine'); cine.hidden = true;
+const plates = layer('signs'), hud = new Hud(ui), top = layer('topbar'), quest = layer('quest'), nav = layer('dock'), side = layer('side'), modal = layer('modal'), shift = layer('shiftbox'), note = layer('note'), hintbar = layer('hintbar'), lead = layer('lead'), cine = layer('cine'); cine.hidden = true;
 layer('rotate').innerHTML = `<img src="${import.meta.env.BASE_URL}emblem.svg" alt=""><h2>Turn your phone sideways</h2><p>If nothing happens, switch off rotation lock.</p>`;
 const put = (e: HTMLElement, html: string) => { if (e.dataset.html === html) return; e.dataset.html = html; patch(e, html); e.hidden = !html; };
 let screen: 'title' | 'base' | 'leave' | 'raid' | 'report' = 'title', stage: Stage | null = null, base: BaseScene | null = null, leaving: Departure | null = null, raid: Raid | null = null, open = '', chosen: number | null = null, paused = false, overlay = ''; const view = { slot: 0, pick: '', part: 'chest' as PartSlot | '', /** The thing in the racks that is being looked at. */ look: 0, /** The chosen thing and shelf of a menu. */ item: '', tab: '' }; let locker: Locker | null = null, atlas: Atlas | null = null; /** Menus with a scene of their own instead of the base behind them. */ const staged = () => open === 'loadout' || open === 'map';
@@ -44,7 +45,21 @@ function draw() {
   put(shift, home && !open && !base!.placing && chosen === null ? nightCard(s, now) : '');
   put(plates, home && !open ? signs(s) : '');
   const b = home && chosen !== null ? s.buildings.find(x => x.id === chosen) : null; put(side, b && !open && !base!.placing ? buildingPanel(s, b, now) : ''); hud.el.hidden = screen !== 'raid' || !!raid?.ride;
-  put(modal, overlay || (home && open ? panel(open, s, now, view) : '')); put(hintbar, home && base!.placing ? touch ? '<button class="btn gold" data-act="drop">Place here</button><button class="btn" data-act="rotate">Rotate</button><button class="btn ghost" data-act="unplace">Cancel</button>' : '<span><kbd>Click</kbd>Place</span><span><kbd>R</kbd>Rotate</span><span><kbd>Esc</kbd>Cancel</span>' : ''); if (base) base.focusX = side.hidden ? 0 : 0.18; live();
+  put(modal, overlay || (home && open ? panel(open, s, now, view) : '')); put(hintbar, home && base!.placing ? touch ? '<button class="btn gold" data-act="drop">Place here</button><button class="btn" data-act="rotate">Rotate</button><button class="btn ghost" data-act="unplace">Cancel</button>' : '<span><kbd>Click</kbd>Place</span><span><kbd>R</kbd>Rotate</span><span><kbd>Esc</kbd>Cancel</span>' : ''); if (base) base.focusX = side.hidden ? 0 : 0.18; live(); show();
+}
+/** The finger of the base lessons: what it points at is chosen with every redraw, and followed with every frame. */
+let aim: HTMLElement | null = null, shown = ''; lead.innerHTML = '<div class="thumb tap on"><i></i></div><b></b>'; lead.hidden = true;
+function show() {
+  aim = null; if (screen !== 'base' || overlay) { lead.hidden = true; shown = ''; return; }
+  const seen = (sel: string) => [...ui.querySelectorAll<HTMLElement>(sel)].find(e => e.getClientRects().length) ?? null; let step = guide(s).find(x => seen(x.at)); if (step) aim = seen(step.at);
+  if (aim?.classList.contains('off') || (base!.placing && !hintbar.contains(aim))) aim = null; // not enough to pay for it: the button itself says so
+  if (aim && !aim.dataset.sign && !open && !side.hidden && !side.contains(aim)) { const r = aim.getBoundingClientRect(), o = side.getBoundingClientRect(); if (r.right > o.left && r.top < o.bottom) { aim = seen('.side .x'); step = { at: '.side .x', text: 'Close this' }; } }
+  lead.hidden = !aim; const key = aim ? step!.at : ''; if (key === shown) return; shown = key; if (!aim) return;
+  lead.querySelector('b')!.textContent = step!.text; aim.scrollIntoView({ block: 'nearest' }); if (aim.dataset.sign) base!.look(at(aim.dataset.sign)); follow();
+}
+function follow() {
+  if (!aim) return; const r = aim.getBoundingClientRect(), t = lead.firstElementChild as HTMLElement, b = lead.lastElementChild as HTMLElement, x = r.left + r.width / 2, y = aim.dataset.sign ? r.top - 34 : r.top + r.height / 2, up = Math.max(r.height / 2, 46) + 16, w = b.offsetWidth / 2, h = b.offsetHeight;
+  t.style.left = `${x}px`; t.style.top = `${y}px`; b.style.left = `${Math.min(innerWidth - w - 12, Math.max(w + 12, x))}px`; b.style.top = `${y - up - h > 8 && !quest.contains(aim) ? y - up - h : y + up}px`;
 }
 /** Timers and meters move without rebuilding the markup under the mouse. */
 function live() {
@@ -99,10 +114,12 @@ const ACT: Record<string, (arg: string) => void> = {
   speed: a => { const had = s.res.gold, no = speedUp(s, a as JobKind, Date.now()); done(no, no ? '' : `${had - s.res.gold} gold spent`); finishJobs(); }, produce: a => begin(produce(s, a, Date.now()), 'Production'), research: a => begin(research(s, a, Date.now()), 'Research'), skill: a => begin(researchSkill(s, a as SkillId, Date.now()), 'Research'), grow: a => begin(researchMutant(s, a as GuardRole, Date.now()), 'Growth'),
   slot: a => { view.slot = +a; view.part = ''; view.look = 0; }, part: a => { view.part = a as PartSlot; view.look = 0; }, look: a => { view.look = +a; }, equip: a => { view.look = 0; done(equip(s, view.slot, +a), 'Equipped'); }, wear: a => { view.look = 0; done(wear(s, +a), 'Armor on'); }, uppart: a => begin(upgradePart(s, +a, Date.now()), 'Upgrade'), scrappart: a => done(scrapPart(s, +a), 'Scrapped'), scrap: a => done(scrap(s, +a), 'Scrapped'),
   pick: a => { view.pick = a; }, attack: a => attack(baseSpec(a[0] === 'r' ? rivals(s)[+a.slice(1)] : NPC_BASES[+a.slice(1)], a[0] === 'r')), drill: () => attack(playerSpec(s)), night: () => { const n = tonight(Date.now()); if (nightLeft(s, n.day)) attack(nightSpec(n)); }, share: () => void share(), defend: () => attack(revengeSpec(s.revenge!, s.seed)), payoff: () => { plunder(s); say('They took their share and left'); sound.play('fail'); save(); },
-  claim: () => { const q = claimQuest(s); if (q) { sound.play('level'); say(q.reward.gun || q.reward.part ? `${q.name} complete. Your prize is in the Loadout` : `${q.name} complete`); save(); } }, view: a => { s.settings.view = a as View; save(); if (paused) pause(true); }, aimAssist: a => { s.settings.aimAssist = a === 'on'; save(); if (paused) pause(true); }, autoFire: a => { s.settings.autoFire = a === 'on'; save(); if (paused) pause(true); }, quality: a => { s.settings.quality = a as 'high'; applySettings(); save(); if (paused) pause(true); }, frames: a => { s.settings.frames = +a as 60; save(); if (paused) pause(true); },
-  full: () => { if (viaHomeScreen) steps.showModal(); else void fullScreen(); }, reset: () => ACT.new(''), lessons: () => { s.taught = []; save(); say('Your next raid starts with the lessons'); }, resume: () => { pause(false); void input.lock(); }, retreat: () => { paused = false; raid!.end(false); },
+  claim: () => { if (questDone(s)) learn(s); const q = claimQuest(s); if (q) { sound.play('level'); say(q.reward.gun || q.reward.part ? `${q.name} complete. Your prize is in the Loadout` : `${q.name} complete`); save(); } }, view: a => { s.settings.view = a as View; save(); if (paused) pause(true); }, aimAssist: a => { s.settings.aimAssist = a === 'on'; save(); if (paused) pause(true); }, autoFire: a => { s.settings.autoFire = a === 'on'; save(); if (paused) pause(true); }, quality: a => { s.settings.quality = a as 'high'; applySettings(); save(); if (paused) pause(true); }, frames: a => { s.settings.frames = +a as 60; save(); if (paused) pause(true); },
+  full: () => { if (viaHomeScreen) steps.showModal(); else void fullScreen(); }, reset: () => ACT.new(''), lessons: () => { s.taught = []; save(); say('The lessons are back, here and in your next raid'); }, resume: () => { pause(false); void input.lock(); }, retreat: () => { paused = false; raid!.end(false); },
 };
-ui.addEventListener('click', e => { sound.unlock(); const t = (e.target as HTMLElement).closest<HTMLElement>('[data-act]'); if (!t) { if (e.target === modal && open) { open = ''; draw(); } return; } if (t.dataset.why) { say(t.dataset.why, true); sound.play('no'); return; } sound.play('click'); if (['new', 'continue', 'attack', 'defend', 'night', 'resume'].includes(t.dataset.act!)) playFull(); if (['skill', 'research', 'grow', 'produce'].includes(t.dataset.act!)) view.item = t.dataset.arg!.split(':')[0]; ACT[t.dataset.act!](t.dataset.arg ?? ''); if (screen !== 'raid') draw(); });
+/** The tap that opens a building's panel must not also press what appears under the finger. */
+let opened = 0;
+ui.addEventListener('click', e => { sound.unlock(); if (performance.now() - opened < 350) return; const t = (e.target as HTMLElement).closest<HTMLElement>('[data-act]'); if (!t) { if (e.target === modal && open) { open = ''; draw(); } return; } if (t.dataset.why) { say(t.dataset.why, true); sound.play('no'); return; } sound.play('click'); if (['new', 'continue', 'attack', 'defend', 'night', 'resume'].includes(t.dataset.act!)) playFull(); if (['skill', 'research', 'grow', 'produce'].includes(t.dataset.act!)) view.item = t.dataset.arg!.split(':')[0]; ACT[t.dataset.act!](t.dataset.arg ?? ''); if (screen !== 'raid') draw(); });
 ui.addEventListener('input', e => { const t = e.target as HTMLInputElement, k = t.dataset.set as 'music'; if (!k) return; s.settings[k] = +t.value; applySettings(); save(); });
 
 /* ---------- loadout: drag turns the hero ---------- */
@@ -120,7 +137,7 @@ canvas.addEventListener('pointercancel', e => { fingers.delete(e.pointerId); dra
 canvas.addEventListener('pointerup', e => {
   fingers.delete(e.pointerId); const click = drag && drag.far <= TAP; drag = null; if (!click || screen !== 'base' || !base) return; const b = base.pointer(e.clientX, e.clientY);
   if (base.placing) { if (!touch) drop(); } // a finger hides the spot, so there a tap only moves the building and a button places it
-  else if (b) { if (stored(b, Date.now()) >= 20) take(b); chosen = b.id; base.look(b); sound.play('click'); } else chosen = null; draw();
+  else if (b) { if (stored(b, Date.now()) >= 20) take(b); chosen = b.id; opened = performance.now(); base.look(b); sound.play('click'); } else chosen = null; draw();
 });
 canvas.addEventListener('wheel', e => { if (screen === 'base' && base) { if (base.placing && e.shiftKey) base.rotateGhost(Math.sign(e.deltaY)); else base.zoomBy(Math.sign(e.deltaY)); } }, { passive: true });
 canvas.addEventListener('click', () => { if (screen === 'raid' && !input.captured && !paused) void input.lock(); });
@@ -139,7 +156,7 @@ function region(dt: number) {
   const box = modal.querySelector('.poster')?.getBoundingClientRect(), head = modal.querySelector('.atlas header')?.getBoundingClientRect(); atlas ??= new Atlas(pipe); atlas.set(spots(s), pickOf(s, view.pick)); atlas.frame(dt, box?.left ?? innerWidth, head?.bottom ?? 0);
   for (const e of modal.querySelectorAll<HTMLElement>('.pin')) { const q = atlas.spot(e.dataset.pin!); e.style.transform = `translate(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px) translate(-50%, -50%)`; }
 }
-function frame(dt: number) { pipe.close(screen === 'title' || (screen === 'base' && staged())); if (screen === 'title') stage!.frame(dt); else if (screen === 'base') { sound.space('open'); if (open === 'loadout') wardrobe(dt); else if (open === 'map') region(dt); else { base!.frame(dt, Date.now()); placeSigns(); } } else if (screen === 'leave') { leaving?.update(dt); leaving?.render(dt); } else if (raid) { if (!paused && screen === 'raid') { raid.update(dt); input.endFrame(); } raid.render(dt); } if ((slowT += dt) > 0.25) { slowT = 0; if (screen === 'base') { finishJobs(); draw(); } } }
+function frame(dt: number) { pipe.close(screen === 'title' || (screen === 'base' && staged())); if (screen === 'title') stage!.frame(dt); else if (screen === 'base') { sound.space('open'); if (open === 'loadout') wardrobe(dt); else if (open === 'map') region(dt); else { base!.frame(dt, Date.now()); placeSigns(); } follow(); } else if (screen === 'leave') { leaving?.update(dt); leaving?.render(dt); } else if (raid) { if (!paused && screen === 'raid') { raid.update(dt); input.endFrame(); } raid.render(dt); } if ((slowT += dt) > 0.25) { slowT = 0; if (screen === 'base') { finishJobs(); draw(); } } }
 /** Another window in front, or a still screen, needs no new pictures: a few seconds later the game stops drawing and goes quiet, and carries on where it was. */
 let stirred = performance.now(), handled = stirred; for (const t of ['resize', 'pointerdown', 'pointerup', 'keydown']) addEventListener(t, () => { stirred = handled = performance.now(); });
 if (!touch) addEventListener('blur', () => { if (raid && !paused) pause(true); });

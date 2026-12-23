@@ -1,3 +1,4 @@
+import { guide, learn } from '../src/ui/guide';
 import { expect, test } from 'vitest';
 import { BUILDINGS, MUTANTS, NPC_BASES, QUESTS, SKILLS, TECHS, WEAPONS, ARMORS, type BuildingType, type GuardRole, type SkillId } from '../src/rules/data';
 import * as eco from '../src/rules/economy';
@@ -40,6 +41,7 @@ test('every tech, skill, mutant, weapon and armor piece can be had', () => {
   for (const a of ARMORS) for (const slot of PART_SLOTS) { if (eco.produceBlock(s, `${a.alias}:${slot}`) === 'Owned') continue; expect(eco.produce(s, `${a.alias}:${slot}`, now), a.alias).toBeNull(); finish(s); const made = s.parts.at(-1)!; expect(eco.wear(s, made.uid)).toBeNull(); while (eco.partBlock(s, made) !== 'Fully upgraded') { expect(eco.upgradePart(s, made.uid, now)).toBeNull(); finish(s); } eco.wear(s, s.parts.find(p => p.slot === slot && p !== made)!.uid); expect(eco.scrapPart(s, made.uid)).toBeNull(); }
 });
 
+test('every prize exists', () => { for (const { name, reward: r } of QUESTS) { if (r.gun) expect(WEAPONS.some(w => w.alias === r.gun), name).toBe(true); if (r.part) expect(ARMORS.some(a => a.alias === r.suit), name).toBe(true); if (r.skill) expect(SKILLS[r.skill], name).toBeDefined(); } });
 test('the quest line can be played from first to last', () => {
   const s = eco.newGame(0);
   for (const q of QUESTS) {
@@ -80,4 +82,10 @@ test('gold ends a wait, or as much of it as it can pay for', () => {
   job(180);
   expect(eco.speedUp(s, 'build', 0)).toBeNull(); expect(s.res.gold).toBe(0); expect(s.jobs.build!.end).toBe(140 * 60000);
   expect(eco.speedUp(s, 'build', 0)).toMatch(/No gold/); expect(s.jobs.build!.end).toBe(140 * 60000);
+});
+
+test('the base lessons show each kind of quest once', () => {
+  const s = eco.newGame(0), kinds = new Set<string>(); s.quest = 1;
+  for (; s.quest < QUESTS.length; s.quest++) { const q = QUESTS[s.quest], first = !kinds.has(q.type); s.cleared = {}; s.buildings = s.buildings.filter(b => q.type !== 'build' || b.type !== q.target); if (eco.questDone(s)) continue; expect(guide(s).length > 0, q.name).toBe(first); learn(s); kinds.add(q.type); }
+  expect(kinds.size).toBeGreaterThan(6);
 });

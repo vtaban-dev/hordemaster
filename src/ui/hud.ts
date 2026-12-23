@@ -16,18 +16,18 @@ import { weaponPicture } from './pictures';
 interface Num { p: THREE.Vector3; text: string; head: boolean; age: number; dx: number }
 /** Everything drawn over a raid. Text lives in the DOM; numbers, bars and the map are drawn on canvases. */
 export class Hud {
-  readonly el = el('div', 'hud'); private raid: Raid | null = null; private nums: Num[] = []; private $: Record<string, HTMLElement> = {}; private marks = 0; private hurts: { x: number; z: number; age: number }[] = []; private toastT = 0; private bannerT = 0; private tally: Partial<Record<Res | 'gold', { n: number; at: number }>> = {}; private skillEls: { id: string; fill: HTMLElement; el: HTMLElement; num: HTMLElement }[] = []; private over: CanvasRenderingContext2D; private map: CanvasRenderingContext2D; private lastNear: unknown = null; private stepKey = ''; private feed: { el: HTMLElement; t: number }[] = []; private cache = new Map<string, string>();
+  readonly el = el('div', 'hud'); private raid: Raid | null = null; private nums: Num[] = []; private $: Record<string, HTMLElement> = {}; private marks = 0; private hurts: { x: number; z: number; age: number }[] = []; private toastT = 0; private bannerT = 0; private tally: Partial<Record<Res | 'gold', { n: number; at: number }>> = {}; private skillEls: { id: string; fill: HTMLElement; el: HTMLElement; num: HTMLElement }[] = []; private over: CanvasRenderingContext2D; private map: CanvasRenderingContext2D; private lastNear: unknown = null; private stepKey = ''; private stepT = 0; private feed: { el: HTMLElement; t: number }[] = []; private cache = new Map<string, string>();
 
   constructor(parent: HTMLElement) {
     this.el.hidden = true;
     this.el.innerHTML = `<canvas class="over"></canvas><div class="scope"></div>
       <div class="cross"><i></i><i></i><i></i><i></i><b></b></div><div class="mark"><i></i><i></i><i></i><i></i></div>
-      <div class="top"><div class="clock">${icon('clock')}${icon('machinery')}<span data-k="clock"></span></div><div class="step"><div class="pips" data-k="pips"></div><strong data-k="left"></strong><small data-k="how"></small></div></div>
+      <div class="top"><div class="clock">${icon('clock')}${icon('machinery')}<span data-k="clock"></span></div></div><div class="step"><div class="pips" data-k="pips"></div><strong data-k="left"></strong><small data-k="how"></small></div>
       <div class="corner"><canvas class="map" width="380" height="380"></canvas><div class="lives" data-k="lives"></div></div><div class="perks" data-k="perks"></div><div class="streak" data-k="streak"><b></b><strong></strong><i></i></div>
       <div class="tally" data-k="tally"></div><div class="feed" data-k="feed"></div>
       <div class="vitals"><div class="skills" data-k="skills"></div><div class="bar hp"><i data-k="hpLag"></i><b data-k="hp"></b><span data-k="hpText"></span></div><div class="bar sta"><b data-k="sta"></b><span data-k="staText"></span></div></div>
       <div class="arms"><div class="gun" data-k="gun"></div><div class="ammo"><b data-k="ammo"></b><span data-k="reserve"></span></div><div class="racks" data-k="racks"></div></div>
-      <div class="banner" data-k="banner"><h2></h2><p></p></div><div class="toast" data-k="toast"></div><div class="near" data-k="near"></div><div class="coach" data-k="coach"></div><div class="meet" data-k="meet"></div>
+      <div class="banner" data-k="banner"><h2></h2><p></p></div><div class="toast" data-k="toast"></div><div class="near" data-k="near"></div><div class="coach" data-k="coach"></div><div class="thumb" data-k="thumb"><i></i></div><div class="meet" data-k="meet"></div>
       <div class="death" data-k="death"><h1>You're down</h1><p></p></div><div class="fade" data-k="fade"></div><div class="choose" data-k="choose"></div>
       <div class="keys" data-k="keys">${touch ? '<span>Push the stick far up to sprint</span><span>Hold dodge to crouch</span><span>Tap the gun to switch, its ammo to reload</span><span>Fire up close to hit with the gun</span>' : `<span><kbd>W A S D</kbd>Move</span><span><kbd>Shift</kbd>Sprint</span><span><kbd>Space</kbd>Jump</span><span><kbd>C</kbd>Crouch</span><span><kbd>Alt</kbd>Dodge</span><span><kbd>LMB</kbd>Fire</span><span><kbd>RMB</kbd>Aim</span><span><kbd>R</kbd>Reload</span><span><kbd>1–4</kbd>Weapon</span><span><kbd>E</kbd>Take</span><span><kbd>V</kbd>View</span><span><kbd>LMB</kbd>Up close: hit with the gun</span>`}</div>`;
     parent.append(this.el); this.el.querySelectorAll<HTMLElement>('[data-k]').forEach(e => { this.$[e.dataset.k!] = e; }); this.over = this.el.querySelector<HTMLCanvasElement>('.over')!.getContext('2d')!; this.map = this.el.querySelector<HTMLCanvasElement>('.map')!.getContext('2d')!;
@@ -44,8 +44,10 @@ export class Hud {
 
   /** A lesson to follow, or none; `well` when the last one was done. */
   coach(l: Lesson | null, well = false) {
-    const e = this.$.coach; this.el.querySelector('.show')?.classList.remove('show'); if (!l) { e.className = `coach${well ? ' well' : ''}`; if (well) sound.play('ping'); return; }
-    e.innerHTML = `${touch ? '' : l.keys.map(k => `<kbd>${k}</kbd>`).join('')}<span>${l[touch ? 'touch' : 'text']}</span>${icon('check')}`; e.className = 'coach on'; if (l.mark) this.el.querySelector(l.mark)?.classList.add('show');
+    const e = this.$.coach, thumb = this.$.thumb; this.el.querySelector('.show')?.classList.remove('show'); this.el.classList.toggle('teach', !!l); thumb.className = 'thumb'; if (!l) { e.className = `coach${well ? ' well' : ''}`; if (well) sound.play('ping'); return; }
+    e.innerHTML = `${touch ? '' : l.keys.map(k => `<kbd>${k}</kbd>`).join('')}<span>${l[touch ? 'touch' : 'text']}</span>${icon('check')}`; e.className = 'coach on'; const m = l.mark ? this.el.querySelector(l.mark) : null; if (l.mark !== '.stick') m?.classList.add('show');
+    // a finger that does it first, where the player's own has to go
+    if (touch) { const r = m?.getBoundingClientRect(); thumb.style.left = `${r ? r.left + r.width / 2 : innerWidth * 0.72}px`; thumb.style.top = `${r ? r.top + r.height / 2 : innerHeight * 0.42}px`; thumb.className = `thumb on ${l.id === 'move' || l.id === 'look' ? l.id : 'tap'}`; }
   }
 
   /** Three cards to pick a power from, or none. */
@@ -91,10 +93,10 @@ export class Hud {
     else if (r.near !== this.lastNear) { this.lastNear = r.near; const n = this.$.near; if (r.near) { const it = r.near.item, d = dps(it) / Math.max(0.01, dps(r.gun.item)) - 1; n.innerHTML = `<img src="${weaponPicture(it.alias, it.rarity)}" alt=""><div><strong style="color:${rarityColor(it.rarity)}">${esc(itemName(it))}</strong>${it.power ? `<span class="power">${POWERS[it.power].text}</span>` : `<span class="${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(d * 100))}% damage</span>`}</div>${touch ? '<span class="btn gold small">Take</span>' : '<kbd>E</kbd>'}`; n.className = 'near on'; } else n.className = 'near'; }
     this.drawOver(dt); this.drawMap();
   }
-  /** What to do now, how far along the room is, and how to do it. A new step jumps out once. */
+  /** What to do now, how far along the room is, and how to do it. A new step stands in the middle for a moment, then waits at the side. */
   private steps() {
     const st = this.raid!.step, key = `${this.raid!.cur}:${st.id}`; this.text('left', `${st.text}${st.count ? `<em>${st.count}</em>` : ''}`, true); this.text('how', st.how); this.text('pips', st.of > 1 ? Array.from({ length: st.of }, (_, i) => `<i class="${i < st.at ? 'done' : i === st.at ? 'on' : ''}"></i>`).join('') : '', true);
-    if (this.stepKey !== key) { this.stepKey = key; const e = this.$.left.parentElement!; e.classList.remove('new'); void e.offsetWidth; e.classList.add('new'); e.classList.toggle('run', st.id === 'run'); }
+    const e = this.$.left.parentElement!; if (this.stepKey !== key) { this.stepKey = key; this.stepT = performance.now(); e.dataset.id = st.id; e.classList.remove('new', 'aside'); void e.offsetWidth; e.classList.add('new'); e.classList.toggle('run', st.id === 'run'); } else if (st.id !== 'run' && performance.now() - this.stepT > 4000) e.classList.add('aside');
   }
 
   private drawOver(dt: number) {

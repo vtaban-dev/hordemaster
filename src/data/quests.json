@@ -22,5 +22,5 @@
   {"id": 20, "name": "Shiny Rocks", "text": "Skills run on Mineral. Dig some up.", "hint": "Build > Mineral Plant", "type": "build", "target": "mineral", "goal": 1, "reward": {"mineral": 8000, "xp": 300}},
   {"id": 25, "name": "Hostile Takeover", "text": "Their shares go down every time you visit. Visit again.", "hint": "Attack Mecha 4", "type": "raid", "target": "Mecha 4", "goal": 1, "reward": {"metal": 5000, "machinery": 5000, "xp": 1000, "part": "helmet", "suit": "BalancedProtection_Mk1", "rarity": 3}},
   {"id": 21, "name": "Heisenberg", "text": "Mutants run on Chemical. Cook some up.", "hint": "Build > Chemical Plant", "type": "build", "target": "chem", "goal": 1, "reward": {"chemical": 8000, "xp": 300}},
-  {"id": 22, "name": "Mecha Corp", "text": "The Guild was the warm-up. Mecha Corp has a budget.", "hint": "Attack Mecha 5", "type": "raid", "target": "Mecha 5", "goal": 1, "reward": {"machinery": 40000, "gold": 100, "xp": 2500, "gun": "HeavyRifle_Mk2", "rarity": 3}}
+  {"id": 22, "name": "Mecha Corp", "text": "The Guild was the warm-up. Mecha Corp has a budget.", "hint": "Attack Mecha 5", "type": "raid", "target": "Mecha 5", "goal": 1, "reward": {"machinery": 40000, "gold": 100, "xp": 2500, "gun": "BalancedAR_Mk2", "rarity": 3}}
 ]
