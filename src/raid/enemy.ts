@@ -36,7 +36,7 @@ export class Enemy {
   readonly body: Role | BossBody; /** Who this is, for a boss. */ readonly def: BossDef | null; /** Doorman: seconds the door stays aside, and what it has soaked up. Short Fuse: seconds to the bang, or -1. */ private open = 0; private soak = 0; private fuse = -1; private blink = 5; private salvo = 0; private aiming = 0;
   /** Stands a mutant in the open, without a door to come through. */
   place(x: number, z: number, yaw: number) { this.x = x; this.z = z; this.yaw = yaw; this.path = []; this.mode = 'think'; this.rig.root.position.set(x, 0, z); return this; }
-  get alive() { return !this.dead; }
+  get alive() { return !this.dead; } /** Seconds since it last had the hero in sight, while it knows about them. */ lost = 0; /** Has the hero in sight, and knows it. */ get onto() { return !this.dead && !this.watch && this.seen; }
   /** While it has one, this mutant does not know about the player. */ watch: Watch | null = null; beat: Beat | null = null; /** When it found out. */ alertAt = -9;
   /** Back to the beat, as if nothing had happened. */
   /** Moves by somebody else's plan, for a scene. */
@@ -48,7 +48,7 @@ export class Enemy {
   /** Thrown back by a blow, along (x, z). A boss hardly feels it. */
   stagger(x: number, z: number) { if (this.dead || this.role === 'Boss') return; this.vx = x * 8; this.vz = z * 8; this.swing = this.windup = 0; this.cool = Math.max(this.cool, 0.9); }
   /** From behind, without a sound. */
-  takeDown(dir: { x: number; z: number }) { this.hp = 0; this.die(dir, false); }
+  takeDown(dir: { x: number; z: number }) { this.hp = 0; this.die(dir, false, false, true); }
   private get mates() { return this.guard ? this.raid.allies : this.raid.enemies; }
   get eye() { return { x: this.x, y: (1.5 - this.crouch * 0.55) * this.scale, z: this.z }; }
   headAt(out: THREE.Vector3) { return this.rig.head.localToWorld(out.set(0, 0.14, 0.02)); }
@@ -76,8 +76,8 @@ export class Enemy {
     const d = this.wound(damageTaken(raw, this.dr) * (head ? T.player.headshot : 1) * (this.freeze > 0 ? 1.25 : 1)); this.hurtAt = this.raid.time; if (!d) return 0; this.rig.hit(); this.rig.mat.fx.uFlashAmount.value = 0.75; this.seen = true;
     if (this.hp <= 0) this.die(dir, head, byGuard); else if (asleep) this.alert(true); return d;
   }
-  private die(dir: { x: number; z: number }, head: boolean, byGuard = false) {
-    const iced = this.freeze > 0 && this.role !== 'Boss'; this.dead = true; witness(this.raid, this); this.freeze = 0; if (iced) this.rig.root.visible = false; if (!iced && this.role === 'Splitter') this.raid.split(this); this.rig.die(new THREE.Vector3(dir.x * rnd(2, 4), rnd(1.5, 3), dir.z * rnd(2, 4)), head && this.role !== 'Boss'); if (this.guard) this.raid.onGuardDown(this, dir); else this.raid.onKill(this, head, iced, dir, byGuard); if (!iced && this.role === 'Bomber') this.raid.bang(this);
+  private die(dir: { x: number; z: number }, head: boolean, byGuard = false, quiet = false) {
+    const iced = this.freeze > 0 && this.role !== 'Boss'; this.dead = true; witness(this.raid, this, quiet); this.freeze = 0; if (iced) this.rig.root.visible = false; if (!iced && this.role === 'Splitter') this.raid.split(this); this.rig.die(new THREE.Vector3(dir.x * rnd(2, 4), rnd(1.5, 3), dir.z * rnd(2, 4)), head && this.role !== 'Boss'); if (this.guard) this.raid.onGuardDown(this, dir); else this.raid.onKill(this, head, iced, dir, byGuard); if (!iced && this.role === 'Bomber') this.raid.bang(this);
   }
 
   private go(x: number, z: number) { this.path = this.room.nav.path(this.x, this.z, x, z); this.repath = rnd(0.5, 0.9); return this.path.length > 0; }
@@ -119,6 +119,7 @@ export class Enemy {
     this.look -= dt; const looks = this.look < 0; if (looks) { const f = raid.foeOf(this); this.idle = !f; if (f) this.foe = f; }
     const p = this.foe, dx = p.x - this.x, dz = p.z - this.z, dist = Math.hypot(dx, dz), alive = p.alive && !this.idle; this.cool -= dt; this.timer -= dt; this.repath -= dt;
     if (looks) { this.look = 0.2; this.seen = alive && sees(this.eye, { x: p.x, y: p.feet + 1.35 - p.crouch * 0.5, z: p.z }, raid.solids); }
+    this.lost = this.watch || this.seen ? 0 : this.lost + dt;
     if (this.role === 'Shield') { this.open = Math.max(0, this.open - dt); rig.guard = this.open > 0 ? 0 : 1; }
     this.healing = null; let speed = this.speed, aim = 0;
     if (this.watch) speed = this.watch.update(this, raid, dt, this.seen);
@@ -167,7 +168,7 @@ export class Enemy {
     const facing = this.watch ? this.watch.gaze : this.mode === 'enter' || (!this.seen && real > 0.5) ? Math.atan2(this.vx, this.vz) : Math.atan2(dx, dz); 
     const quick = this.role === 'Boss' ? this.salvo ? 1.9 : 5 : this.role === 'Shield' ? 1.7 : this.watch ? 4 : 8; this.turning += (angle(this.yaw, facing) * quick - this.turning) * (1 - Math.exp(-dt * quick * 3.6)); this.yaw += this.turning * dt; // a turn gathers speed and runs out
     this.crouch += ((this.wantCrouch && this.mode === 'hide' ? 1 : 0) - this.crouch) * (1 - Math.exp(-dt * 10));
-    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), pose: Pose = { vx: this.vx * c - this.vz * s, vz: this.vx * s + this.vz * c, crouch: this.crouch, pitch: 0, aim, sprint: 0, reload: 0, roll: 0, throwing: this.role === 'Boss' ? (this.mode === 'wind' ? Math.min(1, this.windup * 1.5) : Math.min(1, this.swing)) : 0, strike: this.role === 'Boss' ? 0 : this.swing, dt };
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), pose: Pose = { vx: this.vx * c - this.vz * s, vz: this.vx * s + this.vz * c, crouch: this.crouch, pitch: 0, aim, sprint: this.watch && speed > 3 && real > 2 ? 0.7 : 0, reload: 0, roll: 0, throwing: this.role === 'Boss' ? (this.mode === 'wind' ? Math.min(1, this.windup * 1.5) : Math.min(1, this.swing)) : 0, strike: this.role === 'Boss' ? 0 : this.swing, dt };
     rig.root.position.set(this.x, this.body === 'Ohm' ? 0.42 + Math.sin(raid.time * 1.7) * 0.12 : 0, this.z); rig.root.rotation.y = this.yaw; rig.update(pose);
   }
 

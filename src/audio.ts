@@ -59,12 +59,15 @@ class Sound {
   /** Near death the music sinks under water, 0 to 1. */
   private low = 0;
   dull(k: number) { k = Math.round(k * 12) / 12; if (k === this.low) return; this.low = k; this.mood(); }
+  /** The alarm of a base, 0 to 1. */
+  private wail = 0;
+  siren(k: number) { if (k === this.wail) return; this.wail = k; this.mood(); }
   private mood() {
     const c = this.ctx; if (!c) return; const t = c.currentTime;
-    const raid = this.song === 'raid', open = !raid || this.hot, want: [Loop, number, number][] = [['music-base', this.song === 'base' ? 1.6 : 0, 0.4], ['music-raid', raid ? (this.hot ? 1 + this.rush * 0.45 : 0.6) : 0, this.hot ? 0.05 : 0.45], ['wind', this.place === 'open' ? 0.3 : 0, 0.17], ['room', this.place === 'room' ? 0.32 : 0, 0.17]];
+    const raid = this.song === 'raid', open = !raid || this.hot, want: [Loop, number, number][] = [['music-base', this.song === 'base' ? 1.6 : 0, 0.4], ['music-raid', raid ? (this.hot ? 1 + this.rush * 0.45 : 0.6) : 0, this.hot ? 0.05 : 0.45], ['wind', this.place === 'open' ? 0.3 : 0, 0.17], ['room', this.place === 'room' ? 0.32 : 0, 0.17], ['siren', this.wail * 0.3, this.wail ? 0.12 : 0.5]];
     for (const [name, v, tau] of want) {
       const music = name.startsWith('music'); if (!this.running.has(name) && v > 0) this.start(name, music ? this.tone : this.bus); const r = this.running.get(name); if (!r) continue;
-      r.gain.gain.setTargetAtTime(v, t, tau); if (music && !v) { this.running.delete(name); r.src.stop(t + 3); }
+      r.gain.gain.setTargetAtTime(v, t, tau); if ((music || name === 'siren') && !v) { this.running.delete(name); r.src.stop(t + 3); }
     }
     this.tone.frequency.setTargetAtTime(open ? 20000 * Math.pow(0.028, this.low) : 1100, t, open && !this.low ? 0.05 : 0.45);
   }

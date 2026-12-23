@@ -102,7 +102,7 @@ function land(spec: RaidSpec) {
 }
 /** Somebody is fighting: the game can stop, and stops by itself when they look away. */
 const busy = () => (screen === 'raid' && !!raid && !raid.ride) || (screen === 'drive' && !!convoy);
-function pause(on: boolean) { if (!busy()) return; paused = on; if (on) input.unlock(); overlay = on ? `<section class="pause"><h1>Paused</h1>${settingsBody(s)}<div class="ways"><button class="btn ghost" data-act="retreat">${convoy ? 'Skip the ride' : raid!.stock ? 'Give up the base' : raid!.night ? 'End the shift here' : 'Retreat, keep half the loot'}</button><button class="btn big gold" data-act="resume">Resume</button></div></section>` : ''; draw(); }
+function pause(on: boolean) { if (!busy()) return; paused = on; if (on) { input.unlock(); sound.siren(0); } overlay = on ? `<section class="pause"><h1>Paused</h1>${settingsBody(s)}<div class="ways"><button class="btn ghost" data-act="retreat">${convoy ? 'Skip the ride' : raid!.stock ? 'Give up the base' : raid!.night ? 'End the shift here' : 'Retreat, keep half the loot'}</button><button class="btn big gold" data-act="resume">Resume</button></div></section>` : ''; draw(); }
 if (touch) { touchControls(hud.el, input, () => pause(true)); const away = () => { if ((document.hidden || upright()) && busy() && !paused) pause(true); }; document.addEventListener('visibilitychange', away); addEventListener('resize', away); }
 input.onUnlock = () => { if (busy()) pause(true); };
 

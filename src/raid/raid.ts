@@ -34,6 +34,7 @@ import { Entrance } from './entrance';
 import type { Arrival } from './convoy';
 import { DROP, Flight, LIFTOFF } from './flight';
 import { Mine, Shield } from './gadgets';
+import { Sirens } from '../gfx/siren';
 import { noise, post, prey } from './patrol';
 import { char, jobOf, Prop } from './props';
 import { groundAt, pushOut, rayCapsule, raySphere, rayWorld, stride, type Solid } from './world';
@@ -55,7 +56,7 @@ export interface Step { id: string; verb: string; text: string; count: string; h
 type Find = 'res' | 'ammo' | 'gold' | 'part';
 /** Gun parts in a base; together they are a gun. */
 const PARTS = 3;
-export interface RoomState { room: Room; state: 'idle' | 'fight' | 'clear'; wave: number; queue: { role: Role; level: number }[]; next: number; looted: boolean; seen: boolean; props: Prop[]; /** What is in each small crate, null once it is open. */ stash: (Find | null)[]; /** The room's job is done, or it has none. */ done: boolean; /** Seconds until the machine blows, or -1. */ overload: number; /** Help the mutants can still call while the job is open. */ help: number }
+export interface RoomState { room: Room; state: 'idle' | 'fight' | 'clear'; wave: number; queue: { role: Role; level: number }[]; next: number; looted: boolean; seen: boolean; props: Prop[]; /** What is in each small crate, null once it is open. */ stash: (Find | null)[]; /** The room's job is done, or it has none. */ done: boolean; /** Seconds until the machine blows, or -1. */ overload: number; /** Help the mutants can still call while the job is open. */ help: number; /** The red lamps of a room with a crew, and seconds until the alarm stops by itself. */ sirens: Sirens | null; alarm: number }
 
 const PLATES: Record<Role, string[]> = { Grunt: ['#5f7a4a', '#8792b0', '#3a4058'], Flusher: ['#a8323a', '#5c6474', '#2a2f3e'], Support: ['#dfe5f2', '#3f9a6a', '#4a5470'], Sniper: ['#8a6a3a', '#4a5470', '#c9b27a'], Shield: ['#e8591c', '#5c6882', '#77829c'], Bomber: ['#ffc21a', '#262a3a', '#d92f2a'], Splitter: ['#e8457a', '#6b5a8c', '#5fa3ab'], Imp: ['#e8457a', '#e8e2d2', '#6b5a8c'], Boss: ['#ff8a1f', '#5c6474', '#ffd23c'] };
 /** What the job in a room asks for. */
@@ -91,7 +92,7 @@ export class Raid {
 
   constructor(readonly spec: RaidSpec, private s: GameState, private pipe: Pipeline, private input: Input, readonly hud: Hud) {
     this.rig = new Rig('hero', lookOf(s)); this.arms = new Arms(lookOf(s)); this.suit = gear(s); this.level = playerLevel(s); if (spec.night) { this.night = new NightShift(this, spec.night); this.lives = 0; } if (s.taught && !atHome(spec)) this.coach = new Coach(s.taught); const hp = maxHealth(s), sta = maxStamina(s);
-    this.owner = factionOf(spec); this.rooms = spec.rooms.map((r, i) => ({ room: buildRoom(r, i, spec.seed, this.owner), state: r.waves.length || r.mood ? 'idle' : 'clear', wave: 0, queue: [], next: 0, looted: false, seen: i === 0, props: [], stash: [] as (Find | null)[], done: !r.goal, overload: -1, help: 9 }));
+    this.owner = factionOf(spec); this.rooms = spec.rooms.map((r, i) => ({ room: buildRoom(r, i, spec.seed, this.owner), state: r.waves.length || r.mood ? 'idle' : 'clear', wave: 0, queue: [], next: 0, looted: false, seen: i === 0, props: [], stash: [] as (Find | null)[], done: !r.goal, overload: -1, help: 9, sirens: null, alarm: 0 })); for (const r of this.rooms) if (r.room.spec.mood && r.room.spec.waves.length) r.sirens = new Sirens(r.room);
     for (const r of this.rooms) r.stash = r.room.stash.map(() => { const x = Math.random(); return x < 0.5 ? 'res' : x < 0.85 ? 'ammo' : 'gold'; }); this.hideParts();
     for (const r of this.rooms) r.props = r.room.props.map(x => new Prop(x, r.room, mutant('Grunt', Math.min(5, spec.level)).health * (x.kind === 'cooler' ? 14 : 1.4)));
     const extra: Solid[] = [];
@@ -171,7 +172,7 @@ export class Raid {
     if (this.night) { const r = this.room, n = this.night, calm = n.calm; return { id: calm ? 'calm' : 'night', verb: '', text: calm ? `Wave ${r.wave} is coming` : `Wave ${r.wave}`, count: calm ? `${Math.ceil(r.next)} s` : `${this.left} left`, how: calm && r.wave > 1 ? 'Spend your scrap at the machines' : n.night.rule.text, at: 0, of: 1 }; }
     const r = this.room, { part, core } = this.job, parts = r.props.filter(x => x.kind === 'cooler'), up = parts.filter(x => !x.dead).length, boss = this.enemies.find(e => e.role === 'Boss' && !e.dead);
     const crew = r.room.spec.mood ? this.alive : 0; if (crew) { // doors open, somebody about: fight, sneak or walk on
-      const verb = r.looted ? 'Enter' : 'Open', count = `${crew} left`; return this.hot ? { id: 'seen', verb, text: 'They have seen you', count, how: 'Fight, or run for the marked door', at: 0, of: 1 } : { id: 'sneak', verb, text: r.room.spec.mood === 'yard' ? 'Cross the yard' : 'They have not seen you', count, how: touch ? 'Take them down from behind, or slip past' : 'Crouch and take them down from behind, or slip past', at: 0, of: 1 };
+      const verb = r.looted ? 'Enter' : 'Open', count = `${crew} left`; return this.hot ? { id: 'seen', verb, text: 'They have seen you', count, how: 'Fight, or run for the marked door', at: 0, of: 1 } : r.alarm > 0 ? { id: 'alarm', verb, text: 'Alarm! They are looking for you', count, how: 'Stay out of sight until it stops', at: 0, of: 1 } : { id: 'sneak', verb, text: r.room.spec.mood === 'yard' ? 'Cross the yard' : 'They have not seen you', count, how: touch ? 'Take them down from behind, or slip past' : 'Crouch and take them down from behind, or slip past', at: 0, of: 1 };
     }
     const last = !!r.room.haul, chest = !!r.room.chest && !!this.cur, plan = [...(parts.length ? ['shoot', 'run'] : []), ...(this.cur && !r.room.spec.mood ? ['clear'] : []), ...(chest ? ['chest'] : []), last ? 'haul' : 'door'];
     const now = r.state === 'fight' ? !r.done ? r.overload >= 0 ? 'run' : 'shoot' : 'clear' : r.state === 'clear' && this.cur && !r.looted ? 'chest' : last ? 'haul' : 'door', rooms = this.rooms.length - 1, done = this.rooms.slice(1).filter(x => x.state === 'clear').length;
@@ -261,6 +262,21 @@ export class Raid {
     if (mood) { r.state = 'clear'; this.cleared++; if (!r.room.chest) r.looted = true; return; }
     r.state = 'fight'; r.wave = 0; this.queueWave(r); sound.play('alarm'); sound.play('lock');
   }
+  /** Where it happened that set off the alarm. */ readonly alarmAt = { x: 0, z: 0 };
+  alarmIn(room: Room) { return this.rooms[room.index].alarm; }
+  /** Somebody was killed: the sirens go, and the whole crew runs about looking for who did it. */
+  raiseAlarm(room: Room, at: { x: number; z: number }) {
+    const r = this.rooms[room.index]; if (!r.sirens || !this.enemies.some(e => !e.dead && e.room === room)) return; r.alarm = T.patrol.alarm; this.alarmAt.x = at.x; this.alarmAt.z = at.z;
+  }
+  /** Shots and bangs keep it going. */
+  stir() { const r = this.room; if (r.alarm > 0) r.alarm = T.patrol.alarm; }
+  /** Counts it down while nobody sees the hero; then everybody goes back to the beat. */
+  private updateAlarm(dt: number) {
+    this.rooms.forEach((r, i) => {
+      if (r.alarm > 0) { const crew = this.enemies.filter(e => !e.dead && e.room === r.room); if (crew.some(e => e.onto)) this.stir(); for (const e of crew) if (e.lost > 3.5) e.settle(); /* cannot find them any more, so it goes and looks */ r.alarm -= dt; if (!crew.length || i !== this.cur) r.alarm = 0; else if (r.alarm <= 0) { r.alarm = 0; for (const e of crew) e.settle(); this.hud.toast('The alarm is off. They gave up', 'good', 2.2); } }
+      r.sirens?.set(Math.min(1, r.alarm * 1.5), this.time);
+    }); sound.siren(this.room.alarm > 0 ? T.patrol.alarm - this.room.alarm < 3 ? 1 : 0.6 : 0);
+  }
   /** One of a crew that knew nothing has noticed the hero. */
   spotted(e: Enemy) { this.hear('spawn', e.x, e.z); if (!this.hot) sound.play('alarm', 0, 0, 1, 0, 0.5); }
   /** Up close, from behind. */
@@ -286,7 +302,7 @@ export class Raid {
   get left() { const r = this.room; return this.alive + r.queue.length + (this.night ? 0 : r.room.spec.waves.slice(r.wave).reduce((a, w) => a + w.reduce((x, u) => x + u.count, 0), 0)); }
 
   private updateRooms(dt: number) {
-    const p = this.player;
+    const p = this.player; this.updateAlarm(dt);
     if (p.alive) this.rooms.forEach((r, i) => { const dx = p.x - r.room.x, dz = p.z - r.room.z; let far = 0; for (let k = 0; k < 6; k++) { const n = sideDir(k); far = Math.max(far, dx * n.x + dz * n.z); } if (i !== this.cur && far < APOTHEM - 2) this.enterRoom(i); });
     const r = this.room;
     if (r.state === 'fight') {
@@ -417,7 +433,7 @@ export class Raid {
     if (p.alive && this.state === 'play' && !this.last && r.state === 'fight' && r.done && !r.queue.length && r.wave >= r.room.spec.waves.length && !this.alive) this.endFight(e);
     if (iced) { this.debris.burst(mid, 14, ['#9fe6ff', '#dff7ff', '#4ab4ea'], 5); this.fx.shell(mid, 0.3, 3, 0.4, '#8fe8ff', 2); sound.play('frost'); this.blast(new THREE.Vector3(mid.x, mid.y, mid.z), 3, e.maxHp * 0.8, e); } else this.debris.burst(mid, e.role === 'Boss' ? 20 : 6, PLATES[e.role], 4.2, { x: dir.x * 0.4, z: dir.z * 0.4 });
     if (r.room.spec.mood && e.room === r.room) { // out of the fight and into the calm again
-      if (e.watch) { this.xp += R.xpPerKill[e.role] * 0.5 * this.scaleXp; this.orb(e.x, 1, e.z, 'gold', 1, true); this.hud.toast('They never saw you', 'good', 1.6); } if (!this.alive) { this.hud.banner('Area clear', 'Nobody left to raise the alarm'); sound.play('clear'); }
+      if (e.watch && !r.alarm) { this.xp += R.xpPerKill[e.role] * 0.5 * this.scaleXp; this.orb(e.x, 1, e.z, 'gold', 1, true); this.hud.toast('They never saw you', 'good', 1.6); } if (!this.alive) { this.hud.banner('Area clear', 'Nobody left to raise the alarm'); sound.play('clear'); }
     }
     if (byGuard) { this.xp += R.xpPerKill[e.role] * 0.5; this.hear('kill', e.x, e.z); this.fx.stain(e.x, e.z, 0.7 * e.scale, '#1d6b34'); return; }
     this.kills++; this.night?.killed(e, head); this.relief = 1.25; if (head) this.headshots++; this.chain(R.xpPerKill[e.role] * (1 + 0.5 * (e.level - 1)) * (e.def?.champ ? T.mutants.champion.xp : 1)); this.hear('kill', e.x, e.z);
@@ -628,14 +644,14 @@ export class Raid {
   }
   private updateLight(dt: number, snap = false) {
     const t = this.room.room.theme, pad = this.room.room.open, r = this.room.room, p = this.player, u = this.pipe.look.uniforms, k = snap ? 1 : 1 - Math.exp(-dt * 3), c = new THREE.Color();
-    this.sun.color.lerp(c.set(t.light), k); const dim = !this.night ? 1 : this.night.rule === 'dark' ? 0.3 : 0.72; this.sun.intensity += (dim * (pad ? 3.3 : this.owner.id === 'home' ? 2.9 : r.spec.goal ? 2.1 : 2.5) - this.sun.intensity) * k; this.hemi.color.lerp(c.set(t.fill).lerp(new THREE.Color('#ffffff'), 0.55), k); this.hemi.groundColor.lerp(c.set(t.fill), k); this.hemi.intensity = (pad ? 1.25 : 1.05) * dim; this.lamp.color.lerp(c.set(t.accent), k); this.lamp.position.set(r.x, 6, r.z); this.lamp.intensity = pad ? 0 : !r.spec.goal ? 55 : this.room.overload >= 0 ? 190 + Math.sin(this.time * 24) * 90 : this.room.done ? 60 : 110; this.flash.intensity *= Math.exp(-dt * 26);
+    this.sun.color.lerp(c.set(t.light), k); const dim = !this.night ? 1 : this.night.rule === 'dark' ? 0.3 : 0.72; this.sun.intensity += (dim * (1 - Math.min(1, this.room.alarm) * 0.55) * (pad ? 3.3 : this.owner.id === 'home' ? 2.9 : r.spec.goal ? 2.1 : 2.5) - this.sun.intensity) * k; this.hemi.color.lerp(c.set(t.fill).lerp(new THREE.Color('#ffffff'), 0.55), k); this.hemi.groundColor.lerp(c.set(t.fill), k); this.hemi.intensity = (pad ? 1.25 : 1.05) * dim; this.lamp.color.lerp(c.set(t.accent), k); const red = Math.min(1, this.room.alarm), turn = this.time * 3.4; if (red) { this.lamp.color.lerp(c.set('#ff1a10'), red); env.uEnvAccent.value.lerp(c, red * 0.5); } this.hemi.intensity *= 1 - red * 0.5; this.lamp.position.set(red ? p.x + Math.cos(turn) * 7 : r.x, red ? 3.6 : 6, red ? p.z + Math.sin(turn) * 7 : r.z); this.lamp.intensity = red ? (pad ? 170 : 90) * red * (0.6 - 0.4 * Math.cos(turn * 1.6)) : pad ? 0 : !r.spec.goal ? 55 : this.room.overload >= 0 ? 190 + Math.sin(this.time * 24) * 90 : this.room.done ? 60 : 110; this.flash.intensity *= Math.exp(-dt * 26);
     this.sun.position.set(p.x - 9, 24, p.z + 7); this.sun.target.position.set(p.x, 0, p.z); (u.uFog.value as THREE.Color).lerp(c.set(t.fog), k); u.uFogNear.value += ((pad ? 45 : 14) - u.uFogNear.value) * k; u.uFogFar.value += ((pad ? 260 : 58) - u.uFogFar.value) * k; u.uFine.value = 1; u.uAiry.value = 0; u.uFogMax.value += ((pad ? 0.85 : 0.42) - u.uFogMax.value) * k; u.uSkyTop.value.set(this.owner.land.skyTop); u.uSkyLow.value.set(this.owner.land.skyLow);
     env.uEnvAccent.value.lerp(c.set(t.accent), k); env.uEnvLamp.value.lerp(c.set(t.light), k); env.uEnvSky.value.lerp(c.set(pad ? '#6b9eff' : t.fill).lerp(new THREE.Color(this.owner.land.skyLow), pad && this.owner.id !== 'home' ? 0.45 : 0), k); env.uEnvGround.value.lerp(c.set(pad ? this.owner.land.bounce : t.floor), k); (this.air.material as THREE.ShaderMaterial).uniforms.uTime.value = this.time;
     this.hurtK *= Math.exp(-dt * 2.6); u.uHurt.value = Math.min(1, this.hurtK * 0.45 + u.uBeat.value * this.dying * 0.22); u.uRage.value = damp(u.uRage.value, p.rage > 0 ? 0.8 : 0, 6, dt); u.uGrey.value = damp(u.uGrey.value, p.alive ? (1 - this.warp) * 0.45 : 0.85, 5, dt / this.warp);
   }
 
   update(dt: number) {
-    sound.space(this.room.room.open ? 'open' : 'room'); sound.heat(!this.ride && !!this.hot && !this.night?.calm && this.state !== 'over', streakStep(this.streak.n) / STREAK.steps.length);
+    sound.space(this.room.room.open ? 'open' : 'room'); sound.heat(!this.ride && (!!this.hot || this.room.alarm > 0) && !this.night?.calm && this.state !== 'over', streakStep(this.streak.n) / STREAK.steps.length);
     if (this.ride) { if (this.dying) this.updateDying(dt); this.time += dt; const done = this.ride.update(dt); this.fx.update(dt); this.updateLight(dt); if (done) { if (this.ride.kind === 'arrive') { this.away = this.ride.t - LIFTOFF; this.begin(); } else this.land(); } return; }
     if (this.entrance) { const p = this.player, b = this.entrance.boss; if (this.entrance.update(dt)) { this.debris.update(dt); this.updateLight(dt); this.sun.position.set(b.x - 9, 24, b.z + 7); this.sun.target.position.set(b.x, 0, b.z); } else { this.curtain(); p.yaw = Math.atan2(b.x - p.x, b.z - p.z); p.pitch = 0; p.safe = Math.max(p.safe, this.time + 1); this.updateCamera(1, true); } return; }
     if (this.choice) { this.updateChoice(dt); this.hud.choosing(); return; }
@@ -660,7 +676,7 @@ export class Raid {
 
   /** The raid is decided. Whoever is still standing gets a ride home first. */
   end(win: boolean) {
-    if (this.state === 'over' || this.state === 'ride') return; this.curtain(); this.won = win; this.seconds = this.time - this.began; if (atHome(this.spec) || !this.player.alive) this.finish(win); else { this.hud.fade(false, 0.1); this.board('pickup'); }
+    if (this.state === 'over' || this.state === 'ride') return; this.curtain(); sound.siren(0); this.won = win; this.seconds = this.time - this.began; if (atHome(this.spec) || !this.player.alive) this.finish(win); else { this.hud.fade(false, 0.1); this.board('pickup'); }
   }
   private finish(win: boolean) {
     this.state = 'over'; const keep = win || this.night ? 1 : R.retreatKeep, loot: Cost = {}; if (win) { for (const d of this.drops) this.found.push(d.item); this.xp += R.xpWin * this.scaleXp; if (!this.spec.drill) this.loot.gold = (this.loot.gold ?? 0) + T.economy.goldPerRaid * (this.spec.rival || this.spec.defend ? 2 : 1); }
@@ -668,6 +684,6 @@ export class Raid {
     this.result = { name: this.spec.name, win, drill: this.spec.drill, rival: this.spec.rival, defend: this.spec.defend, night: this.night ? { day: this.night.night.day, survived: this.night.survived, wave: this.rooms[1].wave } : undefined, deaths: R.resurrections - this.lives, xp: Math.round(this.xp), loot, weapons: this.found, kills: this.kills, headshots: this.headshots, streak: this.streak.best, seconds: Math.round(this.seconds), rooms: this.cleared }; this.onEnd(this.result);
   }
   dispose() {
-    for (const e of this.enemies) this.scene.add(e.rig.root); sound.slow(1); sound.dull(0); this.hud.stop(); this.fx.clear(); const u = this.pipe.look.uniforms; u.uDying.value = u.uBeat.value = u.uHurt.value = u.uRage.value = u.uGrey.value = u.uFrost.value = 0; release(this.scene);
+    for (const e of this.enemies) this.scene.add(e.rig.root); sound.slow(1); sound.dull(0); sound.siren(0); this.hud.stop(); this.fx.clear(); const u = this.pipe.look.uniforms; u.uDying.value = u.uBeat.value = u.uHurt.value = u.uRage.value = u.uGrey.value = u.uFrost.value = 0; release(this.scene);
   }
 }

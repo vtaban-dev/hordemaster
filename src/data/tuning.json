@@ -34,7 +34,7 @@
     "frostRadius": 11, "grenadeRadius": 6.5, "fireRadius": 4.5, "rageSplashRadius": 2.6, "rageSplashShare": 0.5,
     "shieldRadius": 3.8, "mineCount": 5, "mineScale": 4, "mineRadius": 2.8, "mineTrigger": 1.1, "damagePerPlayerLevel": 0.35
   },
-  "patrol": { "sight": 22, "sightLow": 13, "cone": 0.95, "rate": 0.85, "hearLow": 1.3, "hearWalk": 3.2, "hearRun": 8, "walk": 1.7, "shout": 16, "shot": 12, "blast": 22, "witness": 8, "reach": 2.3, "ambush": 2.5, "rest": 4 },
+  "patrol": { "sight": 22, "sightLow": 13, "cone": 0.95, "rate": 0.85, "hearLow": 1.3, "hearWalk": 3.2, "hearRun": 8, "walk": 1.7, "shout": 16, "shot": 12, "blast": 22, "witness": 8, "reach": 2.3, "ambush": 2.5, "rest": 4, "alarm": 13, "run": 4.4, "startle": 5, "body": 9 },
   "mutants": {
     "projectileSpeed": 34, "damageScale": 0.8, "damageGrowth": 0.38, "rivalGrowth": 0.5, "speedScale": 0.95,
     "meleeRange": 1.9, "meleeDamageScale": 1.6, "closeRange": 6, "maxChasers": 3,
