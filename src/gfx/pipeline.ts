@@ -50,7 +50,7 @@ class Depthful {
   target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
   private scene = new THREE.Scene(); private cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private mat = new THREE.ShaderMaterial({
-    depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms: { tColor: { value: null }, tInfo: { value: null }, uTan: { value: new THREE.Vector2() } }, defines: touch ? { RAYS: 6, STRIDE: 18, GROW: 1.3 } : { RAYS: 12, STRIDE: 30, GROW: 1.17 }, vertexShader: QUAD_VS,
+    depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms: { tColor: { value: null }, tInfo: { value: null }, uTan: { value: new THREE.Vector2() } }, defines: { RAYS: 6, STRIDE: 18, GROW: 1.3 }, vertexShader: QUAD_VS,
     fragmentShader: `uniform sampler2D tColor, tInfo; uniform vec2 uTan; varying vec2 vUv;
       vec3 at(vec2 uv, float d) { return vec3((uv * 2.0 - 1.0) * uTan, -1.0) * d; }
       void main() {
@@ -117,7 +117,9 @@ const ENLARGE = `uniform sampler2D tDiffuse; uniform vec2 uSize; varying vec2 vU
     gl_FragColor = vec4(clamp(sum / tot, min(min(f, g), min(k, l)), max(max(f, g), max(k, l))), 1.0);
   }`;
 
-/** About 2400 x 1350. */
+/** What a computer draws of the scene (about 2100 x 1200), of a lone figure close up, and the largest picture it enlarges that to: a laptop's whole screen. */
+const DESK = { play: 2.55e6, close: 3.2e6, screen: 6e6 };
+/** The largest picture a phone enlarges to, about 2400 x 1350. */
 const MOST_PIXELS = 3.2e6;
 /** A phone could draw every pixel of its screen, and would get hot doing it. It draws this many and enlarges them; a lone figure close up gets more, and a slow phone never goes below the last. */
 const COOL = { play: 1.5e6, close: 2.2e6, least: 0.7e6 };
@@ -147,7 +149,7 @@ export class Pipeline {
     this.renderer.info.autoReset = false;
     this.target = this.makeTarget(4, 4);
     this.look = new THREE.ShaderMaterial({
-      depthTest: false, depthWrite: false, defines: touch ? { TAPS: 2, SPREAD: '4.0' } : { TAPS: 4, SPREAD: '2.0' }, // two taps, each between four texels, read the same sixteen for a quarter of the traffic
+      depthTest: false, depthWrite: false, // two taps each way, each between four texels, read the same sixteen as four would for a quarter of the traffic
       uniforms: {
         tColor: { value: null }, tBloom: { value: null }, tInfo: { value: null }, uPx: { value: new THREE.Vector2() }, uTime: { value: 0 },
         uFog: { value: new THREE.Color('#223') }, uFogNear: { value: 20 }, uFogFar: { value: 90 }, uFogMax: { value: 0.8 },
@@ -199,8 +201,8 @@ export class Pipeline {
           }
           if (uDepthful > 0.5 && g.w > 0.01) {
             // depth-aware blur hides the half-size pass
-            vec4 sum = vec4(0.0); float tot = 0.0; vec2 mid = TAPS == 2 ? floor(vUv / (uPx * 2.0) + 0.5) * uPx * 2.0 : vUv;
-            for (int j = 0; j < TAPS; j++) for (int i = 0; i < TAPS; i++) { vec2 u = mid + (vec2(float(i), float(j)) - float(TAPS - 1) * 0.5) * uPx * SPREAD; float wd = texture2D(tInfo, u).w, k = exp(-abs(wd - g.w) / (g.w * 0.03 + 0.02)); sum += texture2D(tDepthful, u) * k; tot += k; }
+            vec4 sum = vec4(0.0); float tot = 0.0; vec2 mid = floor(vUv / (uPx * 2.0) + 0.5) * uPx * 2.0;
+            for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) { vec2 u = mid + (vec2(float(i), float(j)) - 0.5) * uPx * 4.0; float wd = texture2D(tInfo, u).w, k = exp(-abs(wd - g.w) / (g.w * 0.03 + 0.02)); sum += texture2D(tDepthful, u) * k; tot += k; }
             sum /= max(tot, 1e-3); float lamp = smoothstep(1.0, 1.6, max(col.r, max(col.g, col.b)));
             col *= mix(mix(mix(vec3(0.20, 0.15, 0.36), vec3(0.62, 0.68, 0.9), uAiry), vec3(1.0), sum.a), vec3(1.0), lamp); col += sum.rgb;
           }
@@ -248,7 +250,7 @@ export class Pipeline {
   }
 
   private makeTarget(w: number, h: number) {
-    const t = new THREE.WebGLRenderTarget(w, h, { count: 2, type: THREE.HalfFloatType, samples: this.quality !== 'high' ? 0 : touch ? 2 : this.scale > 0.7 ? 4 : 0, /* a phone keeps every sample in memory, and moving memory is what makes it hot: two and the last pass look like four */ minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    const t = new THREE.WebGLRenderTarget(w, h, { count: 2, type: THREE.HalfFloatType, samples: this.quality === 'high' && (touch || this.scale > 0.7) ? 2 : 0, /* every sample is memory to move, and that is what makes a machine hot: two and the last pass look like four */ minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     t.textures[1].minFilter = t.textures[1].magFilter = THREE.NearestFilter;
     t.resolveDepthBuffer = false; // nobody reads the depth afterwards, and copying it out cost a phone a tenth of its picture
     return t;
@@ -261,9 +263,9 @@ export class Pipeline {
 
   resize() {
     // the screen always gets its own pixels; the scene is drawn with as many as the chip can shade, and enlarged
-    const high = this.quality === 'high', own = density(), most = Math.sqrt(MOST_PIXELS / (innerWidth * innerHeight)), cap = touch ? high ? 2.5 : 1.2 : high ? 2 : 1, area = innerWidth * innerHeight,
-      sharp = touch ? Math.min(own, cap, Math.max(Math.sqrt(COOL.least / area), Math.sqrt((this.fine ? COOL.close : COOL.play) / area) * this.scale)) : Math.min(this.fine ? Math.max(2, Math.min(own, cap)) : Math.min(own, cap), most) * this.scale;
-    this.renderer.setPixelRatio(touch ? Math.max(sharp, Math.min(own, most)) : sharp / this.scale);
+    const high = this.quality === 'high', own = density(), area = innerWidth * innerHeight, fit = (pixels: number) => Math.sqrt(pixels / area), cap = touch ? high ? 2.5 : 1.2 : high ? 2 : 1,
+      sharp = touch ? Math.min(own, cap, Math.max(fit(COOL.least), fit(this.fine ? COOL.close : COOL.play) * this.scale)) : Math.min(this.fine ? Math.max(2, Math.min(own, cap)) : Math.min(own, cap), fit(this.fine ? DESK.close : DESK.play)) * this.scale;
+    this.renderer.setPixelRatio(Math.max(sharp, touch ? Math.min(own, fit(MOST_PIXELS)) : Math.min(own, high ? own : cap, fit(DESK.screen))));
     this.renderer.setSize(innerWidth, innerHeight, false);
     this.look.uniforms.uLine.value = Math.max(0.7, Math.min(1.1, sharp * (touch ? 0.49 : 0.58))); // fewer pixels must not mean fatter ink
     const full = this.renderer.getDrawingBufferSize(new THREE.Vector2()), s = full.clone().multiplyScalar(sharp / this.renderer.getPixelRatio()).round();
