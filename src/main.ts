@@ -127,10 +127,11 @@ ui.addEventListener('input', e => { const t = e.target as HTMLInputElement, k = 
 let turning = false, turnX = 0; ui.addEventListener('pointerdown', e => { const t = (e.target as HTMLElement).closest('.turn'); if (t) { turning = true; turnX = e.clientX; t.setPointerCapture(e.pointerId); } }); for (const t of ['pointerup', 'pointercancel']) ui.addEventListener(t, () => { turning = false; }); ui.addEventListener('pointermove', e => { if (turning) { locker?.drag(e.clientX - turnX); turnX = e.clientX; } });
 
 /* ---------- base: mouse and fingers ---------- */
+/** The first finger on an empty glass is the primary one, so any finger still on the list when it lands is one whose lift never got reported. */
 let drag: { x: number; y: number; far: number } | null = null, pinch = 0; const fingers = new Map<number, { x: number; y: number }>(), apart = () => { const [a, b] = fingers.values(); return Math.hypot(a.x - b.x, a.y - b.y); };
 const skip = (e: Event) => { if (screen === 'raid' && raid?.entrance) { if (!paused && (e instanceof KeyboardEvent ? e.code === 'Space' || e.code === 'Enter' : touch)) raid.skip(); return; } if (screen === 'leave') leaving?.onEnd(true); else if (screen === 'raid' && raid?.ride) { raid.skip(); e.stopImmediatePropagation(); } };
 addEventListener('keydown', e => { if (!e.metaKey && !e.repeat) skip(e); }); canvas.addEventListener('mousedown', skip); addEventListener('pointerdown', e => { if (touch && raid?.entrance) skip(e); }, true);
-canvas.addEventListener('pointerdown', e => { sound.unlock(); if (screen === 'base') { fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size === 2) { drag = null; pinch = apart(); } else drag = { x: e.clientX, y: e.clientY, far: 0 }; canvas.setPointerCapture(e.pointerId); } });
+canvas.addEventListener('pointerdown', e => { sound.unlock(); if (screen === 'base') { if (e.isPrimary) fingers.clear(); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size === 2) { drag = null; pinch = apart(); } else drag = { x: e.clientX, y: e.clientY, far: 0 }; canvas.setPointerCapture(e.pointerId); } });
 canvas.addEventListener('pointermove', e => { if (screen !== 'base' || !base) return; const f = fingers.get(e.pointerId); if (f) { f.x = e.clientX; f.y = e.clientY; } if (fingers.size === 2) { const d = apart(); base.zoomBy((pinch - d) * 0.025); pinch = d; return; } if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.far += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY; if (drag.far > TAP) base.pan(dx, dy); } if (e.pointerType === 'touch') return; canvas.style.cursor = base.pointer(e.clientX, e.clientY) || base.placing ? 'pointer' : 'grab'; });
 /** A press that moves less than this is a click. */
 const TAP = touch ? 16 : 6;
@@ -161,14 +162,17 @@ function frame(dt: number) { if (picturesLate() && screen !== 'raid') draw();  p
 /* ---------- region map: wheel or two fingers zoom, dragging moves ---------- */
 let swept = 0; const onMap = (e: Event) => screen === 'base' && open === 'map' && !(e.target as HTMLElement).closest('.poster, .x');
 modal.addEventListener('wheel', e => { if (!onMap(e)) return; e.preventDefault(); /* or a trackpad would enlarge the whole page */ const by = Math.max(-120, Math.min(120, e.deltaMode ? e.deltaY * 30 : e.deltaY)); atlas?.zoomAt(e.clientX, e.clientY, Math.exp(-by * (e.ctrlKey ? 0.01 : 0.0022))); }, { passive: false });
-modal.addEventListener('pointerdown', e => { if (!onMap(e)) return; if (!fingers.size) swept = 0; fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size === 2) pinch = apart(); });
+modal.addEventListener('pointerdown', e => { if (e.isPrimary) { fingers.clear(); swept = 0; } if (!onMap(e)) return; fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size === 2) pinch = apart(); });
 addEventListener('pointermove', e => {
   const f = fingers.get(e.pointerId); if (!f || open !== 'map' || !atlas) return; const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY; swept += Math.abs(dx) + Math.abs(dy); if (swept <= TAP) return;
   atlas.pan(dx / fingers.size, dy / fingers.size); if (fingers.size === 2) { const [a, b] = fingers.values(), d = apart(); atlas.zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, d / Math.max(1, pinch), true); pinch = d; }
 });
 for (const t of ['pointerup', 'pointercancel'] as const) addEventListener(t, e => { fingers.delete(e.pointerId); });
 /** Letting go after a drag is not a tap on whatever lies under the finger. */
-modal.addEventListener('click', e => { if (open === 'map' && swept > TAP) { swept = 0; if (onMap(e)) e.stopPropagation(); } }, true);
+modal.addEventListener('click', e => {
+  if (!onMap(e)) return; if (swept > TAP) { swept = 0; e.stopPropagation(); return; }
+  const id = (e.target as HTMLElement).closest('.pin') ? '' : atlas?.under(e.clientX, e.clientY); if (id) modal.querySelector<HTMLElement>(`.pin[data-pin=${id}]`)?.click();
+}, true);
 
 /** Another window in front, or a still screen, needs no new pictures: a few seconds later the game stops drawing and goes quiet, and carries on where it was. */
 let stirred = performance.now(), handled = stirred; for (const t of ['resize', 'pointerdown', 'pointerup', 'keydown', 'wheel']) addEventListener(t, () => { stirred = handled = performance.now(); }, { passive: true });
