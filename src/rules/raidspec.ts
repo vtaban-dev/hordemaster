@@ -1,15 +1,16 @@
-import { GUARD_ROLES, NPC_BASES, T, type BuildingType, type Cost, type KinRole, type Mood, type NpcBase, type Role, type WaveUnit } from './data';
+import { GUARD_ROLES, NPC_BASES, T, type BuildingType, type Cost, type KinRole, type Mood, type NpcBase, type WaveUnit } from './data';
 import type { GameState } from './economy';
 import { DIRS, key, links } from './layout';
 import { pace } from './pace';
 import { hash, pick, rng } from './rng';
 
-export interface RoomSpec { type: BuildingType; q: number; r: number; links: { side: number; to: number }[]; waves: WaveUnit[][]; loot: Cost; /** What has to be done here besides fighting. `overload`: break the parts that keep the big machine in the middle calm, and it takes the room with it. */ goal?: 'overload'; /** What stands along the walls and takes scrap. */ machines?: MachineKind[]; mood?: Mood; /** Which corridors, where the mood is a maze. */ path?: Path }
+export interface RoomSpec { type: BuildingType; q: number; r: number; links: { side: number; to: number }[]; waves: WaveUnit[][]; loot: Cost; /** What has to be done here besides fighting. `overload`: break the parts that keep the big machine in the middle calm, and it takes the room with it. */ goal?: 'overload'; /** What stands along the walls and takes scrap. */ machines?: MachineKind[]; mood?: Mood; /** Which corridors, where the mood is a maze. */ path?: Path; /** An open field for two teams: both ends are the same. */ court?: boolean }
 import { pathOf, type Path } from './maze';
 import type { MachineKind, Night } from './night';
+import type { Match } from './match';
 import { BOSSES, CHAMPIONS, isBossBase, rivalBoss, type BossDef } from './bosses';
-export interface RaidSpec { name: string; faction: string; level: number; rooms: RoomSpec[]; seed: number; drill: boolean; rival: boolean; /** Somebody attacks the player's base; the hero stays and holds it. */ defend?: boolean; /** The daily Night Shift. */ night?: Night; /** Who comes with the last wave of the last room. */ boss?: BossDef }
-export const atHome = (s: RaidSpec) => s.drill || !!s.defend || !!s.night;
+export interface RaidSpec { name: string; faction: string; level: number; rooms: RoomSpec[]; seed: number; drill: boolean; rival: boolean; /** Somebody attacks the player's base; the hero stays and holds it. */ defend?: boolean; /** The daily Night Shift. */ night?: Night; /** Who comes with the last wave of the last room. */ boss?: BossDef; /** Two teams of four. */ match?: Match; /** Whose sign hangs there, where `faction` says something else. */ clan?: string }
+export const atHome = (s: RaidSpec) => s.drill || !!s.defend || !!s.night || !!s.match;
 
 function roomLoot(type: BuildingType, level: number): Cost {
   const x = Math.round(T.raid.lootPerRoomBase * Math.pow(T.raid.lootLevelGrowth, level - 1));
@@ -94,22 +95,23 @@ export function revengeSpec(b: NpcBase, seed: number): RaidSpec {
 }
 
 const NAMES = ['Rustjaw', 'Lady Bolt', 'Old Smelter', 'Kessel', 'Doc Marrow', 'The Accountant', 'Grin', 'Mother Clamp', 'Pike', 'Vulture', 'Sister Diesel', 'Moss'];
+/** How far along a mutant of this kind should be against a player of this level. Slower than the player: levels come fast, the guns and armor to go with them do not. */
+const META = { Grunt: 10, Flusher: 20, Support: 30, Sniper: 40 };
+export const fitting = (level: number, role: keyof typeof META) => Math.max(1, Math.min(5, Math.round((1 + (level - 1) * T.mutants.rivalGrowth) * 10 / META[role])));
 /** Stand-ins for other players: fresh horde masters around the player's level. */
 export function rivalBases(playerLevel: number, seed: number): NpcBase[] {
   const r = rng(seed * 104729 + 7);
   return [0, 1, 2].map(i => {
     const level = Math.max(1, playerLevel - 1 + i);
-    // slower than the player's level: levels come fast, the guns and armor to go with them do not
-    const might = 1 + (level - 1) * T.mutants.rivalGrowth, lv = (meta: number) => Math.max(1, Math.min(5, Math.round((might * 10) / meta)));
     const count = 2 + Math.min(3, Math.floor(level / 3)) + (i === 2 ? 1 : 0);
     const wave = (hard: number): WaveUnit[] => {
-      const out: WaveUnit[] = [{ role: 'Grunt', level: lv(10), count: 1 + Math.floor(r() * 2) }];
-      const extra: Role[] = level > 1 ? ['Flusher'] : [];
+      const out: WaveUnit[] = [{ role: 'Grunt', level: fitting(level, 'Grunt'), count: 1 + Math.floor(r() * 2) }];
+      const extra: (keyof typeof META)[] = level > 1 ? ['Flusher'] : [];
       if (level > 2) extra.push('Support');
       if (level > 3) extra.push('Sniper');
       if (extra.length && r() < 0.5 + hard * 0.2) {
         const role = pick(r, extra);
-        out.push({ role, level: lv(role === 'Flusher' ? 20 : role === 'Support' ? 30 : 40), count: 1 + (r() < 0.3 + level * 0.03 ? 1 : 0) });
+        out.push({ role, level: fitting(level, role), count: 1 + (r() < 0.3 + level * 0.03 ? 1 : 0) });
       }
       return out;
     };
@@ -130,5 +132,5 @@ export type Approach = 'buggy' | 'gunship';
 /** Where a base is on the road through the region; what the way there looks like depends on it. */
 export const placeOf = (s: RaidSpec) => s.rival ? s.level : NPC_BASES.findIndex(b => b.name === s.name);
 export function approach(s: RaidSpec): Approach | null {
-  if (s.drill || s.defend || s.night) return null; const at = placeOf(s); return at % 3 === 1 ? 'buggy' : at % 3 === 2 ? 'gunship' : null;
+  if (atHome(s)) return null; const at = placeOf(s); return at % 3 === 1 ? 'buggy' : at % 3 === 2 ? 'gunship' : null;
 }

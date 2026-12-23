@@ -24,8 +24,8 @@ export const FACTIONS: Record<FactionId, Faction> = {
 };
 /** The clan gives sign and landmark, the look gives everything else. */
 const dressed = (f: Faction, look: Look): Faction => ({ ...f, look, paint: look.paint, trim: look.trim, floor: look.floor.a, wall: look.wall.a, light: look.light, land: { ...f.land, ...look.land } });
-export function factionOf(s: RaidSpec): Faction { const f = clanOf(s); return f.id === 'home' ? f : dressed(f, LOOKS[lookOf(s.name, s.rival)]); }
-function clanOf(s: RaidSpec): Faction { return FACTIONS[s.drill || s.defend || s.night ? 'home' : s.rival ? 'rival' : s.faction.startsWith('Mecha') ? 'mecha' : s.faction.startsWith('Plasma') ? 'plasma' : 'miners']; }
+export function factionOf(s: RaidSpec): Faction { const f = clanOf(s); return f.id === 'home' ? f : dressed(f, LOOKS[s.match?.look ?? lookOf(s.name, s.rival)]); }
+function clanOf(s: RaidSpec): Faction { return FACTIONS[s.drill || s.defend || s.night ? 'home' : s.rival ? 'rival' : (s.clan ?? s.faction).startsWith('Mecha') ? 'mecha' : (s.clan ?? s.faction).startsWith('Plasma') ? 'plasma' : 'miners']; }
 
 const H = Math.PI / 2, STEEL = '#8792b0', BONE = '#e6d8b8';
 /** What a visitor sees behind the pad: the gatehouse and the landmark of whoever lives there. The gate is on +X. */

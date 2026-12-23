@@ -8,9 +8,9 @@ export const PLANS: Plan[] = ['ring', 'spokes', 'lanes', 'bars', 'courts', 'pinw
 type Balance = 'half' | 'third' | 'mirror';
 
 /** Lays out one room. Angles follow the way in, side `from`. Nobody gets the better half: every piece has its twin. The caller drops what would stand in something's way. */
-export function arena(r: Rng, plan: Plan, from: number, inner = 5.4): Piece[] {
+export function arena(r: Rng, plan: Plan, from: number, inner = 5.4, /** For two teams at opposite ends: always turned by half a turn. */ ends = false): Piece[] {
   const own: Piece[] = [], put = (kind: Piece['kind'], x: number, z: number, rot: number, w: number) => own.push({ kind, x, z, rot, w }), u = (a: number, b: number) => a + r() * (b - a), polar = (a: number, d: number) => [Math.cos(a) * d, Math.sin(a) * d] as const;
-  const balance: Balance = plan === 'pinwheel' || plan === 'spokes' ? pick(r, ['third', 'half']) : plan === 'lanes' || plan === 'bars' ? pick(r, ['half', 'mirror']) : pick(r, ['half', 'third', 'mirror']), odd = () => pick(r, ['stack', 'gear', 'low'] as const);
+  const balance: Balance = ends ? 'half' : plan === 'pinwheel' || plan === 'spokes' ? pick(r, ['third', 'half']) : plan === 'lanes' || plan === 'bars' ? pick(r, ['half', 'mirror']) : pick(r, ['half', 'third', 'mirror']), odd = () => pick(r, ['stack', 'gear', 'low'] as const);
   switch (plan) {
     case 'spokes': { const a = u(0.2, 0.8); for (const k of balance === 'third' ? [0, 1] : [0, 1, 2]) { const at = a + k * Math.PI / 3, [x, z] = polar(at, u(9, 10.5)); put(k % 2 ? 'low' : 'wall', x, z, -at, u(3.4, 4.6)); const [p, q] = polar(at + 0.52, u(9, 12)); put(odd(), p, q, -at, 2.8); } break; }
     case 'lanes': { const z = u(5.8, 7.2); for (const x of [-7.4, 0, 7.4]) put(r() < 0.6 ? 'wall' : 'low', x + u(-0.8, 0.8), z, 0, u(3.6, 5)); for (const x of [-4, 4]) put(odd(), x, z + 5, 0, 2.8); put('low', 9.5, 0, Math.PI / 2, 3); break; }

@@ -22,7 +22,7 @@ export class Hud {
     this.el.hidden = true;
     this.el.innerHTML = `<canvas class="over"></canvas><div class="scope"></div>
       <div class="cross"><i></i><i></i><i></i><i></i><b></b></div><div class="mark"><i></i><i></i><i></i><i></i></div>
-      <div class="top"><div class="clock">${icon('clock')}${icon('machinery')}<span data-k="clock"></span></div></div><div class="step"><div class="pips" data-k="pips"></div><strong data-k="left"></strong><small data-k="how"></small></div>
+      <div class="top"><div class="clock"><b class="us" data-k="us"></b>${icon('clock')}${icon('machinery')}<span data-k="clock"></span><b class="them" data-k="them"></b></div></div><div class="step"><div class="pips" data-k="pips"></div><strong data-k="left"></strong><small data-k="how"></small></div>
       <div class="corner"><canvas class="map" width="380" height="380"></canvas><div class="lives" data-k="lives"></div></div><div class="perks" data-k="perks"></div><div class="streak" data-k="streak"><b></b><strong></strong><i></i></div>
       <div class="tally" data-k="tally"></div><div class="feed" data-k="feed"></div>
       <div class="vitals"><div class="skills" data-k="skills"></div><div class="bar hp"><i data-k="hpLag"></i><b data-k="hp"></b><span data-k="hpText"></span></div><div class="bar sta"><b data-k="sta"></b><span data-k="staText"></span></div></div>
@@ -73,7 +73,7 @@ export class Hud {
   mark(kind: 'hit' | 'head' | 'kill') { const m = this.el.querySelector('.mark')!; if (kind === 'hit' && this.marks > 0.12) return; m.className = 'mark'; void (m as HTMLElement).offsetWidth; m.className = `mark on ${kind}`; this.marks = 0.25; }
   kill(name: string, head: boolean) { const e = el('div', head ? 'head' : '', `${icon('skull')} ${esc(name)}${head ? ' <b>Headshot</b>' : ''}`); this.$.feed.prepend(e); this.feed.unshift({ el: e, t: 3.5 }); while (this.feed.length > 5) this.feed.pop()!.el.remove(); }
   hurtFrom(x: number, z: number) { this.hurts.push({ x, z, age: 0 }); if (this.hurts.length > 6) this.hurts.shift(); }
-  died(lives: number) { const d = this.$.death; d.classList.toggle('on', this.raid?.state === 'dead'); d.querySelector('p')!.textContent = lives > 0 ? `${lives} ${lives === 1 ? 'resurrection' : 'resurrections'} left` : lives === 0 ? 'Last life' : 'No resurrections left'; }
+  died(lives: number) { const d = this.$.death; d.classList.toggle('on', this.raid?.state === 'dead'); d.querySelector('p')!.textContent = this.raid?.match ? 'You are back in a moment' : lives > 0 ? `${lives} ${lives === 1 ? 'resurrection' : 'resurrections'} left` : lives === 0 ? 'Last life' : 'No resurrections left'; }
   number(p: THREE.Vector3, n: number | string, head: boolean) { this.nums.push({ p, text: typeof n === 'string' ? n : short(n), head, age: 0, dx: (Math.random() - 0.5) * 60 }); if (this.nums.length > 40) this.nums.shift(); }
   loot(res: Res | 'gold', n: number) { const t = this.tally[res] ??= { n: 0, at: 0 }; t.n += n; t.at = this.raid!.time; this.text('tally', ([...RES, 'gold'] as const).filter(k => this.tally[k]).map(k => `<div style="color:${RES_COLOR[k]}">${icon(k)}${short(this.tally[k]!.n + 0.5)}</div>`).join(''), true); }
   weapon() {
@@ -83,7 +83,7 @@ export class Hud {
 
   update(dt: number) {
     const r = this.raid!; const p = r.player, hp = p.hp / p.maxHp; this.marks -= dt;
-    this.text('clock', r.night ? String(r.night.scrap) : clock(r.clock)); this.el.classList.toggle('night', !!r.night); this.el.classList.toggle('hurry', !r.night && r.clock < 30); this.el.classList.toggle('defend', !!r.stock); this.el.classList.toggle('calm', !!r.room.room.spec.mood); this.steps();
+    this.text('clock', r.night ? String(r.night.scrap) : clock(r.clock)); this.el.classList.toggle('match', !!r.match); if (r.match) { this.text('us', String(r.match.us)); this.text('them', String(r.match.them)); } this.el.classList.toggle('night', !!r.night); this.el.classList.toggle('hurry', !r.night && r.clock < 30); this.el.classList.toggle('defend', !!r.stock); this.el.classList.toggle('calm', !!r.room.room.spec.mood); this.steps();
     this.text('lives', Array.from({ length: 3 }, (_, i) => `<i class="${i < r.lives ? 'on' : ''}">${icon('heal')}</i>`).join(''), true);
     this.$.hp.style.transform = `scaleX(${hp})`; this.$.hpLag.style.transform = `scaleX(${hp})`; this.text('hpText', `${Math.ceil(p.hp)}`); this.$.sta.style.transform = `scaleX(${p.sta / p.maxSta})`; this.text('staText', `${Math.floor(p.sta)}`);
     for (const s of this.skillEls) { const k = r.skills.find(x => x.id === s.id); if (!k) continue; const left = Math.max(0, k.ready - r.time); s.fill.style.transform = `scaleY(${left / k.cooldown})`; s.num.textContent = left > 0 ? String(Math.ceil(left)) : ''; s.el.classList.toggle('ready', left <= 0 && p.sta >= k.cost); }

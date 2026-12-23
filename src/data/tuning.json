@@ -18,6 +18,7 @@
     "dropChance": { "Grunt": 0.05, "Flusher": 0.2, "Support": 0.15, "Sniper": 0.3, "Shield": 0.2, "Bomber": 0.05, "Splitter": 0.15, "Imp": 0.02, "Boss": 1 },
     "chestWeaponChance": 0.35, "crateShare": 0.06, "ammoDropChance": 0.4,
     "retreatKeep": 0.5,
+    "match": { "goal": 20, "seconds": 180, "respawn": 4, "tough": 4, "bite": 2.05, "bitePerLevel": 0.14, "mateDamage": 0.45 },
     "defend": { "guards": 6, "guardDamage": 0.5, "grab": 0.022, "bang": 0.1, "plunder": 0.1 }
   },
   "player": {

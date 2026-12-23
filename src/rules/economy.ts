@@ -310,7 +310,7 @@ export function setGuards(s: GameState, b: Building, role: GuardRole, count: num
 }
 
 /* ---------- raids and quests ---------- */
-export interface RaidResult { name: string; win: boolean; drill: boolean; rival: boolean; xp: number; loot: Cost; weapons: WeaponItem[]; kills: number; headshots: number; /** Most kills in a row. */ streak: number; seconds: number; rooms: number; deaths: number; defend?: boolean; night?: { day: number; survived: number; wave: number } }
+export interface RaidResult { name: string; win: boolean; drill: boolean; rival: boolean; xp: number; loot: Cost; weapons: WeaponItem[]; kills: number; headshots: number; /** Most kills in a row. */ streak: number; seconds: number; rooms: number; deaths: number; defend?: boolean; night?: { day: number; survived: number; wave: number }; /** Team Fight: the score. */ match?: { us: number; them: number } }
 export interface RaidOutcome { levelBefore: number; levelAfter: number; scrapped: number; parts: ArmorPart[]; /** The guns that fitted in the racks. */ guns: WeaponItem[]; /** What the attackers got away with. */ lost?: Cost; /** Stars of this base now, and the ones that are new. */ stars?: { now: number; fresh: number }; /** Night Shift: gold for the waves, nights in a row, a new best. */ night?: { gold: number; row: number; record: boolean } }
 /** The night counts from its first finished wave on: closing the page after that does not bring it back. */
 export function clockIn(s: GameState, day: number) { if (s.night?.day !== day) s.night = { day, wave: 0, kills: 0, row: rowAfter(s.night, day), best: s.night?.best ?? 0 }; }
@@ -336,7 +336,7 @@ export function applyRaid(s: GameState, r: RaidResult): RaidOutcome {
       else { s.res.machinery += scrapValue(item); scrapped++; }
     }
     // a base taken for the first time and every rival hold a piece of armor; the rest only sometimes
-    const sure = r.rival || r.defend || !s.cleared[r.name] && !r.night, dice = rng(s.seed + s.nextId * 104729 + s.xp);
+    const sure = r.rival || r.defend || !s.cleared[r.name] && !r.night && !r.match, dice = rng(s.seed + s.nextId * 104729 + s.xp);
     if (r.win && (sure || dice() < T.armor.dropChance)) {
       const p = rollPart(dice, s.nextId++, playerLevel(s), isBossBase(r.name) ? 2 : 1);
       if (s.parts.length < partBag(s)) { s.parts.push(p); parts.push(p); } else { s.res.machinery += partScrap(p); scrapped++; }
@@ -352,6 +352,7 @@ export function applyRaid(s: GameState, r: RaidResult): RaidOutcome {
     return { levelBefore, levelAfter: playerLevel(s), scrapped, parts, guns, night: { gold, row, record: wave > had } };
   }
   if (r.defend) { const lost = r.win ? undefined : plunder(s); delete s.revenge; return { levelBefore, levelAfter: playerLevel(s), scrapped, parts, guns, lost }; }
+  if (r.match) return { levelBefore, levelAfter: playerLevel(s), scrapped, parts, guns };
   let stars: RaidOutcome['stars'];
   if (r.win && !r.rival && at >= 0) {
     const had = starsOf(s, r.name), now = had | earned(r), fresh = now & ~had; (s.stars ??= {})[r.name] = now; stars = { now, fresh }; s.res.gold += starCount(fresh) * STAR_GOLD;

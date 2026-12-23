@@ -319,7 +319,7 @@ export function sound(r: Room): boolean {
   return r.spec.links.every(l => { const n = sideDir(l.side); return reach(r.x + n.x * 14, r.z + n.z * 14, 1.6); }) && r.spawns.every(s => reach(s.x, s.z, 3.4)) && (!r.chest || reach(r.chest.x, r.chest.z, 2.2)) && (!r.haul || reach(r.haul.x, r.haul.z, 3.2)) && r.props.every(p => reach(p.solid.x, p.solid.z, 2.6));
 }
 function layRoom(spec: RoomSpec, index: number, seed: number, owner: Faction, stage?: number): Room {
-  const goal = spec.goal, enemy = owner.id !== 'home', pad = spec.type === 'pad', yard = spec.mood === 'yard', maze = spec.mood === 'maze', trench = maze && spec.path?.look === 'trench', bare = yard || trench, inward = spec.links[0]?.side ?? 0, open = pad || bare, t = themed(open ? 'pad' : spec.type, owner), rand = rng(seed * 31 + index * 977), style = owner.look, b = new Builder(spec.type, t, rand, owner.id, style?.cover, style?.wall), { shell, kit } = b; let nook: { x: number; z: number; a: number } | null = null;
+  const goal = spec.goal, enemy = owner.id !== 'home', pad = spec.type === 'pad', yard = spec.mood === 'yard' || !!spec.court, maze = spec.mood === 'maze', trench = maze && spec.path?.look === 'trench', bare = yard || trench, inward = spec.links[0]?.side ?? 0, open = pad || bare, t = themed(open ? 'pad' : spec.type, owner), rand = rng(seed * 31 + index * 977), style = owner.look, b = new Builder(spec.type, t, rand, owner.id, style?.cover, style?.wall), { shell, kit } = b; let nook: { x: number; z: number; a: number } | null = null;
   const { x, z } = roomCenter(spec.q, spec.r), walls: Solid[] = [], group = new THREE.Group(); group.position.set(x, 0, z);
   // flat side k faces 60k degrees; a 6-sided cylinder has its first corner on +Z, so turn it by zero to get corners at 30 + 60k
   const deck = new Kit(); if (style) deck.geo(FLOOR, { color: '#ffffff', panel: bare ? 0 : 0.12, gloss: bare ? 0.12 : style.floor.gloss ?? 0.6, at: [0, -0.2, 0] });
@@ -357,12 +357,13 @@ function layRoom(spec: RoomSpec, index: number, seed: number, owner: Faction, st
     } else { shell.box(SIDE - (link ? 0 : 1), 0.25, 1.3, { color: t.trim, at: [n.x * (APOTHEM + 0.5), link ? -0.1 : 2.25, n.z * (APOTHEM + 0.5)], rot: [0, rot, 0] }, 0.06); }
     if (link) b.reserve(n.x * (APOTHEM - 1), n.z * (APOTHEM - 1), 4.6);
   }
+  if (spec.court) { const n = sideDir(inward + 3); b.reserve(n.x * (APOTHEM - 1), n.z * (APOTHEM - 1), 4.6); }
   if (stage !== undefined) b.reserve(sideDir(stage).x * 8, sideDir(stage).z * 8, 4.6); // somebody stands at this wall to be looked at: nothing in the way
   const spawns: Spawn[] = [], pick = <T>(a: T[]) => a[Math.floor(rand() * a.length)];
   let core: THREE.Mesh | null = null, dock: ReturnType<typeof dropship> | null = null;
   if (yard) { // boxes on both sides of the lane from gate to gate, the derrick in the middle of it
     for (const [px, pz, rot, hx, hz, h] of dressPad(kit, { ...t, type: spec.type }, spec.links.map(l => l.side), rand, true)) b.solids.push(boxSolid(px, pz, rot, hx, hz, h));
-    b.derrick(); const a = (spec.links[0]?.side ?? 0) * Math.PI / 3, c = Math.cos(a), s = Math.sin(a), turn = rand() < 0.5 ? 1 : -1; for (const [u, v, r, color] of [[5.6, 3.4, 0.25, t.paint], [-5.4, -3.8, -0.2, '#4c6a9a'], [-1.4, 7.4, 1.4, '#8a94b0']] as const) if (!style || rand() < 0.4) b.container(c * u - s * v * turn, s * u + c * v * turn, -a + Math.PI / 2 + r, color);
+    b.derrick(); const a = (spec.links[0]?.side ?? 0) * Math.PI / 3, c = Math.cos(a), s = Math.sin(a), turn = rand() < 0.5 ? 1 : -1; for (const [u, v, r, color] of [[5.6, 3.4, 0.25, t.paint], [-5.4, -3.8, -0.2, '#4c6a9a'], [-1.4, 7.4, 1.4, '#8a94b0']] as const) if (!spec.court && (!style || rand() < 0.4)) b.container(c * u - s * v * turn, s * u + c * v * turn, -a + Math.PI / 2 + r, color);
   } else if (trench) nook = b.maze(inward, spec.links[1]?.side ?? (inward + 3) % 6, spec.path!, owner.land.rock);
   else if (open) {
     dock = dropship(b, group); for (const [px, pz, rot, hx, hz, h] of dressPad(kit, { ...t, type: spec.type }, spec.links.map(l => l.side), rand, false, !style)) b.solids.push(boxSolid(px, pz, rot, hx, hz, h));
@@ -411,12 +412,15 @@ function layRoom(spec: RoomSpec, index: number, seed: number, owner: Faction, st
       }
     }
     if (style && !maze) {
-      const all = arena(rand, pick(PLANS), inward, yard ? 6 : 5.4), fits = (p: { x: number; z: number }, r: number) => Math.max(...[0, 1, 2, 3, 4, 5].map(k => p.x * sideDir(k).x + p.z * sideDir(k).z)) < APOTHEM - r - 0.4 && b.clear(p.x, p.z, r + 1.1);
+      const all = arena(rand, pick(PLANS), inward, yard ? 6 : 5.4, spec.court), fits = (p: { x: number; z: number }, r: number) => Math.max(...[0, 1, 2, 3, 4, 5].map(k => p.x * sideDir(k).x + p.z * sideDir(k).z)) < APOTHEM - r - 0.4 && b.clear(p.x, p.z, r + 1.1);
       const set = new Set<object>(); let lows = 0;
-      const place = (p: (typeof all)[number]) => { const r = p.kind === 'wall' || p.kind === 'low' ? p.w / 2 + 0.3 : 1.7; if (!fits(p, r)) return false; if (p.kind === 'wall') b.wall(p.x, p.z, p.rot, p.w); else if (p.kind === 'stack') b.crates(p.x, p.z, p.rot); else if (p.kind === 'gear' && !yard) b.feature(p.x, p.z, p.rot); else b.low(p.x, p.z, p.rot, Math.min(3.6, p.w)); return true; };
+      const room = (p: (typeof all)[number]) => fits(p, p.kind === 'wall' || p.kind === 'low' ? p.w / 2 + 0.3 : 1.7), place = (p: (typeof all)[number]) => { if (!room(p)) return false; if (p.kind === 'wall') b.wall(p.x, p.z, p.rot, p.w); else if (p.kind === 'stack') b.crates(p.x, p.z, p.rot); else if (p.kind === 'gear' && !yard) b.feature(p.x, p.z, p.rot); else b.low(p.x, p.z, p.rot, Math.min(3.6, p.w)); return true; };
       // what does not fit at full length is tried shorter, before it is left out
-      for (const p of all) if (place(p) || (p.w > 2.4 && place({ ...p, w: 2.2 }))) { set.add(p); if (p.kind !== 'wall') lows++; }
-      for (let i = 0; i < 40 && (lows < 4 || set.size < 7); i++) { const q = find(6.5, 13, 1.5); if (q && place({ kind: 'low', x: q.x, z: q.z, rot: Math.round(rand() * 6) * Math.PI / 6, w: 2.6 })) { set.add(q); lows++; } }
+      if (spec.court) { // both ends the same: a piece stands with its twin or not at all
+        const pair = (p: (typeof all)[number]) => { const q = { ...p, x: -p.x, z: -p.z }; if (!room(p) || !room(q)) return false; place(p); place(q); set.add(p).add(q); if (p.kind !== 'wall') lows += 2; return true; };
+        for (let i = 0; i < all.length; i += 2) if (!pair(all[i])) pair({ ...all[i], w: 2.2 }); for (let i = 0; i < 60 && (lows < 6 || set.size < 10); i++) { const q = find(6.5, 13, 1.5); if (q) pair({ kind: i % 3 ? 'low' : 'wall', x: q.x, z: q.z, rot: Math.round(rand() * 6) * Math.PI / 6, w: 2.8 }); }
+      } else for (const p of all) if (place(p) || (p.w > 2.4 && place({ ...p, w: 2.2 }))) { set.add(p); if (p.kind !== 'wall') lows++; }
+      if (!spec.court) for (let i = 0; i < 40 && (lows < 4 || set.size < 7); i++) { const q = find(6.5, 13, 1.5); if (q && place({ kind: 'low', x: q.x, z: q.z, rot: Math.round(rand() * 6) * Math.PI / 6, w: 2.6 })) { set.add(q); lows++; } }
     }
     if (!maze && !style) {
     // Cover follows a plan: gates look down clear lanes with a barrier on either side, each closed wall has one piece of its trade, the corners alternate.
@@ -441,7 +445,7 @@ function layRoom(spec: RoomSpec, index: number, seed: number, owner: Faction, st
   if (goal) {
     const R = spec.type === 'chem' || spec.type === 'silo' ? 5.9 : 4.9; for (let i = 0; i < 3; i++) { const a = (inward + 1 + i * 2) * Math.PI / 3; spots.push({ kind: 'cooler', x: Math.cos(a) * R, z: Math.sin(a) * R, r: 0.72, h: 2.5 }); b.reserve(Math.cos(a) * R, Math.sin(a) * R, 0.9); }
   }
-  if (enemy && spec.waves.length) { // fuel in pairs, so that one lights the next
+  if (enemy && (spec.waves.length || spec.court)) { // fuel in pairs, so that one lights the next
     for (let i = 0; i < (goal ? 5 : 3); i++) { const p = find(7, 14, 0.4); if (!p) continue; for (const s of [-0.47, 0.47]) spots.push({ kind: 'barrel', x: p.x - Math.sin(p.a) * s, z: p.z + Math.cos(p.a) * s, r: 0.4, h: 1.15 }); b.reserve(p.x, p.z, 2.6); }
   }
   const stash: Room['stash'] = [];
