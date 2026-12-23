@@ -5,7 +5,7 @@ import {
 } from './data';
 import { gearOf, MAX_PART_LEVEL, PART_NAME, PART_SLOTS, partCost, partName, partScrap, partUpgrade, rollPart, type ArmorPart, type Look, type PartSlot } from './armor';
 import { fits, makeTerrain, type Placed } from './layout';
-import { makeWeapon, power, type WeaponItem } from './loot';
+import { makeWeapon, power, stats, type WeaponItem } from './loot';
 import { rivalBases } from './raidspec';
 import { rng } from './rng';
 import { nightGold, PRIZE_WAVE, rowAfter, type NightLog } from './night';
@@ -75,8 +75,11 @@ export const partBag = (s: GameState) => T.armor.bag + (levelOfType(s, 'armory')
 export const maxHealth = (s: GameState) => Math.round(healthAt(playerLevel(s)) * (1 + gear(s).healthBonus));
 export const maxStamina = (s: GameState) => Math.round(staminaAt(playerLevel(s)) * (1 + gear(s).staminaBonus));
 export const weaponSlots = (s: GameState) => gear(s).weaponSlots;
-/** Guns in the racks, on no slot, that beat the one in this slot, the best first. An empty slot is beaten by all of them. */
-export function betterGuns(s: GameState, slot: number) { const on = s.weapons.find(w => w.uid === s.equipped[slot]), than = on ? power(on) : 0; return s.weapons.filter(w => !s.equipped.includes(w.uid) && power(w) > than).sort((x, y) => power(y) - power(x)); }
+/** Kinds of guns, as the workshop shelves them. Only guns of one kind are compared: a shotgun is no better pistol. */
+export const GUN_KINDS: [id: string, name: string, has: string[]][] = [['pistol', 'Pistols', ['Pistol']], ['smg', 'SMGs', ['SMG']], ['shotgun', 'Shotguns', ['Shotgun']], ['rifle', 'Rifles', ['Assault Rifle', 'Rifle', 'Machine Gun']]];
+export const sameKind = (a: WeaponItem, b: WeaponItem) => { const of = (w: WeaponItem) => GUN_KINDS.findIndex(k => k[2].includes(stats(w).cls)); return of(a) === of(b); };
+/** Guns in the racks, on no slot, of the same kind as the one in this slot and stronger, the best first. An empty slot is beaten by all of them. */
+export function betterGuns(s: GameState, slot: number) { const on = s.weapons.find(w => w.uid === s.equipped[slot]), than = on ? power(on) : 0; return s.weapons.filter(w => !s.equipped.includes(w.uid) && (!on || sameKind(w, on)) && power(w) > than).sort((x, y) => power(y) - power(x)); }
 export const bagSize = (s: GameState) => 8 + (levelOfType(s, 'armory') ? BUILDINGS.armory[levelOfType(s, 'armory') - 1].weaponSlots : 0);
 export const seconds = (dataSeconds: number) => Math.max(1, dataSeconds * T.economy.timeScale);
 export const terrainOf = (s: GameState) => makeTerrain(s.seed, newGame(0, s.seed).buildings);
@@ -308,7 +311,7 @@ export function setGuards(s: GameState, b: Building, role: GuardRole, count: num
 
 /* ---------- raids and quests ---------- */
 export interface RaidResult { name: string; win: boolean; drill: boolean; rival: boolean; xp: number; loot: Cost; weapons: WeaponItem[]; kills: number; headshots: number; /** Most kills in a row. */ streak: number; seconds: number; rooms: number; deaths: number; defend?: boolean; night?: { day: number; survived: number; wave: number } }
-export interface RaidOutcome { levelBefore: number; levelAfter: number; scrapped: number; parts: ArmorPart[]; /** What the attackers got away with. */ lost?: Cost; /** Stars of this base now, and the ones that are new. */ stars?: { now: number; fresh: number }; /** Night Shift: gold for the waves, nights in a row, a new best. */ night?: { gold: number; row: number; record: boolean } }
+export interface RaidOutcome { levelBefore: number; levelAfter: number; scrapped: number; parts: ArmorPart[]; /** The guns that fitted in the racks. */ guns: WeaponItem[]; /** What the attackers got away with. */ lost?: Cost; /** Stars of this base now, and the ones that are new. */ stars?: { now: number; fresh: number }; /** Night Shift: gold for the waves, nights in a row, a new best. */ night?: { gold: number; row: number; record: boolean } }
 /** The night counts from its first finished wave on: closing the page after that does not bring it back. */
 export function clockIn(s: GameState, day: number) { if (s.night?.day !== day) s.night = { day, wave: 0, kills: 0, row: rowAfter(s.night, day), best: s.night?.best ?? 0 }; }
 export const nightLeft = (s: GameState, day: number) => s.night?.day !== day;
@@ -319,15 +322,17 @@ export const starsOf = (s: GameState, name: string) => s.stars?.[name] ?? (s.cle
 export function plunder(s: GameState): Cost { const out: Cost = {}; delete s.revenge; for (const k of RES) { const n = Math.floor(s.res[k] * T.raid.defend.plunder); if (n) { s.res[k] -= n; out[k] = n; } } return out; }
 export function applyRaid(s: GameState, r: RaidResult): RaidOutcome {
   const levelBefore = playerLevel(s), first = !s.cleared[r.name], at = NPC_BASES.findIndex(b => b.name === r.name);
-  let scrapped = 0; const parts: ArmorPart[] = [];
+  let scrapped = 0; const parts: ArmorPart[] = [], guns: WeaponItem[] = [];
   // a night without one finished wave can be played again, so it pays nothing
-  if (r.night && !r.night.survived) return { levelBefore, levelAfter: levelBefore, scrapped, parts, night: { gold: 0, row: 0, record: false } };
+  if (r.night && !r.night.survived) return { levelBefore, levelAfter: levelBefore, scrapped, parts, guns, night: { gold: 0, row: 0, record: false } };
   if (!r.drill) {
     s.xp += Math.round(r.xp);
     grant(s, r.loot);
-    for (const w of r.weapons) {
+    // the racks fill with guns the player has none of first, the strongest first; second copies get what room is left
+    const own = new Set(s.weapons.map(w => w.alias)), haul = [...r.weapons].sort((a, b) => power(b) - power(a)), fresh = haul.filter(w => !own.has(w.alias) && own.add(w.alias));
+    for (const w of [...fresh, ...haul.filter(w => !fresh.includes(w))]) {
       const item = { ...w, uid: s.nextId++ };
-      if (s.weapons.length < bagSize(s)) s.weapons.push(item);
+      if (s.weapons.length < bagSize(s)) { s.weapons.push(item); guns.push(item); }
       else { s.res.machinery += scrapValue(item); scrapped++; }
     }
     // a base taken for the first time and every rival hold a piece of armor; the rest only sometimes
@@ -344,16 +349,16 @@ export function applyRaid(s: GameState, r: RaidResult): RaidOutcome {
     const { day, survived, wave } = r.night, had = s.night?.best ?? 0;
     const row = rowAfter(s.night, day), gold = nightGold(survived, row); s.res.gold += gold; s.night = { day, wave, kills: r.kills, row, best: Math.max(had, wave) };
     if (survived >= PRIZE_WAVE) { const p = rollPart(rng(s.seed + s.nextId * 7919), s.nextId++, playerLevel(s), 2); if (s.parts.length < partBag(s)) { s.parts.push(p); parts.push(p); } else { s.res.machinery += partScrap(p); scrapped++; } }
-    return { levelBefore, levelAfter: playerLevel(s), scrapped, parts, night: { gold, row, record: wave > had } };
+    return { levelBefore, levelAfter: playerLevel(s), scrapped, parts, guns, night: { gold, row, record: wave > had } };
   }
-  if (r.defend) { const lost = r.win ? undefined : plunder(s); delete s.revenge; return { levelBefore, levelAfter: playerLevel(s), scrapped, parts, lost }; }
+  if (r.defend) { const lost = r.win ? undefined : plunder(s); delete s.revenge; return { levelBefore, levelAfter: playerLevel(s), scrapped, parts, guns, lost }; }
   let stars: RaidOutcome['stars'];
   if (r.win && !r.rival && at >= 0) {
     const had = starsOf(s, r.name), now = had | earned(r), fresh = now & ~had; (s.stars ??= {})[r.name] = now; stars = { now, fresh }; s.res.gold += starCount(fresh) * STAR_GOLD;
     if (now === 7 && fresh) { const p = rollPart(rng(s.seed + s.nextId * 7919), s.nextId++, playerLevel(s), 2); if (s.parts.length < partBag(s)) { s.parts.push(p); parts.push(p); } else { s.res.machinery += partScrap(p); scrapped++; } }
   }
   if (r.win) s.cleared[r.name] = (s.cleared[r.name] ?? 0) + 1;
-  return { levelBefore, levelAfter: playerLevel(s), scrapped, parts, stars };
+  return { levelBefore, levelAfter: playerLevel(s), scrapped, parts, guns, stars };
 }
 
 export const questOf = (s: GameState) => QUESTS[s.quest] as Quest | undefined;

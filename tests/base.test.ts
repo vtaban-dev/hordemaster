@@ -94,11 +94,21 @@ test('the base lessons show each kind of quest once', () => {
 
 test('a slot is called beatable only by a spare gun that shows a higher number', () => {
   const s = eco.newGame(0), gun = (alias: string, damage = 0) => { const w = { uid: s.nextId++, alias, rarity: 0, mods: { damage } }; s.weapons.push(w); return w; };
-  s.weapons = []; const [a, b] = [...WEAPONS].sort((x, y) => power({ uid: 0, alias: x.alias, rarity: 0, mods: {} }) - power({ uid: 0, alias: y.alias, rarity: 0, mods: {} })).filter((_, i) => i === 3 || i === 9).map(w => w.alias);
+  s.weapons = []; const [a, b] = WEAPONS.filter(w => w.cls === 'Pistol').sort((x, y) => power({ uid: 0, alias: x.alias, rarity: 0, mods: {} }) - power({ uid: 0, alias: y.alias, rarity: 0, mods: {} })).filter((_, i, all) => !i || i === all.length - 1).map(w => w.alias);
   const weak = gun(a), strong = gun(b); s.equipped = [strong.uid, weak.uid, null, null];
   expect(eco.betterGuns(s, 0)).toEqual([]); expect(eco.betterGuns(s, 1)).toEqual([]); // the better one is worn already
   gun(a, 0.0001); expect(eco.betterGuns(s, 1)).toEqual([]); // the same number on both cards
   const spare = gun(b); expect(eco.betterGuns(s, 1)).toEqual([spare]); expect(eco.betterGuns(s, 0)).toEqual([]);
   s.equipped[1] = spare.uid; expect(eco.betterGuns(s, 1)).toEqual([]);
+});
+test('guns are only called better than their own kind', () => {
+  const s = eco.newGame(0), of = (cls: string) => WEAPONS.filter(w => w.cls === cls).map(w => ({ uid: s.nextId++, alias: w.alias, rarity: 0, mods: {} })).sort((x, y) => power(x) - power(y)), smgs = of('SMG'), guns = of('Shotgun');
+  s.weapons = [smgs[0], guns.at(-1)!]; s.equipped = [smgs[0].uid, null, null, null]; expect(power(guns.at(-1)!)).toBeGreaterThan(power(smgs[0]));
+  expect(eco.betterGuns(s, 0)).toEqual([]); s.weapons.push(smgs.at(-1)!); expect(eco.betterGuns(s, 0)).toEqual([smgs.at(-1)]);
+});
+test('full racks keep the found guns the player has none of', () => {
+  const s = eco.newGame(0), gun = (alias: string, damage = 0) => ({ uid: s.nextId++, alias, rarity: 0, mods: { damage } }), [a, b, c] = WEAPONS.map(w => w.alias); s.weapons = []; while (s.weapons.length < eco.bagSize(s) - 2) s.weapons.push(gun(a));
+  const o = eco.applyRaid(s, { name: 'Miners 1', win: true, drill: false, rival: false, xp: 0, loot: {}, weapons: [gun(a, 9), gun(b), gun(b, 1), gun(c)], kills: 0, headshots: 0, streak: 0, deaths: 0, seconds: 1, rooms: 1 });
+  expect(o.scrapped).toBe(2); expect(o.guns.map(w => w.alias).sort()).toEqual([b, c].sort()); expect(o.guns.find(w => w.alias === b)!.mods.damage).toBe(1); expect(s.weapons).toHaveLength(eco.bagSize(s));
 });
 test('a gun from the workshop is never weaker than its card', () => { for (const w of WEAPONS) for (let i = 1; i < 30; i++) expect(power(makeWeapon(rng(i), i, w.alias, 1))).toBeGreaterThanOrEqual(power({ uid: 0, alias: w.alias, rarity: 1, mods: {} })); });
