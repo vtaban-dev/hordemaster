@@ -22,7 +22,7 @@ const ROWS: [string, number][][] = [ROAD.slice(0, 7).map((id, i) => [id, i]), ro
 /** Columns are a cell and a half apart, so every other one sits a row further back. */
 const CLIMATE = (id: string): Climate => ROAD.indexOf(id) >= 0 && ROAD.indexOf(id) < 7 ? 'sand' : id[0] === 'r' || +id.slice(1) > 17 ? 'snow' : 'grass';
 const PLACE = new Map(ROWS.flatMap((row, r) => row.map(([id, c]): [string, { x: number; y: number; z: number }] => { return [id, { ...cell(Math.floor((c - 3) * 1.5), 4 - r * 2 - (c + 1) % 2), y: LEVEL[CLIMATE(id)] }]; })));
-const HOUSE: Record<string, BuildingType[]> = { miners: ['forge', 'junk', 'silo'], mecha: ['workshop', 'armory', 'junk'], plasma: ['lab', 'chem'], house: ['silo', 'workshop', 'chem'], rival: ['mutantlab', 'armory', 'forge'], home: ['hq'] };
+const HOUSE: Record<FactionId, BuildingType[]> = { miners: ['forge', 'junk', 'silo'], mecha: ['workshop', 'armory', 'junk'], plasma: ['lab', 'chem'], house: ['silo', 'workshop', 'chem'], rival: ['mutantlab', 'armory', 'forge'], home: ['hq'] };
 /** The camera looks down at this slope. */
 const DOWN = new THREE.Vector3(0, 0.8, 0.6);
 

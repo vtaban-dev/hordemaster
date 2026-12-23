@@ -30,7 +30,7 @@ function point(place: Place, row: number, j: number, s: number): [number, number
   return [roadAt(z) + s * (out + far * (wave * 2.4 + (chance(row, j, s) - 0.5) * 1.6)), up * (1 + far * (chance(row, j + 20, s) - 0.5) * 0.22), z];
 }
 /** What runs at the bottom of the gorge. */
-const RIVER: Record<string, [string, number]> = { home: ['#3a9ab0', 0.15], miners: ['#35a5b8', 0.15], mecha: ['#8fe0ff', 0.35], plasma: ['#46f0a8', 0.9], rival: ['#ff5a1e', 1.5] };
+const RIVER: Record<Faction['id'], [string, number]> = { home: ['#3a9ab0', 0.15], miners: ['#35a5b8', 0.15], mecha: ['#8fe0ff', 0.35], plasma: ['#46f0a8', 0.9], house: ['#ffc23c', 0.8], rival: ['#ff5a1e', 1.5] };
 /** Things on the cliffs stand this far from the road. */
 export const LEDGE = 21;
 

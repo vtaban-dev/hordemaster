@@ -76,20 +76,28 @@ function braced(waves: WaveUnit[][], alert: number, calm: boolean, kinds: KinRol
 }
 /** A boss who has lost once comes with one more power, and gets up again after the second time. */
 const wiser = (b: BossDef, alert: number): BossDef => { const has = b.powers ?? [], more = (['wave', 'volley', 'dome', 'dark'] as const).filter(p => !has.includes(p)); return { ...b, powers: has.length < 2 ? [...has, more[hash(b.name) % more.length]] : has, ...(alert > 1 ? b.inside || b.rises ? { floor: true } : { rises: true } : {}) }; };
+/** Which way the chain of rooms turns at every step. A walk that shuts itself in starts over. */
+function wind(steps: number, r: () => number): number[] {
+  for (;;) {
+    const used = new Set([key(0, 0)]), way: number[] = []; let q = 0, s = 0, dir = 0;
+    while (way.length < steps) {
+      const free = [0, 1, 5, 2, 4].map(d => (dir + d) % 6).filter(d => !used.has(key(q + DIRS[d][0], s + DIRS[d][1]))); if (!free.length) break;
+      dir = way.length ? pick(r, free.slice(0, 3)) : 0; q += DIRS[dir][0]; s += DIRS[dir][1]; used.add(key(q, s)); way.push(dir);
+    }
+    if (way.length === steps) return way;
+  }
+}
 export function baseSpec(b: NpcBase, rival = false, roll = 0, wins = 0): RaidSpec {
   const own = hash(b.name + b.level), seed = roll ? hash(`${b.name}${b.level} ${roll}`) : own, r = rng(seed), dice = rng(own + 1), sky = rng(own + 2), known = rival ? b.level - 1 : NPC_BASES.findIndex(x => x.name === b.name), alert = rival ? 0 : alertOf(wins), late: KinRole[] = rival ? b.level > 11 ? ['Tanker', 'Dealer'] : b.level > 8 ? ['Tanker'] : [] : b.faction === 'The House' ? ['Tanker', 'Dealer'] : known > 12 ? ['Tanker'] : [];
   // A winding chain of hexes that starts at the pad and never crosses itself.
   const plan = pace(b, rival ? b.level : Math.max(0, known)), types: BuildingType[] = ['pad', ...plan.map(x => x.type)]; let fights = 0, ways = 0;
-  const used = new Set<string>(), rooms: RoomSpec[] = [];
-  let q = 0, s = 0, dir = 0; const arena = plan.findIndex(x => !x.mood) + 1;
+  const rooms: RoomSpec[] = [], way = wind(types.length - 1, r); let q = 0, s = 0, dir = 0; const arena = plan.findIndex(x => !x.mood) + 1;
   types.forEach((type, i) => {
     if (i) {
-      const free = [0, 1, 5, 2, 4].map(d => (dir + d) % 6).filter(d => !used.has(key(q + DIRS[d][0], s + DIRS[d][1])));
-      dir = i === 1 ? 0 : pick(r, free.slice(0, 3));
+      dir = way[i - 1];
       q += DIRS[dir][0]; s += DIRS[dir][1];
       rooms[i - 1].links.push({ side: dir, to: i });
     }
-    used.add(key(q, s));
     const own = plan[i - 1], mood = own?.mood, loot = roomLoot(type, b.level); if (mood) for (const k of Object.keys(loot) as (keyof Cost)[]) loot[k] = mood === 'yard' ? 0 : loot[k]! / 2; // a yard has no chest
     rooms.push({ type, q, r: s, links: i ? [{ side: (dir + 3) % 6, to: i - 1 }] : [], waves: !i ? [] : mood ? own.waves : wings(mix(crowd(own.waves), known, late, i === arena, dice), flyerOf(b.faction, b.name), known, i === arena, sky), loot, ...(!mood && type !== 'hq' && i && fights++ % 2 === 0 ? { goal: 'overload' as const } : {}), ...(mood ? { mood } : {}), ...(mood === 'maze' ? { path: pathOf(roll ? Math.floor(r() * 12) : Math.max(0, known) + ways++ * 5) } : {}) });
   });

@@ -1,6 +1,7 @@
 import { SUIT } from './patterns';
 import * as THREE from 'three';
 import { INFO_OUT } from './ink';
+import type { FactionId } from './factions';
 
 const mats = new Map<string, THREE.ShaderMaterial>(), /** One picture serves every colour of it. */ pictures = new Map<string, THREE.Texture>();
 const PLANE = new THREE.PlaneGeometry(1, 1);
@@ -73,7 +74,7 @@ export const poster = (w: number, color: string, n: number) => mesh(material(`po
 export const blot = (size: number, color: string, n: number) => mesh(material(`blot${n % 4}`, 256, 256, c => {
   let q = n % 4 * 977 + 13; const r = () => (q = (q * 16807) % 2147483647) / 2147483647; r(); c.beginPath(); for (let i = 0; i <= 22; i++) { const a = i / 22 * 6.283, R = 62 + r() * 34; c.lineTo(128 + Math.cos(a) * R, 128 + Math.sin(a) * R); } c.closePath(); c.fill(); for (let i = 0; i < 20; i++) { const a = r() * 6.283, R = 84 + r() * 38; c.beginPath(); c.arc(128 + Math.cos(a) * R, 128 + Math.sin(a) * R, 2 + r() * 8, 0, 7); c.fill(); }
 }, color, 0.8), size, size);
-const SIGNS: Record<string, (c: CanvasRenderingContext2D) => void> = {
+const SIGNS: Record<Exclude<FactionId, 'home'>, (c: CanvasRenderingContext2D) => void> = {
   miners: c => { for (const s of [-1, 1]) { c.save(); c.scale(s, 1); c.rotate(Math.PI / 4); c.fillRect(-13, -150, 26, 320); c.beginPath(); c.moveTo(-130, -96); c.quadraticCurveTo(0, -196, 130, -96); c.quadraticCurveTo(0, -140, -130, -96); c.fill(); c.restore(); } },
   mecha: c => { c.beginPath(); for (let i = 0; i < 40; i++) { const a = (i + 0.5) / 40 * 6.283, r = i % 4 < 2 ? 168 : 130; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); c.fill(); c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.arc(0, 0, 92, 0, 7); c.fill(); c.globalCompositeOperation = 'source-over'; c.beginPath(); c.moveTo(-74, 0); c.quadraticCurveTo(0, -66, 74, 0); c.quadraticCurveTo(0, 66, -74, 0); c.fill(); c.globalCompositeOperation = 'destination-out'; c.fillRect(-9, -26, 18, 52); },
   plasma: c => { c.lineWidth = 15; for (let i = 0; i < 3; i++) { c.beginPath(); c.ellipse(0, 0, 176, 62, i * Math.PI / 3, 0, 7); c.stroke(); } c.beginPath(); c.arc(0, 0, 44, 0, 7); c.fill(); },
@@ -81,4 +82,4 @@ const SIGNS: Record<string, (c: CanvasRenderingContext2D) => void> = {
   rival: c => { c.beginPath(); c.moveTo(-150, -110); c.lineTo(-78, -20); c.lineTo(0, -150); c.lineTo(78, -20); c.lineTo(150, -110); c.lineTo(120, 60); c.lineTo(-120, 60); c.closePath(); c.fill(); for (let i = -2; i <= 2; i++) { c.beginPath(); c.moveTo(i * 48 - 20, 78); c.lineTo(i * 48 + 20, 78); c.lineTo(i * 48, 160); c.fill(); } },
 };
 /** The sign a faction paints on its property. */
-export const emblem = (id: string, size: number, color: string, glow = 0.8) => id === 'home' ? hordeMark(size, color, glow) : mesh(material(`sign-${id}`, 512, 512, c => { c.translate(256, 256); c.lineWidth = 20; c.beginPath(); c.arc(0, 0, 226, 0, 7); c.stroke(); SIGNS[id](c); }, color, glow), size, size);
+export const emblem = (id: FactionId, size: number, color: string, glow = 0.8) => id === 'home' ? hordeMark(size, color, glow) : mesh(material(`sign-${id}`, 512, 512, c => { c.translate(256, 256); c.lineWidth = 20; c.beginPath(); c.arc(0, 0, 226, 0, 7); c.stroke(); SIGNS[id](c); }, color, glow), size, size);

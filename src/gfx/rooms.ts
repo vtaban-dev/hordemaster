@@ -225,6 +225,7 @@ const CENTER: Record<BuildingType, (b: Builder) => void> = {
   silo: b => {
     const { kit, t } = b;
     for (const [x, z, h] of [[-2.2, -1.2, 6.4], [2.2, -1.2, 5.6], [0, 2.4, 6.9]]) { kit.cyl(1.7, h, { color: '#dfe5f2', panel: 0.9, at: [x, h / 2, z] }, 14); kit.ball(1.7, { color: '#c3cde0', at: [x, h, z], scale: [1, 0.45, 1] }, 14, 8); for (const y of [0.5, h * 0.55, h - 0.4]) kit.cyl(1.8, 0.28, { color: t.trim, at: [x, y, z] }, 14); kit.box(0.5, h * 0.4, 0.2, { color: t.accent, glow: 1.4, at: [x * 1.02, h * 0.3, z + 1.68] }, 0.05); b.column(x, z, 1.8, h); }
+    kit.cyl(1, 5, { color: t.trim, panel: 0.9, at: [0, 2.5, 0] }, 12); b.column(0, 0, 1, 5); // the gap in the middle was just wide enough to fall into, and not to leave
   },
   lab: b => {
     const { kit, t } = b;

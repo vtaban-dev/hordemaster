@@ -129,3 +129,7 @@ test('a base from before the quests were rebalanced starts over', () => {
   const s = newGame(0); expect(deserialize(serialize(s))).toEqual(s); expect(deserialize(JSON.stringify({ ...s, v: 1 }))).toBeNull();
 });
 
+
+test('every base can be laid out anew any number of times', () => {
+  for (const b of NPC_BASES) for (let roll = 0; roll < 400; roll++) { const at = baseSpec(b, false, roll, roll % 3).rooms.map(r => `${r.q},${r.r}`); expect(new Set(at).size).toBe(at.length); }
+});

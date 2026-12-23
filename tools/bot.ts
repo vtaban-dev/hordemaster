@@ -66,7 +66,9 @@ export class Bot {
       else if (w.dome && d > 3.4) go = this.walk(boss);
     }
     if (boss && boss.exposed > 0.6 && !w?.lines.length) go = this.walk({ x: boss.x - Math.sin(boss.yaw) * 4, z: boss.z - Math.cos(boss.yaw) * 4 });
-    const hot = w?.hot; if (hot && Math.hypot(p.x - hot.x, p.z - hot.z) > hot.r - 1) go = this.walk({ x: hot.x + (p.x - hot.x) * 0.5, z: hot.z + (p.z - hot.z) * 0.5 }); return go;
+    const hot = w?.hot; if (hot && Math.hypot(p.x - hot.x, p.z - hot.z) > hot.r - 1) go = this.walk({ x: hot.x + (p.x - hot.x) * 0.5, z: hot.z + (p.z - hot.z) * 0.5 });
+    const t = boss?.table; if (t?.hot(p.x, p.z)) { const { x, z } = boss!.room, r = Math.max(5, Math.hypot(p.x - x, p.z - z)), a = Math.atan2(p.x - x, p.z - z), to = [0.2, -0.2, 0.4, -0.4, 0.6, -0.6, 0.8, -0.8].map(k => ({ x: x + Math.sin(a + k) * r, z: z + Math.cos(a + k) * r })).find(q => !t.hot(q.x, q.z)); if (to) go = this.walk(to); }
+    return go;
   }
   private cooler(): Prop | undefined { const p = this.raid.player; return this.raid.props.filter(q => q.kind === 'cooler' && !q.dead).sort((a, b) => Math.hypot(a.at.x - p.x, a.at.z - p.z) - Math.hypot(b.at.x - p.x, b.at.z - p.z))[0]; }
   private last0 = 0; /** Seconds of shooting at the same machine. */ private aimed = 0;
