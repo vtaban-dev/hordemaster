@@ -12,7 +12,7 @@ export function guide(s: GameState): Step[] {
   if (questDone(s)) return taught.includes('claim') ? [] : [step('.quest [data-act=claim]', 'Take your reward'), step('.modal .x', 'Close this')];
   if (taught.includes(`base-${q.type}`)) return [];
   const t = q.target, b = ofType(s, t as BuildingType); if (Object.values(s.jobs).some(j => j && (j.target === t || j.target === String(b?.id)))) return [];
-  const sign = (x = b) => step(`.sign[data-sign="${x?.id}"]`, `Tap the ${BUILDING_INFO[x!.type].name}`), tile = (id: string | number, name: string) => step(`.tile[data-arg="${id}"]`, name), tab = (id: string, name: string) => step(`.dock [data-arg=${id}]`, name);
+  const sign = (x = b) => step(`.sign[data-sign="${x?.id}"]`, `Open the ${BUILDING_INFO[x!.type].name}`), tile = (id: string | number, name: string) => step(`.tile[data-arg="${id}"]`, name), tab = (id: string, name: string) => step(`.dock [data-arg=${id}]`, name);
   switch (q.type) {
     case 'raid': { const id = t === 'Drill' ? 'home' : `n${NPC_BASES.findIndex(x => x.name === t)}`; return [step(t === 'Drill' ? '.poster [data-act=drill]' : `.poster [data-act=attack][data-arg=${id}]`, 'Go get them'), step(`.pin[data-pin=${id}]`, `Pick ${t === 'Drill' ? 'your base' : t}`), tab('map', 'Go on a raid')]; }
     case 'collect': return [step(`.side [data-act=collect][data-arg="${b!.id}"]`, 'Collect it'), sign()];
