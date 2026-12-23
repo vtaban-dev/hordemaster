@@ -36,7 +36,7 @@ import { DROP, Flight, LIFTOFF } from './flight';
 import { Mine, Shield } from './gadgets';
 import { noise, post, prey } from './patrol';
 import { char, jobOf, Prop } from './props';
-import { groundAt, pushOut, rayCapsule, raySphere, rayWorld, type Solid } from './world';
+import { groundAt, pushOut, rayCapsule, raySphere, rayWorld, stride, type Solid } from './world';
 
 const P = T.player, R = T.raid, S = T.skills;
 export const RES_COLOR: Record<Res | 'gold', string> = { metal: '#ff8a1f', machinery: '#ffd23c', chemical: '#5dff3b', mineral: '#39c8ff', gold: '#ffe27a' };
@@ -212,7 +212,7 @@ export class Raid {
     if (!down) { p.dive = 0; p.prone = -1; }
     else if (p.dive > 0) { p.dive += dt / LEAP.air; p.vx = p.ddx * LEAP.speed; p.vz = p.ddz * LEAP.speed; if (p.dive >= 1) { p.dive = 0; p.prone = 0; sound.play('dodge', 0, 0, 0.8); this.shake(0.25); for (let i = 0; i < 6; i++) this.fx.add({ at: { x: p.x, y: 0.1, z: p.z }, vel: { x: Math.random() * 4 - 2, y: 0.8, z: Math.random() * 4 - 2 }, drag: 3, size: 0.2, end: 0.6, life: 0.6, sprite: 'puff', color: '#9aa3b4' }); } }
     else { p.prone += dt; p.vx = damp(p.vx, 0, 7, dt); p.vz = damp(p.vz, 0, 7, dt); const i = this.input, go = ['KeyW', 'KeyA', 'KeyS', 'KeyD'].some(k => i.down.has(k)) || Math.hypot(i.stick.x, i.stick.y) > 0.2 || i.pressed.has('KeyC') || i.pressed.has('Space') || i.pressed.has('AltLeft'); if (p.prone > 0.35 && go) p.prone = -1; }
-    if (down) { p.x += p.vx * dt; p.z += p.vz * dt; this.push(p, 0.42); }
+    if (down) stride(p, p.vx * dt, p.vz * dt, 0.42, this.solids, p.feet);
     p.lay = damp(p.lay, down ? 1 : 0, down ? 11 : 9, dt); if (p.lay < 0.005) p.lay = 0; p.lift = p.dive > 0 ? 4 * LEAP.up * p.dive * (1 - p.dive) : damp(p.lift, 0, 20, dt);
   }
   private nextView() { const at = VIEWS.findIndex(v => v.id === this.view), next = VIEWS[(at + 1) % VIEWS.length]; this.s.settings.view = next.id; sound.play('swap'); this.hud.toast(`View: ${next.name}`, 'good'); }
@@ -469,7 +469,7 @@ export class Raid {
     p.dodgeCd -= dt; if (i.pressed.has('AltLeft') && p.dodgeCd <= 0 && !down && !p.air) { p.dodge = 1; p.dodgeCd = P.dodgeCooldown * (this.has('runner') ? 0.5 : 1); if (this.has('roll') && g.ammo < w.magazine && g.reserve > 0 && g.item.power !== 'toss') { const n = Math.min(w.magazine - g.ammo, g.reserve); g.ammo += n; g.reserve -= n; sound.play('loaded'); this.hud.weapon(); } const n = Math.hypot(wx, wz); p.ddx = moving ? wx / n : -s; p.ddz = moving ? wz / n : -c; p.roll = p.ddx * s + p.ddz * c > 0.3; p.wantCrouch = false; p.reload = 0; if (this.gun.thrown) this.draw(); sound.play('dodge'); }
     p.crouch = damp(p.crouch, p.wantCrouch || down ? 1 : 0, 12, dt); p.aim = damp(p.aim, aiming ? 1 : 0, 15, real); p.sprint = damp(p.sprint, sprint && moving ? 1 : 0, 10, dt);
     if (!down) { let sp = aiming ? P.aimSpeed : p.wantCrouch ? P.crouchSpeed : sprint ? P.sprint : P.walk; if (this.has('runner')) sp *= 1.15; if (p.dodge > 0) { p.dodge -= dt / P.dodgeTime; sp = P.dodgeSpeed * (0.62 + 0.76 * Math.max(0, p.dodge)); p.vx = p.ddx * sp; p.vz = p.ddz * sp; } else { const grip = p.air ? 3.5 : 13; p.vx = damp(p.vx, wx * sp * +moving, grip, dt); p.vz = damp(p.vz, wz * sp * +moving, grip, dt); }
-    p.x += p.vx * dt; p.z += p.vz * dt; this.push(p, 0.42); }
+    stride(p, p.vx * dt, p.vz * dt, 0.42, this.solids, p.feet); }
     const v = Math.hypot(p.vx, p.vz); if (v > 1 && p.dodge <= 0 && !down && !p.air && (this.stepT -= dt * v) < 0) { this.stepT = 2.3; sound.play('step'); if (p.sprint > 0.5) this.fx.add({ at: { x: p.x, y: p.feet + 0.1, z: p.z }, vel: { x: 0, y: 0.5, z: 0 }, size: 0.12, end: 0.35, life: 0.4, sprite: 'puff', color: '#9aa3b4' }); }
     // health and stamina
     const a = this.suit; if (this.time > this.regenAt) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * P.regenPerSec * (this.room.room.spec.mood === 'quiet' ? T.patrol.rest : 1) * dt); p.hp = Math.min(p.maxHp, p.hp + a.healthRegen * dt * 0.5); p.sta = Math.min(p.maxSta, p.sta + (p.maxSta * P.staminaRegen + a.staminaRegen) * dt); p.rage = Math.max(0, p.rage - dt);

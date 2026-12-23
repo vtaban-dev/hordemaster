@@ -7,7 +7,7 @@ import { damageTaken, mutantDR } from '../rules/combat';
 import type { BossBody, BossDef } from '../rules/bosses';
 import type { Raid } from './raid';
 import { noise, witness, Watch, type Beat } from './patrol';
-import { sees } from './world';
+import { sees, stride } from './world';
 
 const M = T.mutants, GUN: Record<Role, string | null> = { Grunt: 'BalancedSMG_Mk1', Flusher: 'BalancedMG_Mk1', Support: 'BalancedPistol_Mk1', Sniper: 'LightRifle_Mk1', Shield: 'BalancedPistol_Mk1', Bomber: null, Splitter: 'BalancedSMG_Mk1', Imp: null, Boss: null };
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
@@ -161,8 +161,8 @@ export class Enemy {
     let wx = 0, wz = 0; const next = this.path[0];
     if (next && this.mode !== 'wind') { const ax = next.x - this.x, az = next.z - this.z, l = Math.hypot(ax, az); if (l < 0.45) this.path.shift(); else { wx = ax / l; wz = az / l; } }
     for (const e of raid.bodies) if (e !== this && !e.dead) { const ax = this.x - e.x, az = this.z - e.z, l = Math.hypot(ax, az), r = this.radius + e.radius + 0.35; if (l < r && l > 0.01) { wx += ax / l * (r - l) * 2; wz += az / l * (r - l) * 2; } }
-    const k = 1 - Math.exp(-dt * 6.5), ox = this.x, oz = this.z; this.vx += (wx * speed - this.vx) * k; this.vz += (wz * speed - this.vz) * k; const pos = { x: this.x + this.vx * dt, z: this.z + this.vz * dt };
-    if (this.mode !== 'enter') raid.push(pos, this.radius); this.x = pos.x; this.z = pos.z;
+    const k = 1 - Math.exp(-dt * 6.5), ox = this.x, oz = this.z; this.vx += (wx * speed - this.vx) * k; this.vz += (wz * speed - this.vz) * k; const mx = this.vx * dt, mz = this.vz * dt;
+    if (this.mode === 'enter') { this.x += mx; this.z += mz; } else stride(this, mx, mz, this.radius, raid.solids);
     const real = Math.hypot(this.x - ox, this.z - oz) / Math.max(dt, 1e-4); if (next && real < speed * 0.2) { if ((this.stuck += dt) > 0.9) { this.stuck = 0; this.path = []; if (this.mode === 'enter' || this.mode === 'move') this.mode = 'think'; } } else this.stuck = 0;
     const facing = this.watch ? this.watch.gaze : this.mode === 'enter' || (!this.seen && real > 0.5) ? Math.atan2(this.vx, this.vz) : Math.atan2(dx, dz); 
     const quick = this.role === 'Boss' ? this.salvo ? 1.9 : 5 : this.role === 'Shield' ? 1.7 : this.watch ? 4 : 8; this.turning += (angle(this.yaw, facing) * quick - this.turning) * (1 - Math.exp(-dt * quick * 3.6)); this.yaw += this.turning * dt; // a turn gathers speed and runs out

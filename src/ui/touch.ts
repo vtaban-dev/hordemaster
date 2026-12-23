@@ -14,7 +14,7 @@ const finger = (list: TouchList, id: number) => { for (let i = 0; i < list.lengt
 export function touchControls(hud: HTMLElement, input: Input, pause: () => void) {
   const move = el('div', 'pad move', '<div class="stick"><i></i><b></b></div>'), look = el('div', 'pad look'), stick = move.querySelector<HTMLElement>('.stick')!, knob = stick.querySelector('b')!, key = (cls: string, name: Icon, label: string, tap = '') => { const b = el('button', `tb ${cls}`, icon(name)); b.setAttribute('aria-label', label); if (tap) b.dataset.tap = tap; hud.append(b); return b; };
   hud.prepend(move, look);
-  const fire = key('fire', 'ammo', 'Fire'), aim = key('aim', 'aim', 'Aim'), stop = key('stop', 'pause', 'Pause'), dodge = key('dodge', 'dodge', 'Dodge, hold to crouch'); key('jump', 'jump', 'Jump', 'Space');
+  const fire = key('fire', 'ammo', 'Fire'), aim = key('aim', 'aim', 'Aim'), salvo = key('salvo', 'rocket', 'Hold to lock rockets'), stop = key('stop', 'pause', 'Pause'), dodge = key('dodge', 'dodge', 'Dodge, hold to crouch'); key('jump', 'jump', 'Jump', 'Space');
   hud.querySelector<HTMLElement>('.arms')!.dataset.tap = 'NextGun'; hud.querySelector<HTMLElement>('.arms .ammo')!.dataset.tap = 'KeyR'; hud.querySelector<HTMLElement>('.near')!.dataset.tap = USE;
   /** Follows one finger from landing to lifting, by touch events alone: they always reach the element the finger landed on and always list every finger on the glass, so a lift that went missing shows at the next touch anywhere. Mice (an iPad's trackpad) come as pointer events. A second finger on the same control is ignored while the first one is alive. */
   const checks: ((touches: TouchList) => void)[] = [], follow = (on: HTMLElement, down: (at: Spot) => void, drag: (at: Spot, dx: number, dy: number) => void, up: () => void, only = '') => {
@@ -37,6 +37,7 @@ export function touchControls(hud: HTMLElement, input: Input, pause: () => void)
   }, rest);
   follow(look, () => undefined, turn, () => undefined);
   follow(fire, () => { input.buttons.add(0); input.clicked.add(0); }, turn, () => { input.buttons.delete(0); });
+  follow(salvo, () => { input.buttons.add(2); }, turn, () => { input.buttons.delete(2); }); // on the turret, where aim used to be
   // a tap rolls; a thumb that stays down keeps the hero low until it lifts
   let low = 0; follow(dodge, () => { input.pressed.add('AltLeft'); low = window.setTimeout(() => { input.pressed.add('ControlLeft'); input.down.add('ControlLeft'); }, 320); }, turn, () => { clearTimeout(low); input.down.delete('ControlLeft'); });
   aim.addEventListener('pointerdown', () => { if (!input.buttons.delete(2)) input.buttons.add(2); });

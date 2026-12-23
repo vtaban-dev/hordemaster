@@ -59,6 +59,11 @@ export function pushOut(p: { x: number; z: number }, r: number, solids: Solid[],
   }
 }
 
+/** Walks (dx, dz) in steps shorter than any wall is thick: a dodge in a slow frame covers most of a metre and would come out on the other side. */
+export function stride(p: { x: number; z: number }, dx: number, dz: number, r: number, solids: Solid[], feet = 0) {
+  const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.2)); for (let i = 0; i < n; i++) { p.x += dx / n; p.z += dz / n; pushOut(p, r, solids, feet); }
+}
+
 const rayRing = (o: Vec, d: Vec, at: { x: number; z: number }, { y0, y1, r }: Ring, max: number) => {
   let t0 = 0, t1 = max; const x = o.x - at.x, z = o.z - at.z, a = d.x * d.x + d.z * d.z, b = x * d.x + z * d.z, c = x * x + z * z - r * r;
   if (Math.abs(d.y) < 1e-7) { if (o.y < y0 || o.y > y1) return max; } else { const p = (y0 - o.y) / d.y, q = (y1 - o.y) / d.y; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CELL, maze, type Edge } from '../rules/maze';
+import { CELL, maze, type Edge, type Path } from '../rules/maze';
 import { BUILDING_INFO, RES, type BuildingType } from '../rules/data';
 import type { RoomSpec } from '../rules/raidspec';
 import { rng, type Rng } from '../rules/rng';
@@ -91,22 +91,36 @@ class Builder {
     kit.pop(); this.block(x, z, rot, 2.95, 1.55, 1.2); if (tall) this.solids.push(boxSolid(x - 0.2 * Math.cos(rot), z + 0.2 * Math.sin(rot), rot + 0.3, 0.6, 0.6, 2.28, 1.2)); // the one on top is smaller, and there is a view past it
   }
   feature(x: number, z: number, rot: number) { this.kit.push([x, 0, z], [0, rot, 0]); const h = feature(this.kit, { ...this.t, type: this.type }, this.rand); this.kit.pop(); this.block(x, z, rot, 2.8, 1.5, h); }
-  /** Corridors between steel partitions, taller than anybody but well below the roof. */
-  maze(from: number, to: number) {
-    const { kit, t, rand } = this, m = maze(rand, from, to), L = CELL * 2 / Math.sqrt(3), H = 3.9; let n = 0;
+  /** Corridors between partitions of steel, shelves, pipes or rock, taller than anybody but well below the roof. */
+  maze(from: number, to: number, { shape, look: made }: Path, rock: string[]) {
+    const { kit, t, rand } = this, m = maze(rand, from, to, shape), thick = made === 'halls' ? 0.3 : 0.45, L = CELL * 2 / Math.sqrt(3), H = 3.9; let n = 0;
     const frame = (e: Edge, f: () => void) => { kit.push([e.x, 0, e.z], [0, -e.side * Math.PI / 3 - Math.PI / 2, 0]); f(); kit.pop(); };
     for (const e of m.walls) { const look = n++ % 4; frame(e, () => {
+      if (made === 'depot') { // shelves up to the top, with whatever was delivered
+        kit.box(L, H - 0.2, 0.3, { color: '#2b3350', at: [0, H / 2, 0] }, 0.03); for (const y of [0.12, 1.36, 2.6, H]) { kit.box(L + 0.1, 0.14, 1, { color: '#ff8a2a', gloss: 0.8, at: [0, y, 0] }, 0.03); }
+        for (let row = 0; row < 3; row++) for (let u = -L / 2 + 0.1; u < L / 2 - 0.5;) { const w = Math.min(L / 2 - 0.1 - u, 0.7 + rand() * 0.8), h = 0.65 + rand() * 0.45; if (rand() < 0.88) kit.box(w - 0.08, h, 0.86, { color: ['#c08a52', '#8a94b0', t.paint, '#dfe5f2', '#4c6a9a', '#c08a52'][Math.floor(rand() * 6)], panel: 0.6, at: [u + w / 2, 0.2 + row * 1.24 + h / 2, 0] }, 0.05); u += w; }
+        for (const f of [-1, 1]) kit.box(0.8, 0.1, 0.05, { color: t.accent, glow: 1.6, at: [0, 2.6, f * 0.52] }, 0.01); return;
+      }
+      if (made === 'pumps') { // three fat pipes on top of each other
+        const color = [t.paint, '#8792b0', '#4c6a9a', '#c9a24a']; [0.62, 1.86, 3.1].forEach((y, i) => { const c = color[(look + i) % 4]; kit.pipe([-L / 2, y, 0], [L / 2, y, 0], 0.6, { color: c, gloss: 1, panel: 0.4 }, 0.6, 12); for (const u of [-1.1, 1.1]) kit.cyl(0.67, 0.2, { color: t.trim, gloss: 1, at: [u, y, 0], rot: [0, 0, Math.PI / 2] }, 12); });
+        for (const f of [-1, 1]) { if (look % 2) { kit.geo(new THREE.TorusGeometry(0.34, 0.06, 6, 16), { color: '#e8302a', gloss: 1, at: [0, 1.5, f * 0.72] }); kit.box(0.6, 0.07, 0.07, { color: '#e8302a', at: [0, 1.5, f * 0.72], rot: [0, 0, 0.7] }, 0.02); kit.cyl(0.07, 0.3, { color: t.trim, at: [0, 1.5, f * 0.62], rot: [Math.PI / 2, 0, 0] }, 8); } else { kit.cyl(0.26, 0.12, { color: '#f4f6fc', glow: 0.7, at: [0.4, 2.5, f * 0.6], rot: [Math.PI / 2, 0, 0] }, 14); kit.box(0.05, 0.2, 0.04, { color: '#e8302a', at: [0.44, 2.54, f * 0.68], rot: [0, 0, -0.6] }, 0.01); } } kit.box(L, 0.1, 0.3, { color: t.accent, glow: 1.2, at: [0, H - 0.12, 0] }, 0.02); return;
+      }
+      if (made === 'trench') { // rock on the bare ground, held up with planks
+        for (let i = 0; i < 5; i++) kit.geo(new THREE.IcosahedronGeometry(1, 0), { color: rock[(look + i) % 3], at: [(i - 2) * 0.86, 1.5 + rand() * 0.3, (rand() - 0.5) * 0.14], rot: [0, rand() * 0.6 - 0.3, rand() * 0.2 - 0.1], scale: [0.82, 2 + rand() * 0.35, 0.5] }, true); kit.box(L, 2.6, 0.5, { color: rock[1], at: [0, 1.2, 0] }, 0.1);
+        if (look % 2) for (const f of [-1, 1]) { for (let i = 0; i < 3; i++) kit.box(L - 0.5, 0.26, 0.08, { color: i % 2 ? '#8a5e3a' : '#9c6d44', at: [0, 0.6 + i * 0.62, f * 0.52], rot: [0, 0, (i - 1) * 0.025] }, 0.02); for (const u of [-1.2, 1.2]) kit.box(0.2, 2.4, 0.16, { color: '#6e4a2e', at: [u, 1.2, f * 0.58] }, 0.03); } return;
+      }
       kit.box(L + 0.1, 0.45, 0.62, { color: t.trim, panel: 0.6, at: [0, 0.22, 0] }, 0.08); kit.box(L, H - 0.6, 0.36, { color: t.wall, panel: 1, at: [0, H / 2, 0] }, 0.05); kit.box(L + 0.1, 0.3, 0.6, { color: t.trim, at: [0, H - 0.12, 0] }, 0.08); kit.pipe([-L / 2, H + 0.16, 0], [L / 2, H + 0.16, 0], 0.1, { color: t.paint, gloss: 1 });
       for (const f of [-1, 1]) { kit.box(L - 0.5, 0.5, 0.08, { color: t.paint, panel: 0.6, at: [0, 1.05, f * 0.2] }, 0.03); kit.box(L - 0.7, 0.07, 0.08, { color: t.accent, glow: 1.6, at: [0, 3.3, f * 0.2] }, 0.02);
         if (look === 0) { kit.box(1.5, 1, 0.14, { color: '#dfe5f2', panel: 0.6, at: [0, 2.2, f * 0.22] }, 0.08); for (let i = 0; i < 4; i++) kit.box(1.1, 0.08, 0.1, { color: t.trim, at: [0, 1.9 + i * 0.2, f * 0.3], rot: [f * 0.5, 0, 0] }, 0.02); }
         else if (look === 1) for (const y of [1.75, 2.1, 2.45]) kit.pipe([-L / 2 + 0.2, y, f * 0.3], [L / 2 - 0.2, y, f * 0.3], 0.09, { color: ['#aab4ce', t.paint, '#ffb000'][Math.round((y - 1.75) / 0.35)], gloss: 1 });
         else if (look === 2) { kit.box(0.9, 1.3, 0.24, { color: '#56628a', panel: 0.7, at: [-0.7, 2.15, f * 0.26] }, 0.06); for (let i = 0; i < 3; i++) kit.box(0.12, 0.12, 0.06, { color: ['#ff4a3c', '#ffc83c', '#4fe08a'][i], glow: 1.6, at: [-0.95 + i * 0.25, 2.55, f * 0.4] }, 0.02); kit.box(1, 0.6, 0.1, { color: '#ffb000', at: [0.9, 2.3, f * 0.22] }, 0.03); } }
-      }); this.solids.push(boxSolid(e.x, e.z, -e.side * Math.PI / 3 - Math.PI / 2, L / 2 + 0.05, 0.3, H + 0.2)); }
+      }); this.solids.push(boxSolid(e.x, e.z, -e.side * Math.PI / 3 - Math.PI / 2, L / 2 + 0.05, thick, H + 0.2)); }
     for (const e of [...m.walls, ...m.gaps]) for (const s of [-1, 1]) { // posts where the partitions meet
       const a = e.side * Math.PI / 3, x = e.x - Math.sin(a) * s * L / 2, z = e.z + Math.cos(a) * s * L / 2; if (!this.posts.every(p => Math.hypot(p.x - x, p.z - z) > 0.3)) continue; this.posts.push({ x, z });
+      if (made === 'trench') { kit.geo(new THREE.IcosahedronGeometry(1, 0), { color: rock[this.posts.length % 3], at: [x, 1.7, z], rot: [0, rand() * 6, 0], scale: [0.62, 2.3 + rand() * 0.5, 0.62] }, true); if (this.posts.length % 3 === 0) { kit.pipe([x, 3, z], [x, 4.7, z], 0.07, { color: '#6e4a2e' }); kit.ball(0.17, { color: '#ffd08a', glow: 2.4, at: [x, 4.8, z] }, 8, 6); } this.solids.push(cylSolid(x, z, 0.5, H + 0.5)); continue; }
       kit.cyl(0.42, H + 0.5, { color: t.trim, panel: 0.5, at: [x, (H + 0.5) / 2, z] }, 6); kit.cyl(0.47, 0.3, { color: '#ffb000', at: [x, 0.75, z] }, 6); kit.cyl(0.3, 0.1, { color: t.accent, glow: 1.8, at: [x, H + 0.55, z] }, 6); this.solids.push(cylSolid(x, z, 0.42, H + 0.5));
     }
-    for (const e of m.gaps) frame(e, () => { kit.box(L, 0.55, 0.6, { color: t.trim, panel: 0.6, at: [0, H - 0.25, 0] }, 0.1); kit.box(1.5, 0.2, 0.66, { color: '#5affc8', glow: 1.7, at: [0, H - 0.25, 0] }, 0.04); });
+    for (const e of m.gaps) frame(e, () => { kit.box(L, made === 'trench' ? 0.3 : 0.55, 0.6, { color: made === 'trench' ? '#8a5e3a' : t.trim, panel: 0.6, at: [0, H - 0.25, 0] }, 0.1); kit.box(1.5, 0.2, 0.66, { color: '#5affc8', glow: 1.7, at: [0, H - 0.25, 0] }, 0.04); });
     // a small hex holds gear against one partition or a barrier in the middle, never both: that would close it
     const gear = new Set<number>(); m.cells.forEach((c, i) => {
       const u = rand(), k = c.shut[Math.floor(rand() * c.shut.length)], turn = Math.floor(rand() * 3) * Math.PI / 3; if (i === m.nook || !c.far || c.far === m.way) return;
@@ -273,10 +287,10 @@ const MOOD: Record<Exclude<FactionId, 'home'>, { floor: string; light: string; f
   rival: { floor: '#443a42', light: '#ffb48c', fill: '#7a48d0', fog: '#3c1024' },
 };
 export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Faction = FACTIONS.home, stage?: number): Room {
-  const goal = spec.goal, enemy = owner.id !== 'home', pad = spec.type === 'pad', yard = spec.mood === 'yard', maze = spec.mood === 'maze', inward = spec.links[0]?.side ?? 0, open = pad || yard, t = themed(open ? 'pad' : spec.type, owner), rand = rng(seed * 31 + index * 977), b = new Builder(spec.type, t, rand, owner.id), { shell, kit } = b; let nook: { x: number; z: number; a: number } | null = null;
+  const goal = spec.goal, enemy = owner.id !== 'home', pad = spec.type === 'pad', yard = spec.mood === 'yard', maze = spec.mood === 'maze', trench = maze && spec.path?.look === 'trench', bare = yard || trench, inward = spec.links[0]?.side ?? 0, open = pad || bare, t = themed(open ? 'pad' : spec.type, owner), rand = rng(seed * 31 + index * 977), b = new Builder(spec.type, t, rand, owner.id), { shell, kit } = b; let nook: { x: number; z: number; a: number } | null = null;
   const { x, z } = roomCenter(spec.q, spec.r), walls: Solid[] = [], group = new THREE.Group(); group.position.set(x, 0, z);
   // flat side k faces 60k degrees; a 6-sided cylinder has its first corner on +Z, so turn it by zero to get corners at 30 + 60k
-  shell.geo(FLOOR, { color: yard ? owner.land.ground : t.floor, panel: yard ? 0.15 : enemy && !open ? 0.3 : 1, gloss: yard ? 0.15 : 0.8, at: [0, -0.2, 0] });
+  shell.geo(FLOOR, { color: bare ? owner.land.ground : t.floor, panel: bare ? 0.15 : enemy && !open ? 0.3 : 1, gloss: bare ? 0.15 : 0.8, at: [0, -0.2, 0] });
   for (const R of [6.2, 12.5]) for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3, L = R * 1.1547 * 0.92; shell.box(L, 0.012, R > 10 ? 0.35 : 0.2, { color: R > 10 ? t.paint : t.trim, at: [Math.cos(a) * R, 0.001, Math.sin(a) * R], rot: [0, -a + Math.PI / 2, 0] }, 0.005); }
   let nth = 0; if (!open) dressFloor(shell, { ...t, type: spec.type }, spec.links.map(l => l.side), rand, enemy ? 0.35 : 1);
   for (let k = 0; k < 6; k++) {
@@ -316,11 +330,12 @@ export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Fa
   if (yard) { // boxes on both sides of the lane from gate to gate, the derrick in the middle of it
     for (const [px, pz, rot, hx, hz, h] of dressPad(kit, { ...t, type: spec.type }, spec.links.map(l => l.side), rand, true)) b.solids.push(boxSolid(px, pz, rot, hx, hz, h));
     b.derrick(); const a = (spec.links[0]?.side ?? 0) * Math.PI / 3, c = Math.cos(a), s = Math.sin(a), turn = rand() < 0.5 ? 1 : -1; for (const [u, v, r, color] of [[5.6, 3.4, 0.25, t.paint], [-5.4, -3.8, -0.2, '#4c6a9a'], [-1.4, 7.4, 1.4, '#8a94b0']] as const) b.container(c * u - s * v * turn, s * u + c * v * turn, -a + Math.PI / 2 + r, color);
-  } else if (open) {
+  } else if (trench) nook = b.maze(inward, spec.links[1]?.side ?? (inward + 3) % 6, spec.path!, owner.land.rock);
+  else if (open) {
     dock = dropship(b, group); for (const [px, pz, rot, hx, hz, h] of dressPad(kit, { ...t, type: spec.type }, spec.links.map(l => l.side), rand)) b.solids.push(boxSolid(px, pz, rot, hx, hz, h));
     kit.geo(new THREE.TorusGeometry(5.2, 0.12, 4, 6), { color: t.accent, glow: 1.3, at: [-6, 0.02, 0], rot: [Math.PI / 2, 0, 0] });
   } else {
-    if (maze) nook = b.maze(inward, spec.links[1]?.side ?? (inward + 3) % 6);
+    if (maze) nook = b.maze(inward, spec.links[1]?.side ?? (inward + 3) % 6, spec.path ?? { shape: 'winding', look: 'halls' }, owner.land.rock);
     if (spec.mood === 'quiet') { const a = ((spec.links[0]?.side ?? 0) + 1.5) * Math.PI / 3; b.nook(Math.cos(a) * 7.6, Math.sin(a) * 7.6); }
     // clone tubes in the corners: where mutants come from, in the story and on the floor
     if (spec.mood !== 'quiet' && !maze) for (let i = 0; i < 6; i++) {

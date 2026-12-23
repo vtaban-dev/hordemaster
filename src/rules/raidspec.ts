@@ -4,7 +4,8 @@ import { DIRS, key, links } from './layout';
 import { pace } from './pace';
 import { hash, pick, rng } from './rng';
 
-export interface RoomSpec { type: BuildingType; q: number; r: number; links: { side: number; to: number }[]; waves: WaveUnit[][]; loot: Cost; /** What has to be done here besides fighting. `overload`: break the parts that keep the big machine in the middle calm, and it takes the room with it. */ goal?: 'overload'; /** What stands along the walls and takes scrap. */ machines?: MachineKind[]; mood?: Mood }
+export interface RoomSpec { type: BuildingType; q: number; r: number; links: { side: number; to: number }[]; waves: WaveUnit[][]; loot: Cost; /** What has to be done here besides fighting. `overload`: break the parts that keep the big machine in the middle calm, and it takes the room with it. */ goal?: 'overload'; /** What stands along the walls and takes scrap. */ machines?: MachineKind[]; mood?: Mood; /** Which corridors, where the mood is a maze. */ path?: Path }
+import { pathOf, type Path } from './maze';
 import type { MachineKind, Night } from './night';
 import { BOSSES, CHAMPIONS, isBossBase, rivalBoss, type BossDef } from './bosses';
 export interface RaidSpec { name: string; faction: string; level: number; rooms: RoomSpec[]; seed: number; drill: boolean; rival: boolean; /** Somebody attacks the player's base; the hero stays and holds it. */ defend?: boolean; /** The daily Night Shift. */ night?: Night; /** Who comes with the last wave of the last room. */ boss?: BossDef }
@@ -47,7 +48,7 @@ function mix(waves: WaveUnit[][], known: number, first: boolean, r: () => number
 export function baseSpec(b: NpcBase, rival = false): RaidSpec {
   const seed = hash(b.name + b.level), r = rng(seed), dice = rng(seed + 1), known = rival ? b.level - 1 : NPC_BASES.findIndex(x => x.name === b.name);
   // A winding chain of hexes that starts at the pad and never crosses itself.
-  const plan = pace(b, rival ? b.level : Math.max(0, known)), types: BuildingType[] = ['pad', ...plan.map(x => x.type)]; let fights = 0;
+  const plan = pace(b, rival ? b.level : Math.max(0, known)), types: BuildingType[] = ['pad', ...plan.map(x => x.type)]; let fights = 0, ways = 0;
   const used = new Set<string>(), rooms: RoomSpec[] = [];
   let q = 0, s = 0, dir = 0; const arena = plan.findIndex(x => !x.mood) + 1;
   types.forEach((type, i) => {
@@ -59,7 +60,7 @@ export function baseSpec(b: NpcBase, rival = false): RaidSpec {
     }
     used.add(key(q, s));
     const own = plan[i - 1], mood = own?.mood, loot = roomLoot(type, b.level); if (mood) for (const k of Object.keys(loot) as (keyof Cost)[]) loot[k] = mood === 'yard' ? 0 : loot[k]! / 2; // a yard has no chest
-    rooms.push({ type, q, r: s, links: i ? [{ side: (dir + 3) % 6, to: i - 1 }] : [], waves: !i ? [] : mood ? own.waves : mix(crowd(own.waves), known, i === arena, dice), loot, ...(!mood && type !== 'hq' && i && fights++ % 2 === 0 ? { goal: 'overload' as const } : {}), ...(mood ? { mood } : {}) });
+    rooms.push({ type, q, r: s, links: i ? [{ side: (dir + 3) % 6, to: i - 1 }] : [], waves: !i ? [] : mood ? own.waves : mix(crowd(own.waves), known, i === arena, dice), loot, ...(!mood && type !== 'hq' && i && fights++ % 2 === 0 ? { goal: 'overload' as const } : {}), ...(mood ? { mood } : {}), ...(mood === 'maze' ? { path: pathOf(Math.max(0, known) + ways++ * 5) } : {}) });
   });
   const boss = rival ? rivalBoss(b.name) : isBossBase(b.name) ? BOSSES[b.faction] : CHAMPIONS[b.name], waves = rooms[rooms.length - 1].waves, last = waves[waves.length - 1];
   // the boss takes the place of half of the last crowd
