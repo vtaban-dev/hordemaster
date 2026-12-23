@@ -16,9 +16,9 @@ Desktop browser with mouse and keyboard, or a phone or tablet held sideways with
 | WASD, Shift | move, sprint |
 | Space, C or Ctrl, left Alt | jump, crouch (C switches, Ctrl holds), dodge |
 | Mouse left / right | fire / aim |
-| R, 1-4 or wheel, E | reload, change weapon, pick up |
-| V | view: behind, shoulder, wide, first person |
-| Q, G, F, T, X, B, H | skills: first aid, grenade, frost wave, fireball, rage, shield, cluster mine |
+| R, 1-4 or wheel, F | reload, change weapon, pick up |
+| Tab | view: behind, shoulder, wide, first person |
+| Q, E, T, G, X, V, B | skills: first aid, shield, frost wave, grenade, rage, fireball, cluster mine |
 | Z | slow dive: leap and shoot in slow motion |
 | Esc | pause |
 

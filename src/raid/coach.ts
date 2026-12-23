@@ -1,3 +1,4 @@
+import { SKILL_KEYS } from '../keys';
 import type { Raid } from './raid';
 
 /** One thing to learn: what to press, what for, and the control to light up. */
@@ -12,9 +13,9 @@ export const LESSONS: Drill[] = [
   { id: 'look', calm: true, keys: ['Mouse'], text: 'Look around', touch: 'Swipe to look', mark: '', when: () => true, done: (_, c) => c.turned > 1.2 },
   { id: 'fire', calm: true, keys: ['LMB'], text: 'Fire a few rounds', touch: 'Hold to fire', mark: '.tb.fire', when: () => true, done: (_, c) => c.shots > 2 },
   { id: 'dodge', calm: true, keys: ['Alt'], text: 'Dodge. Nothing hits you while you roll', touch: 'Tap to dodge', mark: '.tb.dodge', when: () => true, done: r => r.player.dodge > 0 },
-  { id: 'heal', keys: ['Q'], text: 'First Aid brings your health back', touch: 'Tap to heal', mark: '[data-tap=KeyQ]', when: r => r.player.hp < r.player.maxHp * 0.5 && can(r, 'heal'), done: r => used(r, 'heal') },
+  { id: 'heal', keys: [SKILL_KEYS.heal.slice(3)], text: 'First Aid brings your health back', touch: 'Tap to heal', mark: `[data-tap=${SKILL_KEYS.heal}]`, when: r => r.player.hp < r.player.maxHp * 0.5 && can(r, 'heal'), done: r => used(r, 'heal') },
   { id: 'reload', keys: ['R'], text: 'Reload before it runs dry', touch: 'Tap to reload', mark: '.arms .ammo', when: r => r.gun.ammo > 0 && r.gun.ammo < r.gun.w.magazine * 0.35 && r.player.reload <= 0, done: r => r.player.reload > 0 },
-  { id: 'grenade', keys: ['G'], text: 'They stand close. Throw a grenade', touch: 'Throw a grenade', mark: '[data-tap=KeyG]', when: r => can(r, 'grenade') && bunch(r), done: r => used(r, 'grenade') },
+  { id: 'grenade', keys: [SKILL_KEYS.grenade.slice(3)], text: 'They stand close. Throw a grenade', touch: 'Throw a grenade', mark: `[data-tap=${SKILL_KEYS.grenade}]`, when: r => can(r, 'grenade') && bunch(r), done: r => used(r, 'grenade') },
   { id: 'head', keys: ['RMB'], text: 'Aim, and go for the head', touch: 'Aim at the head', mark: '.tb.aim', when: r => r.alive > 0 && r.kills > 1, done: (r, c) => r.headshots > c.heads },
 ];
 

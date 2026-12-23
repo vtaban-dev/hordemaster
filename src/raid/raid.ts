@@ -15,7 +15,8 @@ import { desert } from '../gfx/outdoors';
 import type { Pipeline } from '../gfx/pipeline';
 import { APOTHEM, buildDoor, buildRoom, sideDir, type Door, type Room } from '../gfx/rooms';
 import { weaponMesh } from '../gfx/weapons';
-import { SKILL_KEYS, type Input } from '../input';
+import type { Input } from '../input';
+import { SKILL_KEYS, USE } from '../keys';
 import { damageTaken, playerDR } from '../rules/combat';
 import { GUARD_ROLES, isKin, mutant, RES, SKILLS, SKILL_IDS, T, type Cost, type Res, type Role, type SkillId, type WeaponClass } from '../rules/data';
 import type { Gear } from '../rules/armor';
@@ -457,7 +458,7 @@ export class Raid {
     const slow = touch ? this.assist(real) : 1; p.yaw -= i.dx * sens * slow; p.pitch = THREE.MathUtils.clamp(p.pitch - i.dy * sens * slow, -1.15, 1.1);
     let mx = +k.has('KeyD') - +k.has('KeyA') + i.stick.x, mz = +k.has('KeyW') - +k.has('KeyS') + i.stick.y; const l = Math.max(1, Math.hypot(mx, mz)); mx /= l; mz /= l; const s = Math.sin(p.yaw), c = Math.cos(p.yaw), moving = !!(mx || mz), wx = s * mz - c * mx, wz = c * mz + s * mx;
     if (i.pressed.has('KeyC')) p.wantCrouch = !p.wantCrouch; if (i.pressed.has('ControlLeft')) this.held = p.wantCrouch = true; else if (this.held && !k.has('ControlLeft')) this.held = p.wantCrouch = false; // C switches, Ctrl holds
-    if (i.pressed.has('KeyV')) { this.nextView(); }
+    if (i.pressed.has('Tab')) { this.nextView(); }
     if (i.pressed.has('Space') && !down && p.dodge <= 0.2) p.hop = 0.14;
     const ready = touch && !!this.s.settings.autoFire && this.sure && !(this.mark instanceof Enemy && this.mark.watch); // a target in the crosshair ends a run and a top-up of the magazine, so the gun never sleeps; whoever has not seen the hero is left for the player to decide
     if (ready && this.topUp && g.ammo) p.reload = 0; if (p.reload <= 0) this.topUp = false;
@@ -484,7 +485,7 @@ export class Raid {
     if (trig && p.dodge <= 0 && !p.burst) this.butt();
     if (trig && p.cool <= 0 && p.reload <= 0 && p.dodge <= 0 && !p.burst) { if (g.ammo) { p.burst = Math.min(w.burst, g.ammo); p.burstT = 0; p.cool = 1 / (w.rate * (1 + 0.25 * this.has('rapid'))); } else if (i.clicked.has(0)) { sound.play('empty'); this.hud.toast('Out of ammo. Switch weapon.', 'warn'); } }
     if (p.burst > 0 && p.burstT <= 0) { p.burst--; p.burstT = 0.065; this.fire(); }
-    if (i.pressed.has('KeyE')) { if (this.near) this.take(this.near); else if (this.prey) this.takeDown(this.prey); else this.night?.buy(); }
+    if (i.pressed.has(USE)) { if (this.near) this.take(this.near); else if (this.prey) this.takeDown(this.prey); else this.night?.buy(); }
     for (const id of SKILL_IDS) if (i.pressed.has(SKILL_KEYS[id])) this.useSkill(id);
   }
 

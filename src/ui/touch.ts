@@ -1,4 +1,5 @@
 import type { Input } from '../input';
+import { USE } from '../keys';
 import { el } from './dom';
 import { icon, type Icon } from './icons';
 
@@ -14,7 +15,7 @@ export function touchControls(hud: HTMLElement, input: Input, pause: () => void)
   const move = el('div', 'pad move', '<div class="stick"><i></i><b></b></div>'), look = el('div', 'pad look'), stick = move.querySelector<HTMLElement>('.stick')!, knob = stick.querySelector('b')!, key = (cls: string, name: Icon, label: string, tap = '') => { const b = el('button', `tb ${cls}`, icon(name)); b.setAttribute('aria-label', label); if (tap) b.dataset.tap = tap; hud.append(b); return b; };
   hud.prepend(move, look);
   const fire = key('fire', 'ammo', 'Fire'), aim = key('aim', 'aim', 'Aim'), stop = key('stop', 'pause', 'Pause'), dodge = key('dodge', 'dodge', 'Dodge, hold to crouch'); key('jump', 'jump', 'Jump', 'Space');
-  hud.querySelector<HTMLElement>('.arms')!.dataset.tap = 'NextGun'; hud.querySelector<HTMLElement>('.arms .ammo')!.dataset.tap = 'KeyR'; hud.querySelector<HTMLElement>('.near')!.dataset.tap = 'KeyE';
+  hud.querySelector<HTMLElement>('.arms')!.dataset.tap = 'NextGun'; hud.querySelector<HTMLElement>('.arms .ammo')!.dataset.tap = 'KeyR'; hud.querySelector<HTMLElement>('.near')!.dataset.tap = USE;
   /** Follows one finger from landing to lifting, by touch events alone: they always reach the element the finger landed on and always list every finger on the glass, so a lift that went missing shows at the next touch anywhere. Mice (an iPad's trackpad) come as pointer events. A second finger on the same control is ignored while the first one is alive. */
   const checks: ((touches: TouchList) => void)[] = [], follow = (on: HTMLElement, down: (at: Spot) => void, drag: (at: Spot, dx: number, dy: number) => void, up: () => void, only = '') => {
     let id: number | 'mouse' | null = null, x = 0, y = 0, heard = 0;

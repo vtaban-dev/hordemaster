@@ -1,8 +1,4 @@
 import { touch } from './mobile';
-import type { SkillId } from './rules/data';
-
-/** Skills sit on the letters around W A S D; the numbers are for guns, as in any shooter. */
-export const SKILL_KEYS: Record<SkillId, string> = { heal: 'KeyQ', grenade: 'KeyG', frost: 'KeyF', fire: 'KeyT', rage: 'KeyX', shield: 'KeyB', mine: 'KeyH', dive: 'KeyZ' };
 
 /** Keyboard, mouse and thumbs (ui/touch.ts). `pressed` holds the keys that went down since the last frame. */
 export class Input {
