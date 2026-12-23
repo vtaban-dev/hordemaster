@@ -89,7 +89,7 @@ class Sound {
     const src = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(), send = c.createGain(), near = 1 / (1 + dist * 0.075); src.buffer = b.takes[b.next]; src.playbackRate.value = rate * this.drag * (0.97 + Math.random() * 0.06);
     let head: AudioNode = src; if (dist > 3) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.5; f.frequency.value = Math.max(700, 17000 * Math.exp(-dist * 0.055)); head = src.connect(f); } // air swallows the highs
     g.gain.value = gain * near * loud; send.gain.value = wet * Math.min(1.8, 0.8 + dist * 0.05); p.pan.value = Math.max(-0.85, Math.min(0.85, pan)); head.connect(g).connect(p).connect(this.bus); p.connect(send).connect(this.echo[this.place]); src.start(now + delay);
-    if (name === 'boom' || name === 'slam' || name === 'roar' || name === 'touchdown') { const d = this.duck.gain, k = 1 - 0.6 * near; d.cancelScheduledValues(now); d.setTargetAtTime(k, now, 0.02); d.setTargetAtTime(1, now + 0.25, 0.35); }
+    if (name === 'boom' || name === 'blast' || name === 'slam' || name === 'roar' || name === 'touchdown') { const d = this.duck.gain, k = 1 - 0.6 * near; d.cancelScheduledValues(now); d.setTargetAtTime(k, now, 0.02); d.setTargetAtTime(1, now + 0.25, 0.35); }
   }
 }
 export const sound = new Sound();

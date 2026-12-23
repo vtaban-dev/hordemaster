@@ -1,7 +1,7 @@
 /** Every sound effect: how many recordings of it `public/audio` holds (`name-0.mp3`, `name-1.mp3`, …), how loud it plays and how much of it reaches the echo. */
 export const SFX = {
   /* guns */
-  pistol: [4, 0.88, 0.18], smg: [4, 0.76, 0.14], ar: [4, 0.9, 0.17], mg: [3, 0.92, 0.16], shotgun: [4, 1.2, 0.24], rifle: [4, 1.2, 0.3], enemy: [4, 0.75, 0.24], laser: [4, 0.6, 0.27], casing: [4, 0.07, 0.21], empty: [1, 0.3, 0.06], reload: [3, 0.45, 0.07], loaded: [3, 0.52, 0.1], swap: [2, 0.38, 0.07],
+  pistol: [4, 0.88, 0.18], smg: [4, 0.76, 0.14], ar: [4, 0.9, 0.17], mg: [3, 0.92, 0.16], shotgun: [4, 1.2, 0.24], rifle: [4, 1.2, 0.3], enemy: [4, 0.75, 0.24], laser: [4, 0.6, 0.27], casing: [4, 0.07, 0.21], /* the turret of the buggy and the gunship: a shot, the echo when the trigger is let go, a rocket leaving, what it does, and rounds that hit or just miss us */ cannon: [5, 1.05, 0.2], cannonend: [3, 0.62, 0.3], launch: [4, 1.1, 0.24], blast: [4, 1.15, 0.24], armor: [4, 0.85, 0.12], flyby: [4, 0.6, 0.12], empty: [1, 0.3, 0.06], reload: [3, 0.45, 0.07], loaded: [3, 0.52, 0.1], swap: [2, 0.38, 0.07],
   /* hits */
   heart: [2, 1, 0.05],   hit: [4, 0.3, 0.04], head: [4, 0.4, 0.08], hurt: [4, 0.6, 0.07], kill: [4, 0.65, 0.18], spawn: [4, 0.46, 0.24], roar: [3, 0.95, 0.36], ping: [4, 0.34, 0.18],
   /* explosions and skills */

@@ -26,10 +26,11 @@ export interface Arrival { hull: number; kills: number; loot: Cost }
 interface Call { t: number; say?: string; foes: { kind: Kind; from: V3; to: V3; then?: V3 }[] }
 /** `spots` are the places that can be hit: middle, radius, and how much more they take. */
 interface Make { hp: number; share: number; pull: number; spots: { at: V3; r: number; k: number }[] }
-interface Foe { kind: Kind; hp: number; v: Vehicle | null; root: THREE.Group; gunner: Rig | null; at: THREE.Vector3; to: THREE.Vector3; then: THREE.Vector3 | null; vel: THREE.Vector3; age: number; cool: number; burst: number; flash: number; dead: number; spin: number; phase: number }
+interface Foe { kind: Kind; hp: number; v: Vehicle | null; root: THREE.Group; gunner: Rig | null; at: THREE.Vector3; to: THREE.Vector3; then: THREE.Vector3 | null; vel: THREE.Vector3; age: number; cool: number; burst: number; flash: number; dead: number; spin: number; phase: number; /** When it last fired at us, and last hit us. */ shot: number; struck: number }
 /** One of ours: flies to its foe, or straight on when it was fired at nothing. */
 interface Missile { mesh: THREE.Mesh; at: THREE.Vector3; vel: THREE.Vector3; foe: Foe | null; goal: THREE.Vector3; age: number }
-interface Rocket { mesh: THREE.Mesh; at: THREE.Vector3; vel: THREE.Vector3; hp: number; age: number }
+/** Theirs. `from` is who sent it. */
+interface Rocket { from: Foe; mesh: THREE.Mesh; at: THREE.Vector3; vel: THREE.Vector3; hp: number; age: number }
 
 /** Damage a round does is 1, so health here counts rounds. */
 const MAKES: Record<Kind, Make> = {
@@ -83,7 +84,7 @@ export class Convoy {
   private sun = new THREE.DirectionalLight('#ffe2bc', 3.4); private hemi = new THREE.HemisphereLight('#dfe8ff', '#c8a878', 1.35); private flash = new THREE.PointLight('#ffb43c', 0, 16, 1.8);
   private lamp = new THREE.PointLight('#ffd9a0', 0, 60, 1.2); private weather: (typeof SKIES)['clear']; private flip: number; private canyon: Canyon; private f: Faction; private coat: Coat; private car: Vehicle | null = null; private ship: Ship | null = null; private gun = turret(OURS); /** At the gun of the buggy. In the ship they sit inside, and the gun on its roof turns by itself. */ private hero: Rig | null = null; private deck = new THREE.Group();
   private foes: Foe[] = []; private rockets: Rocket[] = []; private calls: Call[]; private s = START; private base = new THREE.Vector3(); private was = new THREE.Vector3(); private yaw = 0; private pitch = 0; private zoom = 0; private pods = PODS; private locks: Foe[] = []; private held = false; private tick = 0; private queue: (Foe | null)[] = []; private missiles: Missile[] = []; private streak = 0; private last = -9; private marks: HTMLElement[] = []; private heat = 0; private jam = false; private cool = 0; private spin = 0; private kick = 0; private shake = 0; private hurt = 0; private over = -1; private sent = false; private tokens = 1; private loot: Cost = {}; private pool: Cost = {}; private taps = 0; private said = 0;
-  private ui: HTMLElement; private $: Record<string, HTMLElement> = {}; private arrows: HTMLElement[] = []; private ray = { o: new THREE.Vector3(), d: new THREE.Vector3() };
+  private ui: HTMLElement; private $: Record<string, HTMLElement> = {}; private signs: HTMLElement[] = []; private wounds: { el: HTMLElement; from: THREE.Vector3; t: number }[] = []; private blazing = false; private ray = { o: new THREE.Vector3(), d: new THREE.Vector3() };
 
   constructor(private pipe: Pipeline, private input: Input, private hud: Hud, private state: GameState, readonly spec: RaidSpec, readonly how: Approach) {
     const R = RIDES[how]; this.f = factionOf(spec); this.coat = { main: this.f.paint, trim: this.f.trim, light: this.f.accent, hull: this.f.wall }; const n = placeOf(spec), lap = Math.floor(n / 3) + (how === 'gunship' ? 2 : 0); this.weather = SKIES[HOURS[lap % 4]]; this.flip = lap % 2 ? -1 : 1; this.canyon = new Canyon(this.f, START + R.speed * R.time + 26, lap); this.calls = [...R.script];
@@ -93,7 +94,7 @@ export class Convoy {
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); Object.assign(this.sun.shadow.camera, { left: -26, right: 26, top: 34, bottom: -20, near: 1, far: 90 }); this.sun.shadow.normalBias = 0.05;
     this.scene.add(this.canyon.group, this.fx.group, this.near.group, this.debris.mesh, this.air, this.sun, this.sun.target, this.hemi, this.flash, this.lamp);
     this.ui = el('div', 'drive', `<div class="way"><strong>${spec.name}</strong><div><i data-k="done"></i><b data-k="here"></b></div><small data-k="left"></small></div><p class="say" data-k="say"></p><div class="hull"><span>${how === 'buggy' ? 'Buggy' : 'Gunship'}</span><div class="bar hp"><i data-k="lag"></i><b data-k="hull"></b><span data-k="num"></span></div></div><div class="tip" data-k="tip">${touch ? 'Hold the rocket button, sweep over them, let go' : '<kbd>LMB</kbd>Fire<kbd>RMB</kbd>Hold, sweep over them, let go'}</div><div class="pods" data-k="pods">${'<i></i>'.repeat(PODS)}</div>`); for (let i = 0; i < PODS; i++) { const a = el('div', 'locked', '<i></i><b></b>'); this.ui.append(a); this.marks.push(a); }
-    for (const e of this.ui.querySelectorAll<HTMLElement>('[data-k]')) this.$[e.dataset.k!] = e; for (let i = 0; i < 6; i++) { const a = el('div', 'threat', '<i></i>'); this.ui.append(a); this.arrows.push(a); } hud.el.before(this.ui); hud.gunner(true); sound.playMusic('raid'); this.place(0); this.was.copy(this.base); this.view(1);
+    for (const e of this.ui.querySelectorAll<HTMLElement>('[data-k]')) this.$[e.dataset.k!] = e; for (let i = 0; i < 10; i++) { const a = el('div', 'bogey', '<i></i><b></b>'); this.ui.append(a); this.signs.push(a); } for (let i = 0; i < 4; i++) { const a = el('div', 'wound', '<svg viewBox="-150 -150 300 300"><path d="M-62-104A121 121 0 0 1 62-104L50-84A97 97 0 0 0-50-84Z"/></svg>'); this.ui.append(a); this.wounds.push({ el: a, from: new THREE.Vector3(), t: -9 }); } hud.el.before(this.ui); hud.gunner(true); sound.playMusic('raid'); this.place(0); this.was.copy(this.base); this.view(1);
   }
   get speed() { return RIDES[this.how].speed; }
   /** How well the gunner does so far, for the player who drives on early. */ get arrival(): Arrival { return { hull: Math.max(0, this.hull) / 100, kills: this.kills, loot: Object.fromEntries(Object.entries(this.loot).map(([k, v]) => [k, Math.round(v!)])) }; }
@@ -125,7 +126,7 @@ export class Convoy {
       const c = this.coat, air = this.how === 'gunship', v = x.kind === 'raider' ? buggy(c, true) : x.kind === 'ram' ? ram(c) : x.kind === 'truck' ? truck(c) : x.kind === 'post' ? null : copter(c, x.kind === 'ace'), root = v?.root ?? outpost(c); let gunner: Rig | null = null;
       if (x.kind === 'raider' || x.kind === 'post' || x.kind === 'truck') { gunner = new Rig(x.kind === 'truck' ? 'Flusher' : 'Grunt'); gunner.setWeapon(x.kind === 'raider' ? 'BalancedSMG_Mk1' : 'BalancedMG_Mk1'); if (v) { v.body.add(gunner.root); gunner.root.position.copy(v.deck); if (x.kind === 'truck') gunner.root.position.z = 0.6; } else { root.add(gunner.root); gunner.root.position.set(0, 5.24, 0); } }
       const at = new THREE.Vector3(...x.from); at.x *= this.flip; if (x.kind === 'post' && air) { const up = this.canyon.ledge(this.s + at.z); at.y = Math.max(-2, up - 0.4) - RIDES[this.how].height; if (up < -2) { const k = new Kit(); k.tube([[-40, 6, 6], [-18, 3.6, 3.6], [-9, 4.2, 4.2], [0, 3.2, 3.2]], { color: this.f.land.rock[0] }, 8, false); const m = new THREE.Mesh(k.build(), inkMaterial(true)); root.add(m); } } const turned = (v: V3) => new THREE.Vector3(v[0] * this.flip, v[1], v[2]);
-      this.foes.push({ kind: x.kind, hp: MAKES[x.kind].hp * tough, v, root, gunner, at, to: turned(x.to), then: x.then ? turned(x.then) : null, vel: new THREE.Vector3(), age: 0, cool: 1.2 + Math.random(), burst: 0, flash: 0, dead: -1, spin: Math.random() < 0.5 ? -1 : 1, phase: Math.random() * 6 }); this.scene.add(root);
+      this.foes.push({ kind: x.kind, hp: MAKES[x.kind].hp * tough, v, root, gunner, at, to: turned(x.to), then: x.then ? turned(x.then) : null, vel: new THREE.Vector3(), age: 0, cool: 1.2 + Math.random(), burst: 0, flash: 0, dead: -1, spin: Math.random() < 0.5 ? -1 : 1, phase: Math.random() * 6, shot: -9, struck: -9 }); this.scene.add(root);
     }
   }
   private move(e: Foe, dt: number): boolean {
@@ -137,7 +138,7 @@ export class Convoy {
     if (e.kind === 'post') { e.at.z -= this.speed * dt; if (e.at.z < -70) return false; }
     else {
       if (e.then && e.age > 7) { e.to = e.then; e.then = null; }
-      if (e.kind === 'ram' && e.age > 3.4) { const d = Math.hypot(e.at.x, e.at.z), k = Math.min(22, 9 + (e.age - 3.4) * 7); e.vel.x += (-e.at.x / d * k - e.vel.x) * dt * 4; e.vel.z += (-e.at.z / d * k - e.vel.z) * dt * 4; if (d < 2.9) { this.harm(ROUND.ram, e.at); this.fall(e, false); return true; } }
+      if (e.kind === 'ram' && e.age > 3.4) { const d = Math.hypot(e.at.x, e.at.z), k = Math.min(22, 9 + (e.age - 3.4) * 7); e.vel.x += (-e.at.x / d * k - e.vel.x) * dt * 4; e.vel.z += (-e.at.z / d * k - e.vel.z) * dt * 4; if (d < 2.9) { this.harm(ROUND.ram, this.world(e.at), e); this.fall(e, false); return true; } }
       else { const w = M.pull, sway = e.age * 0.8 + e.phase, tx = e.to.x + Math.sin(sway) * (air ? 2.4 : 1.1), ty = e.to.y + (air ? Math.sin(sway * 1.3) * 1.5 : 0), tz = e.to.z + Math.sin(sway * 0.7) * 3; e.vel.x += ((tx - e.at.x) * w * w - e.vel.x * 2 * w) * dt; e.vel.y += ((ty - e.at.y) * w * w - e.vel.y * 2 * w) * dt; e.vel.z += ((tz - e.at.z) * w * w - e.vel.z * 2 * w) * dt; e.vel.z = THREE.MathUtils.clamp(e.vel.z, -34, 34); }
       if (this.over >= 0) e.vel.z -= 22 * dt; e.at.addScaledVector(e.vel, dt); if (!air) e.at.y = 0;
     }
@@ -150,14 +151,18 @@ export class Convoy {
   }
   private attack(e: Foe, dt: number, p: THREE.Vector3) {
     if (e.kind === 'ram' || e.at.z < -45 || e.at.z > 75) return; e.cool -= dt; if (e.cool > 0) return; const air = this.how === 'gunship', rocketeer = e.kind === 'truck' || e.kind === 'ace' || (air && e.kind === 'post');
-    if (rocketeer) { if (this.rockets.length > 2) return; e.cool = e.kind === 'post' ? 3.4 : 2.3; const from = p.clone(); from.y += e.kind === 'truck' ? 4.4 : e.kind === 'post' ? 6.6 : 0; const m = rocket(); this.scene.add(m); const at = e.at.clone(); at.y += from.y - p.y; this.rockets.push({ mesh: m, at, vel: new THREE.Vector3((Math.random() - 0.5) * 12, 7, -Math.sign(at.z) * 4), hp: 1.5, age: 0 }); sound.play('throw', p.distanceTo(this.base), 0, 0.7); return; }
+    if (rocketeer) { if (this.rockets.length > 2) return; e.cool = e.kind === 'post' ? 3.4 : 2.3; const from = p.clone(); from.y += e.kind === 'truck' ? 4.4 : e.kind === 'post' ? 6.6 : 0; const m = rocket(); this.scene.add(m); const at = e.at.clone(); at.y += from.y - p.y; e.shot = this.t; this.rockets.push({ from: e, mesh: m, at, vel: new THREE.Vector3((Math.random() - 0.5) * 12, 7, -Math.sign(at.z) * 4), hp: 1.5, age: 0 }); sound.play('launch', p.distanceTo(this.base) * 0.5, this.pan(p), 1.15, 0, 0.7); return; }
     if (!e.burst) { if (this.tokens < 1) { e.cool = 0.3; return; } this.tokens--; e.burst = 5; }
     e.burst--; e.cool = e.burst ? 0.12 : 1.5 + Math.random() * 1.2;
-    const from = e.gunner ? e.gunner.muzzleWorld(new THREE.Vector3()) : p.clone(), hit = Math.random() < 0.42, to = this.base.clone().add(new THREE.Vector3((Math.random() - 0.5) * (hit ? 1.4 : 7), hit ? 1.2 + Math.random() * 1.6 : 2 + Math.random() * 4, (Math.random() - 0.5) * 3)); this.near.tracer(from, to, '#ff5a2a', 0.07); this.near.muzzle(from, to.clone().sub(from).normalize(), 1.6, '#ff8a3c'); e.gunner?.recoil(0.5); sound.play('enemy', p.distanceTo(this.base) * 0.6);
-    if (hit) { this.harm(ROUND.bullet, null); this.near.spark(to, '#ffd88a'); }
+    const from = e.gunner ? e.gunner.muzzleWorld(new THREE.Vector3()) : p.clone(), hit = Math.random() < 0.42, to = this.base.clone().add(new THREE.Vector3((Math.random() - 0.5) * (hit ? 1.4 : 7), hit ? 1.2 + Math.random() * 1.6 : 2 + Math.random() * 4, (Math.random() - 0.5) * 3)); this.near.tracer(from, to, '#ff5a2a', 0.07); this.near.muzzle(from, to.clone().sub(from).normalize(), 1.6, '#ff8a3c'); e.gunner?.recoil(0.5); e.shot = this.t; sound.play('enemy', p.distanceTo(this.base) * 0.4, this.pan(p));
+    if (hit) { this.harm(ROUND.bullet, p, e); this.near.spark(to, '#ffd88a'); } else sound.play('flyby', 0, this.pan(p), 1, 0, 0.7);
   }
-  private harm(n: number, from: THREE.Vector3 | null) { if (this.over >= 0) return; this.hull -= n; this.hurt = Math.min(1, this.hurt + n / 14); this.shake = Math.min(1.4, this.shake + n * 0.07); sound.play(n > 4 ? 'slam' : 'ping'); if (from) this.bang(this.world(from), 2.4); if (this.hull <= 0) { this.hull = 0; this.over = 0; this.say(this.car ? 'The buggy is wrecked. On foot from here' : 'Going down. Hold on'); this.bang(this.base.clone().setY(this.base.y + 1.4), 4); sound.play('fail'); } }
-  private bang(at: THREE.Vector3, r: number) { this.fx.explode(at, r); this.debris.burst(at, 7, [this.f.paint, this.f.wall, '#2a2f46'], 7); this.shake = Math.min(1.2, this.shake + 0.35); this.flash.position.copy(at); this.flash.intensity = 120; sound.play('boom', at.distanceTo(this.base) * 0.7); }
+  /** `from`, in the world, is where it came from: a red arc around the crosshair points there. */
+  private harm(n: number, from: THREE.Vector3, by: Foe) {
+    if (this.over >= 0) return; by.struck = this.t; const w = this.wounds.find(x => x.t > this.t - 1 && x.from.distanceTo(from) < 9) ?? this.wounds.reduce((a, b) => b.t < a.t ? b : a); w.from.copy(from); w.t = this.t; this.hull -= n; this.hurt = Math.min(1, this.hurt + n / 14); this.shake = Math.min(1.4, this.shake + n * 0.07); sound.play('armor', 0, this.pan(from)); if (n > 4) { sound.play('slam'); this.bang(from.clone(), 2.4); }
+    if (this.hull <= 0) { this.hull = 0; this.over = 0; this.say(this.car ? 'The buggy is wrecked. On foot from here' : 'Going down. Hold on'); this.bang(this.base.clone().setY(this.base.y + 1.4), 4); sound.play('fail'); }
+  }
+  private bang(at: THREE.Vector3, r: number) { this.fx.explode(at, r); this.debris.burst(at, 7, [this.f.paint, this.f.wall, '#2a2f46'], 7); this.shake = Math.min(1.2, this.shake + 0.35); this.flash.position.copy(at); this.flash.intensity = 120; sound.play('blast', at.distanceTo(this.base) * 0.35, this.pan(at)); }
   private fall(e: Foe, mine: boolean) {
     e.dead = 0; e.vel.set(e.spin * 3, 6, 0); this.bang(this.world(e.at).setY(this.world(e.at).y + 1.2), e.kind === 'truck' || e.kind === 'ace' ? 6.5 : 3.6); if (e.kind === 'truck' || e.kind === 'ace') for (let i = 0; i < 4; i++) this.fx.explode(this.world(e.at).add(new THREE.Vector3(Math.random() * 6 - 3, 1 + Math.random() * 3, Math.random() * 8 - 4)), 3);
     if (!mine) return; this.kills++; this.streak = this.t - this.last < 1.3 ? this.streak + 1 : 1; this.last = this.t; if (this.streak === 3) this.say('Three at once'); if (this.streak === 4) this.say('All of them'); this.hud.mark('kill'); sound.play('kill'); sound.play('collect'); for (const k of RES) if (this.pool[k]) this.loot[k] = (this.loot[k] ?? 0) + this.pool[k]! * MAKES[e.kind].share;
@@ -172,11 +177,11 @@ export class Convoy {
     return best as { e: Foe | Rocket; t: number; k: number } | null;
   }
   private shoot(dt: number, aimed: ReturnType<Convoy['meets']>) {
-    const i = this.input, auto = touch && !!this.state.settings.autoFire && !!aimed, on = (i.buttons.has(0) || auto) && !this.jam && this.over < 0; this.cool -= dt; this.spin += ((on ? 34 : 0) - this.spin) * Math.min(1, dt * 7); this.gun.barrels.rotation.z += this.spin * dt;
+    const i = this.input, auto = touch && !!this.state.settings.autoFire && !!aimed, on = (i.buttons.has(0) || auto) && !this.jam && this.over < 0; this.cool -= dt; if (this.blazing && !on) sound.play('cannonend'); this.blazing = on && (this.blazing || this.heat > 0.06); this.spin += ((on ? 34 : 0) - this.spin) * Math.min(1, dt * 7); this.gun.barrels.rotation.z += this.spin * dt;
     this.heat = THREE.MathUtils.clamp(this.heat + (on ? dt / HEAT : -dt * COOL), 0, 1); if (this.heat >= 1) { this.jam = true; sound.play('empty'); } if (this.jam && this.heat < 0.25) this.jam = false;
     if (!on || this.cool > 0) return; this.cool = Math.max(0, this.cool) + 1 / RATE; if (!touch) i.clicked.clear();
     const tip = this.gun.barrels.localToWorld(this.gun.tip.clone()), { o, d } = this.ray, ground = d.y < 0 && this.how === 'buggy' ? Math.min(150, -o.y / d.y) : 150, far = aimed ? aimed.t : ground, at = o.clone().addScaledVector(d, far).add(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.012 * far));
-    this.near.tracer(tip, at, '#ffd88a', 0.055); this.near.muzzle(tip, d, 1.5); this.flash.position.copy(tip); this.flash.intensity = Math.max(this.flash.intensity, 30); this.kick = 1; this.shake = Math.max(this.shake, 0.16); this.hero?.recoil(0.25); if (this.taps++ % 2 === 0) sound.play('mg', 0, 0, 1.12, 0, 0.75);
+    this.near.tracer(tip, at, '#ffd88a', 0.055); this.near.muzzle(tip, d, 1.5); this.flash.position.copy(tip); this.flash.intensity = Math.max(this.flash.intensity, 30); this.kick = 1; this.shake = Math.max(this.shake, 0.16); this.hero?.recoil(0.25); if (this.taps++ % 2 === 0) sound.play('cannon');
     if (aimed) { this.near.spark(at, '#ffd88a'); const e = aimed.e; e.hp -= aimed.k; if ('kind' in e) { e.flash = 1; if (e.hp <= 0) this.fall(e, true); else this.hud.mark(aimed.k > 1.2 ? 'head' : 'hit'); if (this.taps % 3 === 0) sound.play('hit'); } } else if (far < 149) this.fx.spark(at, this.f.land.dust[0]);
   }
   /** The middle of a foe in the world. */
@@ -196,7 +201,7 @@ export class Convoy {
   private launch(foe: Foe | null) {
     this.pods--; const side = this.missiles.length % 2 ? 1 : -1, from = this.gun.barrels.localToWorld(new THREE.Vector3(side * 0.88, 0.2, 0.7)), d = this.ray.d, mesh = rocket(); mesh.scale.setScalar(1.25); this.scene.add(mesh); mesh.position.copy(from);
     const z = from.z - this.s, at = new THREE.Vector3(roadAt(from.z) - from.x, from.y - this.base.y, z), way = new THREE.Vector3(-d.x, d.y, d.z), vel = way.clone().multiplyScalar(24).add(new THREE.Vector3((Math.random() - 0.5) * 22, 9 + Math.random() * 9, 0)); // a little fan before they turn in
-    this.missiles.push({ mesh, at, vel, foe, goal: at.clone().addScaledVector(way, 95), age: 0 }); this.near.muzzle(from, d, 2.4, '#ff8a3c'); for (let i = 0; i < 3; i++) this.near.add({ at: from, vel: { x: -d.x * 6 + Math.random() * 3 - 1.5, y: 1 + Math.random() * 2, z: -d.z * 6 }, drag: 2, size: 0.16, end: 0.45, life: 0.3, sprite: 'puff', color: '#e8e2d8' }); this.shake = Math.max(this.shake, 0.5); this.kick = 1; this.hero?.recoil(0.7); sound.play('whoosh', 0, 0, 1.5, 0, 0.8); sound.play('fire', 0, 0, 1.2);
+    this.missiles.push({ mesh, at, vel, foe, goal: at.clone().addScaledVector(way, 95), age: 0 }); this.near.muzzle(from, d, 2.4, '#ff8a3c'); for (let i = 0; i < 3; i++) this.near.add({ at: from, vel: { x: -d.x * 6 + Math.random() * 3 - 1.5, y: 1 + Math.random() * 2, z: -d.z * 6 }, drag: 2, size: 0.16, end: 0.45, life: 0.3, sprite: 'puff', color: '#e8e2d8' }); this.shake = Math.max(this.shake, 0.5); this.kick = 1; this.hero?.recoil(0.7); sound.play('launch'); sound.play('whoosh', 0, 0, 1.5, 0, 0.6);
   }
   private home(m: Missile, dt: number): boolean {
     m.age += dt; if (m.foe && m.foe.dead >= 0) m.foe = this.foes.filter(e => e.dead < 0 && e.at.distanceTo(m.at) < 40).sort((a, b) => a.at.distanceTo(m.at) - b.at.distanceTo(m.at))[0] ?? null;
@@ -210,7 +215,7 @@ export class Convoy {
   private fly(r: Rocket, dt: number): boolean {
     r.age += dt; const goal = new THREE.Vector3(0, this.how === 'buggy' ? 1.6 : 3, 0).sub(r.at), d = goal.length(), k = Math.min(1, Math.max(0, r.age - 0.35)); r.vel.lerp(goal.normalize().multiplyScalar(15), Math.min(1, dt * 2.6 * k)); r.at.addScaledVector(r.vel, dt); const was = r.mesh.position.clone(); this.world(r.at, r.mesh.position); r.mesh.lookAt(r.mesh.position.clone().add(this.world(r.at.clone().addScaledVector(r.vel, 0.1)).sub(r.mesh.position)));
     this.fx.add({ at: was.lengthSq() ? was : r.mesh.position, size: 0.22, end: 0.6, life: 0.7, sprite: 'puff', color: '#d8d2c8' }); this.fx.add({ at: r.mesh.position, size: 0.28, life: 0.05, color: '#ff8a2a', glow: 2, add: true });
-    if (r.hp > 0 && d > 2.4 && r.age < 12) return true; if (r.hp <= 0) this.bang(r.mesh.position.clone(), 1.8); else this.harm(ROUND.rocket, r.at); this.scene.remove(r.mesh); r.mesh.geometry.dispose(); return false;
+    if (r.hp > 0 && d > 2.4 && r.age < 12) return true; if (r.hp <= 0) this.bang(r.mesh.position.clone(), 1.8); else this.harm(ROUND.rocket, r.mesh.position, r.from); this.scene.remove(r.mesh); r.mesh.geometry.dispose(); return false;
   }
 
   update(dt: number) {
@@ -231,12 +236,27 @@ export class Convoy {
   /** A thumb gets a little pull towards what it is almost on. */
   private help(e: Foe | Rocket, dt: number) { const p = ('kind' in e ? e.root.position.clone().setY(e.root.position.y + (e.kind === 'post' ? 6 : 1.2)) : e.mesh.position.clone()).sub(this.ray.o), yaw = Math.atan2(p.x, p.z) - this.yaw, pitch = Math.atan2(p.y, Math.hypot(p.x, p.z)) - this.pitch, k = Math.min(1, dt * 3.2); this.yaw += Math.atan2(Math.sin(yaw), Math.cos(yaw)) * k; this.pitch += pitch * k; }
   private meters(dt: number) {
-    const R = RIDES[this.how], k = Math.min(1, this.t / R.time), $ = this.$; $.done.style.transform = `scaleX(${k})`; $.here.style.left = `${k * 100}%`; $.left.textContent = `${Math.max(0, Math.ceil((R.time - this.t) * R.speed / 10) * 10)} m`; const h = `scaleX(${this.hull / 100})`; $.hull.style.transform = h; $.lag.style.transform = h; $.num.textContent = String(Math.ceil(this.hull)); if (this.said > 0 && (this.said -= dt) <= 0) $.say.className = 'say'; $.tip.classList.toggle('off', this.t > 9);
+    const W = innerWidth, H = innerHeight, R = RIDES[this.how], k = Math.min(1, this.t / R.time), $ = this.$; $.done.style.transform = `scaleX(${k})`; $.here.style.left = `${k * 100}%`; $.left.textContent = `${Math.max(0, Math.ceil((R.time - this.t) * R.speed / 10) * 10)} m`; const h = `scaleX(${this.hull / 100})`; $.hull.style.transform = h; $.lag.style.transform = h; $.num.textContent = String(Math.ceil(this.hull)); if (this.said > 0 && (this.said -= dt) <= 0) $.say.className = 'say'; $.tip.classList.toggle('off', this.t > 9);
     [...$.pods.children].forEach((e, i) => (e as HTMLElement).style.setProperty('--k', String(THREE.MathUtils.clamp(this.pods - i, 0, 1)))); $.pods.classList.toggle('held', this.held);
     const aimedAt = [...new Set([...this.locks, ...this.missiles.map(m => m.foe)])].filter((e): e is Foe => !!e && e.dead < 0), at = new THREE.Vector3(); this.marks.forEach((m, i) => { const e = aimedAt[i]; if (e) this.heart(e, at).project(this.cam); const on = !!e && at.z < 1; m.className = on ? 'locked on' : 'locked'; if (!on) return; m.style.left = `${(at.x + 1) * 50}%`; m.style.top = `${(1 - at.y) * 50}%`; const n = this.locks.filter(x => x === e).length; m.lastElementChild!.textContent = n > 1 ? String(n) : ''; });
     const cross = this.hud.el.querySelector<HTMLElement>('.cross')!; cross.style.setProperty('--s', `${12 + this.kick * 5}px`); cross.style.setProperty('--r', `${this.heat * 360}deg`); this.hud.el.classList.toggle('hot', this.jam);
-    // arrows at the rim for whoever is out of sight
-    let n = 0; const v = new THREE.Vector3(); for (const e of [...this.rockets, ...this.foes]) { if ('kind' in e && (e.dead >= 0 || Math.abs(e.at.z) > 70 || (e.kind === 'post' && e.at.z < 0))) continue; if (n >= this.arrows.length) break; v.copy('kind' in e ? e.root.position : e.mesh.position).project(this.cam); const behind = v.z > 1; if (!behind && Math.abs(v.x) < 0.94 && Math.abs(v.y) < 0.94) continue; const p = 'kind' in e ? e.root.position : e.mesh.position, a = Math.atan2(p.x - this.cam.position.x, p.z - this.cam.position.z) - this.yaw, side = -Math.sin(a), up = Math.cos(a), arrow = this.arrows[n++]; arrow.className = 'kind' in e ? 'threat on' : 'threat on hot'; arrow.style.transform = `rotate(${Math.atan2(side, up)}rad)`; } for (; n < this.arrows.length; n++) this.arrows[n].className = 'threat';
+    this.point(W, H);
+  }
+  /** Where something lies as the camera sees it: right, up, and `z` below 0 when it is in front. What is behind counts as further down, so its arrow sits at the lower rim. */
+  private seen(p: THREE.Vector3, out = new THREE.Vector3()) { out.copy(p).applyMatrix4(this.cam.matrixWorldInverse); if (out.z > 0) out.y -= out.z; return out; }
+  private pan(p: THREE.Vector3) { const v = this.seen(p); return v.x / (Math.hypot(v.x, v.z) + 6); }
+  /** Corners around every foe in sight, an arrow at the rim with the metres for every one out of sight, and arcs where the last hits came from. */
+  private point(W: number, H: number) {
+    const v = new THREE.Vector3(), hw = W / 2 - (touch ? 275 : 90), hh = H / 2 - (touch ? 80 : 135); let n = 0;
+    for (const e of [...this.rockets, ...this.foes]) {
+      const foe = 'kind' in e ? e : null; if (n >= this.signs.length) break; if (foe && (foe.dead >= 0 || foe.at.z < -75 || foe.at.z > 125 || (foe.kind === 'post' && foe.at.z < 0))) continue;
+      const p = foe ? this.heart(foe) : (e as Rocket).mesh.position, d = p.distanceTo(this.base), sign = this.signs[n]; v.copy(p).project(this.cam); const out = v.z > 1 || Math.abs(v.x) > 0.97 || Math.abs(v.y) > 0.97, hot = !foe || (foe.kind === 'ram' && d < 40), angry = !!foe && this.t - foe.shot < 0.5;
+      if (!out && foe && (this.locks.includes(foe) || d > 110)) continue; n++; sign.className = `bogey ${out ? 'out' : 'in'}${hot ? ' hot' : ''}${angry ? ' angry' : ''}${foe && this.t - foe.struck < 0.35 ? ' struck' : ''}`;
+      if (!out) { sign.style.transform = `translate(${(v.x + 1) * W / 2}px, ${(1 - v.y) * H / 2}px)`; const s = foe ? Math.max(...MAKES[foe.kind].spots.map(q => q.r)) * (foe.kind === 'truck' ? 1.6 : 1.25) : 0.8; sign.style.setProperty('--s', `${THREE.MathUtils.clamp(s * H / (2 * Math.tan(this.cam.fov * Math.PI / 360) * p.distanceTo(this.cam.position)), 15, 110)}px`); continue; }
+      this.seen(p, v); const k = Math.min(hw / Math.max(0.01, Math.abs(v.x)), hh / Math.max(0.01, Math.abs(v.y))); sign.style.transform = `translate(${W / 2 + v.x * k}px, ${H / 2 - v.y * k}px)`; sign.style.setProperty('--a', `${Math.atan2(v.x, v.y)}rad`); sign.style.setProperty('--s', String(THREE.MathUtils.clamp(1.3 - d / 110, 0.75, 1.2))); sign.lastElementChild!.textContent = `${Math.round(d)} m`;
+    }
+    for (; n < this.signs.length; n++) this.signs[n].className = 'bogey';
+    for (const w of this.wounds) { const a = 1 - (this.t - w.t) / 1.1; w.el.style.opacity = String(Math.max(0, a)); if (a <= 0) continue; this.seen(w.from, v); w.el.style.transform = `rotate(${Math.atan2(v.x, v.y)}rad) scale(${1 + Math.max(0, a - 0.85) * 1.6})`; }
   }
   render(dt: number) {
     const u = this.pipe.look.uniforms, land = this.f.land, b = this.base, w = this.weather, cave = this.canyon.dark(this.s), day = 1 - cave, dim = Math.max(cave, w.sky < 0.5 ? 0.7 : 0); this.sun.color.set(w.tint); this.sun.intensity = w.sun * (0.22 + day * 0.78); this.hemi.intensity = w.hemi * (0.55 + day * 0.45); this.lamp.position.set(roadAt(b.z + 11), b.y + 4, b.z + 11); this.lamp.intensity = dim * 110;
