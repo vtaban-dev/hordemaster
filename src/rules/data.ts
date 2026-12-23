@@ -41,12 +41,14 @@ export interface Weapon {
 const RENAMED: Record<string, string> = {
   BurstPistol: 'Burst Pistol', BrutePistol: 'Hand Cannon', LightPistol: 'Duelist Pistol',
 };
+/** The sheet fires a shotgun as one to five heavy pellets, which makes it a rifle. The same charge leaves the barrel as at least this many. */
+const SHOT = 8;
 export const WEAPONS: Weapon[] = parseCsv(weaponsCsv).filter(r => r.in_last_flash_build === 'yes').map(r => {
-  const [stem, mark] = r.alias.split('_');
+  const [stem, mark] = r.alias.split('_'), split = r.class === 'Shotgun' ? Math.ceil(SHOT / n(r.pellets_per_shot)) : 1;
   const base = RENAMED[stem];
   return {
     alias: r.alias, name: base ? base + (mark === 'Mk1' ? '' : ` ${mark}`) : r.name,
-    cls: r.class as WeaponClass, meta: n(r.meta_level), damage: n(r.damage_per_pellet), pellets: n(r.pellets_per_shot),
+    cls: r.class as WeaponClass, meta: n(r.meta_level), damage: n(r.damage_per_pellet) / split, pellets: n(r.pellets_per_shot) * split,
     rate: n(r.rate_of_fire_per_sec), accuracy: n(r.accuracy_percent) / 100, magazine: n(r.magazine),
     reload: n(r.reload_sec), burst: n(r.shots_per_burst), auto: r.full_auto === '1', recoil: n(r.recoil),
     tech: r.tech_alias, cost: n(r.production_cost_machinery), time: n(r.production_time_sec),

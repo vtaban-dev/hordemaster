@@ -27,7 +27,7 @@
     "headshot": 2, "drMin": 0.05, "drMax": 0.8,
     "regenDelay": 5, "regenPerSec": 0.05,
     "staminaBase": 100, "staminaPerLevel": 35, "staminaRegen": 0.045,
-    "reserveMagazines": 7, "spreadScale": 0.055, "recoilScale": 0.0011
+    "reserveMagazines": 7, "spreadScale": 0.055, "scatter": 0.105, "scatterNear": 7, "scatterFar": 22, "scatterLeft": 0.2, "recoilScale": 0.0011
   },
   "skills": {
     "healOverride": [60, 65, 70, 75, 80], "rageDurationScale": 2,

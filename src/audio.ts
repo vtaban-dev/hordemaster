@@ -30,18 +30,22 @@ class Sound {
   /** Browsers only allow sound after a click or key. */
   unlock() {
     if (this.ctx) { if (this.quiet) this.rest(false); else if (this.ctx.state !== 'running') void this.ctx.resume(); return; }
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.rest(true); }); addEventListener('pagehide', () => { if (touch) { this.master.gain.value = 0; this.quiet = true; void this.ctx!.suspend(); } });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.rest(true); else this.hold = 0; });
+    if (touch) { // the earliest signs that a phone is about to put the page away: the system takes the finger over for its own swipe, then the window loses the focus
+      const hush = (ms: number) => { this.hold = performance.now() + ms; this.rest(true); }, back = () => { this.hold = 0; };
+      addEventListener('touchcancel', () => hush(900), { capture: true, passive: true }); addEventListener('blur', () => hush(Infinity)); addEventListener('pagehide', () => hush(Infinity)); addEventListener('focus', back); addEventListener('pageshow', back); addEventListener('touchstart', back, { capture: true, passive: true });
+    }
     const c = this.ctx = new AudioContext({ latencyHint: 'interactive' }), gain = (v: number, to: AudioNode) => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g; }, squeeze = (threshold: number, ratio: number, attack: number, release: number, to: AudioNode) => { const n = c.createDynamicsCompressor(); n.threshold.value = threshold; n.ratio.value = ratio; n.knee.value = 6; n.attack.value = attack; n.release.value = release; n.connect(to); return n; };
     const limit = squeeze(-3, 20, 0.001, 0.08, this.master = gain(1, c.destination)); this.bus = gain(this.sfx, squeeze(-12, 3, 0.004, 0.16, limit)); this.tune = gain(this.level, limit); this.duck = gain(1, this.tune);
     const hall = (sec: number, bright: number, early: number, level: number) => { const n = c.createConvolver(), b = c.createBuffer(2, sec * c.sampleRate, c.sampleRate); for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); let y = 0; for (let i = 0; i < d.length; i++) { const t = i / c.sampleRate, k = bright * Math.exp(-t * 2.2 / sec) + 0.03; y += (Math.random() * 2 - 1 - y) * k; d[i] = y * Math.exp(-t * 6 / sec) * Math.min(1, t / early); } for (let i = 0; i < 7; i++) d[Math.floor((early * 0.4 + Math.random() * early * 2.2) * c.sampleRate)] += (Math.random() - 0.5) * 0.9; } n.buffer = b; n.connect(this.bus); return gain(level, n); };
     this.tone = c.createBiquadFilter(); this.tone.type = 'lowpass'; this.tone.Q.value = 0.4; this.tone.frequency.value = 20000; this.tone.connect(this.duck);
     this.echo = { room: hall(1.5, 0.55, 0.012, 1), open: hall(2.6, 0.22, 0.09, 0.7) }; this.mood();
   }
-  /** Silence while nobody is at the game. It fades first: a page that freezes in the middle of a sound leaves its last moment ringing like a stuck key. While the page is hidden nothing may wake it. A phone freezes the page at once, with no time to fade, so there it stops dead. */
+  /** Until when, on the page's clock, a phone stays silent. */ private hold = 0;
+  /** Silence while nobody is at the game. A page that freezes in the middle of a sound leaves its last moment ringing like a stuck key, so the zeros have to reach the speaker first: it fades, and only then the sound engine stops. While the page is hidden nothing may wake it. */
   rest(on: boolean) {
-    const c = this.ctx, hidden = document.hidden; if (!c || on === this.quiet || (!on && hidden)) return; this.quiet = on; clearTimeout(this.off); const g = this.master.gain, t = c.currentTime;
-    if (on && hidden && touch) { g.cancelScheduledValues(t); g.value = 0; void c.suspend(); return; }
-    g.cancelScheduledValues(t); g.setTargetAtTime(on ? 0 : 1, t, on ? hidden ? 0.01 : 0.08 : 0.06); if (on) this.off = window.setTimeout(() => void c.suspend(), hidden ? 90 : 500); else void c.resume();
+    const c = this.ctx, fast = touch || document.hidden; if (!c || on === this.quiet || (!on && (document.hidden || performance.now() < this.hold))) return; this.quiet = on; clearTimeout(this.off); const g = this.master.gain, t = c.currentTime;
+    g.cancelScheduledValues(t); g.setTargetAtTime(on ? 0 : 1, t, on ? fast ? 0.004 : 0.08 : 0.06); if (on) this.off = window.setTimeout(() => void c.suspend(), fast ? 120 : 500); else void c.resume();
   }
   private get level() { return this.music * 0.8; }
   volumes(music: number, sfx: number) { this.music = music; this.sfx = sfx; if (this.ctx) { this.tune.gain.value = this.level; this.bus.gain.value = sfx; } }
