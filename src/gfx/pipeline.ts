@@ -152,12 +152,12 @@ export class Pipeline {
         tColor: { value: null }, tBloom: { value: null }, tInfo: { value: null }, uPx: { value: new THREE.Vector2() }, uTime: { value: 0 },
         uFog: { value: new THREE.Color('#223') }, uFogNear: { value: 20 }, uFogFar: { value: 90 }, uFogMax: { value: 0.8 },
         uSkyTop: { value: new THREE.Color('#1b2a55') }, uSkyLow: { value: new THREE.Color('#7fa0c8') },
-        /** 1 thins the ink on far figures; 0 keeps it bold on the models of the base and the map. */ uFine: { value: 1 }, uHurt: { value: 0 }, uFrost: { value: 0 }, uRage: { value: 0 }, uGrey: { value: 0 }, /** Near death, 0 to 1, and the heartbeat on top of it. */ uDying: { value: 0 }, uBeat: { value: 0 }, uLine: { value: 1.1 }, uClear: { value: 0 },
+        /** 1 thins the ink on far figures; 0 keeps it bold on the models of the base and the map. */ uFine: { value: 1 }, /** 1 is a bright day over the map: soft coloured ink, light shadows, no dark corners. */ uAiry: { value: 0 }, uHurt: { value: 0 }, uFrost: { value: 0 }, uRage: { value: 0 }, uGrey: { value: 0 }, /** Near death, 0 to 1, and the heartbeat on top of it. */ uDying: { value: 0 }, uBeat: { value: 0 }, uLine: { value: 1.1 }, uClear: { value: 0 },
         tDepthful: { value: null }, uDepthful: { value: 1 }, uTan: { value: new THREE.Vector2(1, 1) }, uCam: { value: new THREE.Matrix3() }, uSun: { value: new THREE.Vector3(0.62, 0.34, 0.7).normalize() },
       },
       vertexShader: QUAD_VS,
       fragmentShader: `
-        uniform sampler2D tColor, tInfo, tBloom, tDepthful; uniform float uDepthful; uniform vec2 uTan; uniform mat3 uCam; uniform vec3 uSun; uniform vec2 uPx; uniform float uTime, uFogNear, uFogFar, uFogMax, uHurt, uFrost, uRage, uGrey, uDying, uBeat, uLine, uClear, uFine;
+        uniform sampler2D tColor, tInfo, tBloom, tDepthful; uniform float uDepthful; uniform vec2 uTan; uniform mat3 uCam; uniform vec3 uSun; uniform vec2 uPx; uniform float uTime, uFogNear, uFogFar, uFogMax, uHurt, uFrost, uRage, uGrey, uDying, uBeat, uLine, uClear, uFine, uAiry;
         uniform vec3 uFog, uSkyTop, uSkyLow; varying vec2 vUv;
         float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -202,9 +202,9 @@ export class Pipeline {
             vec4 sum = vec4(0.0); float tot = 0.0; vec2 mid = TAPS == 2 ? floor(vUv / (uPx * 2.0) + 0.5) * uPx * 2.0 : vUv;
             for (int j = 0; j < TAPS; j++) for (int i = 0; i < TAPS; i++) { vec2 u = mid + (vec2(float(i), float(j)) - float(TAPS - 1) * 0.5) * uPx * SPREAD; float wd = texture2D(tInfo, u).w, k = exp(-abs(wd - g.w) / (g.w * 0.03 + 0.02)); sum += texture2D(tDepthful, u) * k; tot += k; }
             sum /= max(tot, 1e-3); float lamp = smoothstep(1.0, 1.6, max(col.r, max(col.g, col.b)));
-            col *= mix(mix(vec3(0.20, 0.15, 0.36), vec3(1.0), sum.a), vec3(1.0), lamp); col += sum.rgb;
+            col *= mix(mix(mix(vec3(0.20, 0.15, 0.36), vec3(0.62, 0.68, 0.9), uAiry), vec3(1.0), sum.a), vec3(1.0), lamp); col += sum.rgb;
           }
-          col = mix(col, mix(vec3(0.012, 0.010, 0.022), col * 0.3, small * 0.75), edge * (1.0 - smoothstep(60.0, 160.0, near) * 0.6));
+          col = mix(col, mix(vec3(0.012, 0.010, 0.022), col * 0.3, max(small * 0.75, uAiry)), edge * (1.0 - smoothstep(60.0, 160.0, near) * 0.6));
           if (g.w > 0.01) { vec3 d = normalize(uCam * vec3((vUv * 2.0 - 1.0) * uTan, -1.0)); vec3 fog = uFog + vec3(1.0, 0.55, 0.25) * pow(max(0.0, dot(d, uSun)), 5.0) * 0.35 * step(100.0, uFogFar); col = mix(col, fog, smoothstep(uFogNear, uFogFar, g.w) * uFogMax); }
           col += texture2D(tBloom, vUv).rgb * 0.55;
           // grade
@@ -217,7 +217,7 @@ export class Pipeline {
           // the purest colours give a little back, so a red barrel keeps its form instead of glowing flat
           float top = max(col.r, max(col.g, col.b)), pure = (top - min(col.r, min(col.g, col.b))) / max(top, 0.01); col = mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11))), 0.2 * smoothstep(0.55, 1.0, pure) * smoothstep(0.3, 0.8, top));
           vec2 v = vUv - 0.5; float vig = dot(v, v);
-          col *= 1.0 - vig * 0.5;
+          col *= 1.0 - vig * 0.5 * (1.0 - uAiry);
           float rough = uDying + uHurt + uFrost + uRage > 0.0 ? noise(screen * 0.03) * 0.25 : 0.0;
           // near death the colour runs out from the edges in, and only what is truly red keeps it
           if (uDying > 0.0) {
@@ -295,12 +295,12 @@ export class Pipeline {
 
   /** Renders a small transparent picture of one object, in the same ink: drawn at twice the size of the result and shrunk, so every edge is smooth. `sharp` is pixels of the result per unit. */
   picture(scene: THREE.Scene, camera: THREE.Camera, w: number, h: number, sharp = 2): string {
-    this.pace.excuse(); const old = this.target, u = this.look.uniforms, keep = { line: u.uLine.value, fog: u.uFogMax.value };
+    this.pace.excuse(); const old = this.target, u = this.look.uniforms, keep = { line: u.uLine.value, airy: u.uAiry.value, fog: u.uFogMax.value };
     const k = sharp * 2;
     this.target = this.makeTarget(w * k, h * k);
     const out = new THREE.WebGLRenderTarget(w * k, h * k);
     this.bloom.setSize(w * k, h * k);
-    u.uClear.value = 1; u.uLine.value = k * 0.55; u.uFogMax.value = 0;
+    u.uClear.value = 1; u.uAiry.value = 0; u.uLine.value = k * 0.55; u.uFogMax.value = 0;
     this.render(scene, camera, 0, out);
     const px = new Uint8Array(w * h * k * k * 4);
     this.renderer.readRenderTargetPixels(out, 0, 0, w * k, h * k, px);
@@ -311,7 +311,7 @@ export class Pipeline {
     c.putImageData(img, 0, 0);
     this.target.dispose(); out.dispose();
     this.target = old;
-    u.uClear.value = 0; u.uLine.value = keep.line; u.uFogMax.value = keep.fog;
+    u.uClear.value = 0; u.uAiry.value = keep.airy; u.uLine.value = keep.line; u.uFogMax.value = keep.fog;
     this.bloom.setSize(old.width, old.height);
     const small = document.createElement('canvas'); small.width = w * sharp; small.height = h * sharp; const s = small.getContext('2d')!; s.imageSmoothingQuality = 'high'; s.drawImage(el, 0, 0, small.width, small.height); return small.toDataURL();
   }

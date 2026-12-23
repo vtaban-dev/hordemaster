@@ -43,6 +43,6 @@ const band = (to: Kit, r: number, w: number, color: string, glow: number, at: [n
     rig.root.rotation.y = this.turn; rig.root.scale.setScalar(1 + this.pop * 0.06); const armed = !!this.gun && this.focus === 'gun'; this.ready += ((armed ? 0.55 + Math.sin(this.t * 0.45) * 0.25 : 0) - this.ready) * (1 - Math.exp(-dt * 3)); rig.update({ ...REST, aim: this.ready, pitch: Math.sin(this.t * 0.6) * 0.03, dt });
     this.halo.rotation.z = this.t * 0.12; this.halo.scale.setScalar(1 + this.pop * 0.12); this.burst.visible = this.pop > 0.02; this.burst.material.uniforms.uAlpha.value = this.pop * 2.2; this.burst.material.uniforms.uTime.value = this.t; (this.air.material as THREE.ShaderMaterial).uniforms.uTime.value = this.t;
     env.uEnvAccent.value.set('#ff8a28'); env.uEnvLamp.value.set('#ffe6c4'); env.uEnvSky.value.set('#6b9eff'); env.uEnvGround.value.set('#4a4668');
-    const u = this.pipe.look.uniforms; u.uFog.value.set('#1a2244'); u.uFogNear.value = 7.5; u.uFogFar.value = 19; u.uFogMax.value = 0.72; u.uSkyTop.value.set('#141a30'); u.uSkyLow.value.set('#232a48'); this.pipe.render(this.scene, c, dt);
+    const u = this.pipe.look.uniforms; u.uFog.value.set('#1a2244'); u.uFogNear.value = 7.5; u.uFogFar.value = 19; u.uFogMax.value = 0.72; u.uAiry.value = 0; u.uSkyTop.value.set('#141a30'); u.uSkyLow.value.set('#232a48'); this.pipe.render(this.scene, c, dt);
   }
 }

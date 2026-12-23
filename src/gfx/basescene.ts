@@ -93,7 +93,7 @@ export class BaseScene {
   frame(dt: number, now: number) {
     this.time += dt; this.sync(dt, now); const k = 1 - Math.exp(-dt * 7); this.target.lerp(this.want, k); this.zoom += (this.wantZoom - this.zoom) * k; const c = this.camera, off = this.focusX * this.zoom * 0.27; c.position.set(this.target.x + off, this.zoom * 0.87, this.target.z + this.zoom * 0.52); c.lookAt(this.target.x + off, 0, this.target.z);
     if ((this.smoke -= dt) < 0) { this.smoke = 0.5; for (const b of this.s.buildings) if (b.type === 'forge' || b.type === 'chem') { const p = hexAt(b.q, b.r); this.fx.add({ at: { x: p.x, y: 6.3, z: p.z - 1 }, vel: { x: 0.5 + Math.random() * 0.5, y: 1.7, z: Math.random() - 0.5 }, size: 0.3, end: 1.0, life: 2, sprite: 'puff', color: b.type === 'forge' ? '#d8a88a' : '#b8e8a8', spin: 0.4 }); } }
-    this.fx.update(dt); env.uEnvAccent.value.set('#ff9a3c'); env.uEnvLamp.value.set('#fff0d0'); env.uEnvSky.value.set('#7fb0ff'); env.uEnvGround.value.set('#b8602e'); const u = this.pipe.look.uniforms; u.uFog.value.set('#f0a878'); u.uFogNear.value = 55; u.uFogFar.value = 210; u.uFine.value = 0; u.uFogMax.value = 0.9; u.uSkyTop.value.set('#5a7fd4'); u.uSkyLow.value.set('#ffc890'); this.pipe.render(this.scene, c, dt);
+    this.fx.update(dt); env.uEnvAccent.value.set('#ff9a3c'); env.uEnvLamp.value.set('#fff0d0'); env.uEnvSky.value.set('#7fb0ff'); env.uEnvGround.value.set('#b8602e'); const u = this.pipe.look.uniforms; u.uFog.value.set('#f0a878'); u.uFogNear.value = 55; u.uFogFar.value = 210; u.uFine.value = 0; u.uAiry.value = 0; u.uFogMax.value = 0.9; u.uSkyTop.value.set('#5a7fd4'); u.uSkyLow.value.set('#ffc890'); this.pipe.render(this.scene, c, dt);
   }
   resize() { this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); }
 }

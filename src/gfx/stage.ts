@@ -22,6 +22,6 @@ export class Stage {
     this.t += dt; const s = Math.sin(this.t * 0.16), c = this.cam; c.aspect = innerWidth / innerHeight; c.updateProjectionMatrix(); c.position.set(8.8 + s * 0.35, 1.05, 3.1 + s * 0.7); c.lookAt(2.7, 1.3, 2.75);
     this.hero.update({ ...REST, pitch: Math.sin(this.t * 0.5) * 0.04, dt }); (this.air.material as THREE.ShaderMaterial).uniforms.uTime.value = this.t;
     env.uEnvAccent.value.set('#ff8a28'); env.uEnvLamp.value.set('#ffe6c4'); env.uEnvSky.value.set('#6b9eff'); env.uEnvGround.value.set('#a8522a');
-    const u = this.pipe.look.uniforms; u.uFog.value.set('#e8a07c'); u.uFogNear.value = 45; u.uFogFar.value = 260; u.uFine.value = 1; u.uFogMax.value = 0.8; u.uSkyTop.value.set('#2446b8'); u.uSkyLow.value.set('#ffa27a'); this.pipe.render(this.scene, c, dt);
+    const u = this.pipe.look.uniforms; u.uFog.value.set('#e8a07c'); u.uFogNear.value = 45; u.uFogFar.value = 260; u.uFine.value = 1; u.uAiry.value = 0; u.uFogMax.value = 0.8; u.uSkyTop.value.set('#2446b8'); u.uSkyLow.value.set('#ffa27a'); this.pipe.render(this.scene, c, dt);
   }
 }
