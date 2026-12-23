@@ -10,6 +10,7 @@ import { Kit } from '../gfx/kit';
 import { factionOf, stronghold, type Faction } from '../gfx/factions';
 import { touch } from '../mobile';
 import { Haul } from '../gfx/haul';
+import { Terminal } from '../gfx/terminal';
 import { desert } from '../gfx/outdoors';
 import type { Pipeline } from '../gfx/pipeline';
 import { APOTHEM, buildDoor, buildRoom, sideDir, type Door, type Room } from '../gfx/rooms';
@@ -176,7 +177,7 @@ export class Raid {
       clear: { id: 'clear', verb: '', text: boss ? `Beat ${this.boss.name.replace(/^The /, 'the ')}` : 'Clear the mutants', count: boss ? '' : `${this.left} left`, how: boss ? '' : 'The doors open when they are gone' },
       chest: { id: 'chest', verb: 'Open', text: 'Walk to the chest', count: '', how: 'It opens when you get there' },
       door: { id: 'door', verb: 'Enter', text: this.cur ? 'Go to the next room' : 'Break into the base', count: `${done}/${rooms} rooms`, how: 'Walk up to the marked door' },
-      haul: { id: 'haul', verb: 'Stand here', text: 'Stand by the loot', count: '', how: 'Step on the yellow hexagon to finish the raid' },
+      haul: { id: 'haul', verb: 'Hack', text: 'Open the vault', count: '', how: 'Walk up to the computer to finish the raid' },
     };
     return { ...say[now], at: plan.indexOf(now), of: plan.length };
   }
@@ -312,13 +313,13 @@ export class Raid {
     if (c && r.looted) c.lid.rotation.x = damp(c.lid.rotation.x, -1.9, 9, dt);
     r.room.stash.forEach((c, i) => { const f = r.stash[i]; if (f && p.alive && this.state === 'play' && Math.hypot(c.x - p.x, c.z - p.z) < 1.9) this.openCrate(r, i, f); if (!r.stash[i]) c.lid.rotation.x = damp(c.lid.rotation.x, -1.9, 11, dt); });
     const h = r.room.haul;
-    if (h) { h.load.update(this.state === 'haul' && !this.stock ? this.stateTime : -1, this.time, !this.stock && r.state === 'clear' && r.looted && this.stateTime < Haul.TIME + 0.25 || undefined); if (!this.stock && r.state === 'clear' && r.looted && this.state === 'play' && p.alive && Math.hypot(h.x - p.x, h.z - p.z) < 2.3) { this.state = 'haul'; this.stateTime = 0; sound.play('beam'); } }
+    if (h) { h.load.update(this.state === 'haul' && !this.stock ? this.stateTime : -1, this.time); if (!this.stock && r.state === 'clear' && r.looted && this.state === 'play' && p.alive && Math.hypot(h.x - p.x, h.z - p.z) < 2.3) { this.state = 'haul'; this.stateTime = 0; this.hud.finale(true); } }
   }
   private clearRoom(r: RoomState) {
     if (this.night) { this.end(true); return; }
     r.state = 'clear'; this.cleared++; this.clock += R.secondsPerRoom; this.xp += R.xpPerRoom * this.scaleXp; this.shots = this.shots.filter(s => s.kind !== 'enemy'); this.strikes = []; sound.play('clear'); const hq = r.room.spec.type === 'hq';
     if (this.stock) { this.bankLoot(r); r.looted = true; this.hud.banner('Base defended', `${this.spec.name} runs for the hills`); this.state = 'haul'; this.stateTime = -1; return; }
-    this.hud.banner(hq ? 'Base cleared' : 'Room cleared', hq ? 'The ship is coming for the haul' : `+${R.secondsPerRoom} seconds`); if (!r.room.chest) { this.bankLoot(r); r.looted = true; } if (!hq && this.rooms.some(x => x.state === 'idle')) this.offerIn = 1.1;
+    this.hud.banner(hq ? 'Base cleared' : 'Room cleared', hq ? 'Open the vault for the ship' : `+${R.secondsPerRoom} seconds`); if (!r.room.chest) { this.bankLoot(r); r.looted = true; } if (!hq && this.rooms.some(x => x.state === 'idle')) this.offerIn = 1.1;
     for (const s of this.slots) if (s) s.reserve = Math.min(s.w.magazine * P.reserveMagazines, s.reserve + s.w.magazine);
   }
   /* ---------- powers between rooms ---------- */
@@ -639,8 +640,10 @@ export class Raid {
     if (this.state === 'play') {
       if (this.last) this.updateFinale(real); else { this.updatePlayer(dt, real); this.coach?.update(this, real); } if (!this.stock && !this.night && !this.room.room.spec.mood && !this.coach?.holds(this)) this.clock -= dt; const c = Math.ceil(this.clock); if (c <= 10 && c !== this.lastTick && c >= 0) { this.lastTick = c; sound.play('tick'); } if (this.clock <= 0) { this.hud.toast('Out of time', 'warn'); this.end(false); }
     } else if (this.state === 'dead') { p.vx = p.vz = 0; if (this.stateTime > 3) { if (this.lives >= 0) this.revive(); else this.end(false); } }
-    else if (this.state === 'haul') { // the hero stays on the ground and watches it go
-      const h = this.room.room.haul!, by = Math.atan2(h.x - p.x, h.z - p.z) - p.yaw, t = this.stateTime; p.vx = damp(p.vx, 0, 12, dt); p.vz = damp(p.vz, 0, 12, dt); p.sprint = p.aim = p.crouch = 0; p.yaw += Math.atan2(Math.sin(by), Math.cos(by)) * (1 - Math.exp(-dt * 5)); p.pitch = damp(p.pitch, 0.16, 3, dt); if (t >= 1.5 && t - dt < 1.5) this.hud.fade(true, 0.7); if (t > 2.25) this.end(true); }
+    else if (this.state === 'haul') { // one blow, and the vault is open: the ship outside does the rest
+      const h = this.room.room.haul!, by = Math.atan2(h.x - p.x, h.z - p.z) - p.yaw, t = this.stateTime; p.vx = damp(p.vx, 0, 12, dt); p.vz = damp(p.vz, 0, 12, dt); p.sprint = p.aim = p.crouch = 0; p.yaw += Math.atan2(Math.sin(by), Math.cos(by)) * (1 - Math.exp(-dt * 5)); p.pitch = damp(p.pitch, -0.04, 3, dt); const at = (s: number) => t >= s && t - dt < s;
+      if (!this.stock) { if (at(Terminal.HIT - 0.17)) this.jab = 1; if (at(Terminal.HIT)) { this.shake(0.3); this.fx.spark(new THREE.Vector3(h.x, 1.25, h.z), '#ffd88a'); sound.play('slam'); } if (at(Terminal.OPEN)) sound.play('clear'); }
+      if (at(Terminal.TIME - 0.75)) this.hud.fade(true, 0.7); if (t > Terminal.TIME) this.end(true); }
     this.updateDive(dt); this.updateFeet(dt); p.throwing = Math.max(0, p.throwing - dt * 2.4);
     this.updateRooms(dt); for (const e of this.bodies) if (this.vis.has(e.room.index)) e.update(dt); this.jab = Math.max(0, this.jab - dt * 3); const stays = (e: Enemy) => { if (e.dead && e.rig.fallTime > 8) { this.scene.remove(e.rig.root); e.rig.dispose(); return false; } return true; }; this.enemies = this.enemies.filter(stays); this.allies = this.allies.filter(stays);
     const s = Math.sin(p.yaw), c = Math.cos(p.yaw); if (p.alive) { this.rig.root.position.set(p.x, p.feet, p.z); const to = p.dodge > 0 && p.roll ? Math.atan2(p.ddx, p.ddz) - p.yaw : 0; this.twist = damp(this.twist, Math.atan2(Math.sin(to), Math.cos(to)), p.dodge > 0 ? 26 : 13, dt); this.rig.root.rotation.y = p.yaw + this.twist; }

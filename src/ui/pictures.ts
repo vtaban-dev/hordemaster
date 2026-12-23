@@ -10,12 +10,12 @@ import type { BuildingType, Role } from '../rules/data';
 const cache = new Map<string, string>(); let pipe: Pipeline;
 export const usePictures = (p: Pipeline) => { pipe = p; };
 /** A menu full of new guns would stop the game for a second if every picture were drawn at once. While `inTurn` builds a menu, only a few are; the rest stay clear and follow with the next frames. */
-const CLEAR = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', TURN = 10; let until = Infinity, late = false;
-export function inTurn(build: () => void) { until = performance.now() + TURN; late = false; try { build(); } finally { until = Infinity; } }
+const CLEAR = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', TURN = 10; let until = Infinity, late = false, drew = false;
+export function inTurn(build: () => void) { until = performance.now() + TURN; late = drew = false; try { build(); } finally { until = Infinity; } }
 /** Some pictures of the last menu are still to be drawn. */
 export const picturesLate = () => late;
 function shot(id: string, w: number, h: number, make: (s: THREE.Scene) => THREE.Camera, sharp = 2): string {
-  let url = cache.get(id); if (url) return url; if (performance.now() > until) { late = true; return CLEAR; }
+  let url = cache.get(id); if (url) return url; if (drew && performance.now() > until) { late = true; return CLEAR; } drew = true; // one at least every time, or a slow phone would try for ever
   const s = new THREE.Scene(), key = new THREE.DirectionalLight('#fff3e0', 3); key.position.set(-3, 5, 4); s.add(key, new THREE.HemisphereLight('#b8ccff', '#6a5a80', 1.5)); const cam = make(s); url = pipe.picture(s, cam, w, h, sharp); cache.set(id, url); return url;
 }
 /** Framed to the gun's real outline, so even a pistol fills its card. */

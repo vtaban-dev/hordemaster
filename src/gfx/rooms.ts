@@ -6,6 +6,7 @@ import { rng, type Rng } from '../rules/rng';
 import { boxSolid, cylSolid, outline, NavGrid, type Solid } from '../raid/world';
 import { arrows, blot, emblem, graffiti, hazard, label, screen } from './decals';
 import { Haul } from './haul';
+import { Terminal } from './terminal';
 import { machine, type Machine } from './machines';
 import { inkMaterial, shaftMaterial } from './ink';
 import { Kit } from './kit';
@@ -42,7 +43,7 @@ export interface Room {
   /** Night Shift: what takes scrap, the chest among them. */ machines: Machine[];
   spec: RoomSpec; index: number; /** No roof: the pad and the yards. */ open: boolean; x: number; z: number; group: THREE.Group; solids: Solid[]; nav: NavGrid; spawns: Spawn[]; covers: Cover[];
   /** Small crates along the walls. */ stash: { x: number; z: number; lid: THREE.Object3D }[];
-  chest: { x: number; z: number; lid: THREE.Object3D } | null; /** What the raid is after, stacked for the ship. */ haul: { x: number; z: number; load: Haul } | null; theme: Theme;
+  chest: { x: number; z: number; lid: THREE.Object3D } | null; /** What the raid is after: at home the goods themselves, elsewhere the computer that opens the vault. */ haul: { x: number; z: number; load: Haul | Terminal } | null; theme: Theme;
   /** the pad only: the ship, and what it blocks while it is parked */
   ship: Ship | null; berth: Solid[]; props: PropSpot[]; /** The machine in the middle, by itself where it can blow up. */ core: THREE.Mesh | null;
 }
@@ -344,7 +345,7 @@ export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Fa
     if (spec.type === 'hq') {
       const p = spot(10.2, 1.8) ?? find(8, 12, 1.8) ?? { x: 0, z: 9, a: 0 }; b.column(p.x, p.z, 1.1, 1.6); b.reserve(p.x, p.z, 2.6);
       const pk = new Kit(); pk.cyl(1.8, 0.16, { color: '#2b3350', panel: 0.6 }, 6); pk.cyl(1.4, 0.18, { color: '#ffb02e', glow: 1.4 }, 6); pk.cyl(1.25, 0.2, { color: '#2b3350' }, 6);
-      const platform = new THREE.Mesh(pk.build(), inkWorld()); platform.position.set(p.x, 0.05, p.z); const kinds = RES.filter(r => spec.loot[r]), load = new Haul(kinds.length ? kinds : ['metal'], 9); load.group.position.set(p.x, 0.15, p.z); group.add(platform, load.group);
+      const platform = new THREE.Mesh(pk.build(), inkWorld()); platform.position.set(p.x, 0.05, p.z); const kinds = RES.filter(r => spec.loot[r]), load = enemy ? new Terminal(t.accent) : new Haul(kinds.length ? kinds : ['metal'], 9); load.group.position.set(p.x, 0.15, p.z); if (enemy) load.group.rotation.y = Math.atan2(-p.x, -p.z); group.add(platform, load.group);
       haul = { x: x + p.x, z: z + p.z, load };
     }
     const c = nook ?? (open ? null : spot(12.6, 0.9) ?? find(7, 13.5, 0.9));

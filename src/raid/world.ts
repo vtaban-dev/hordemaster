@@ -115,7 +115,7 @@ export function raySphere(o: Vec, d: Vec, c: Vec, r: number): number {
 /** One walkable grid per room, one-metre cells, searched with A*. */
 export class NavGrid {
   private n: number; private blocked: Uint8Array;
-  constructor(private cx: number, private cz: number, solids: Solid[], apothem: number, radius = 0.55, /** Metres per cell. */ private step = 1) {
+  constructor(private cx: number, private cz: number, private solids: Solid[], apothem: number, radius = 0.55, /** Metres per cell. */ private step = 1) {
     const N = this.n = Math.round(40 / step); this.blocked = new Uint8Array(N * N);
     for (let i = 0; i < N * N; i++) {
       const p = this.at(i), dx = p.x - cx, dz = p.z - cz;
@@ -134,21 +134,26 @@ export class NavGrid {
     return r * N + c;
   }
   free(x: number, z: number) { return !this.blocked[this.cell(x, z)]; }
-  /** Nearest walkable cell to a point. */
-  private snap(i: number): number {
+  /** Somebody at (ax, az) can walk straight to the middle of cell `i`: no thin wall in between. */
+  private straight(ax: number, az: number, i: number) {
+    const to = this.at(i), d = Math.hypot(to.x - ax, to.z - az);
+    for (let t = 0.2; t < d; t += 0.2) { const p = { x: ax + (to.x - ax) * t / d, z: az + (to.z - az) * t / d }, q = { ...p }; pushOut(q, 0.2, this.solids); if (Math.hypot(q.x - p.x, q.z - p.z) > 0.02) return false; } return true;
+  }
+  /** Nearest walkable cell to a cell; `ok` may turn some down. */
+  private snap(i: number, ok: (cell: number) => boolean = () => true): number {
     if (!this.blocked[i]) return i;
     const N = this.n, c = i % N, r = Math.floor(i / N);
     for (let R = 1; R < 8 / this.step; R++) for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) {
       if (Math.max(Math.abs(x), Math.abs(y)) !== R) continue;
       const cc = c + x, rr = r + y;
-      if (cc >= 0 && rr >= 0 && cc < N && rr < N && !this.blocked[rr * N + cc]) return rr * N + cc;
+      if (cc >= 0 && rr >= 0 && cc < N && rr < N && !this.blocked[rr * N + cc] && ok(rr * N + cc)) return rr * N + cc;
     }
     return i;
   }
   get freeCells() { const out: { x: number; z: number }[] = []; for (let i = 0; i < this.blocked.length; i++) if (!this.blocked[i]) out.push(this.at(i)); return out; }
 
   path(ax: number, az: number, bx: number, bz: number): { x: number; z: number }[] {
-    const N = this.n, start = this.snap(this.cell(ax, az)), goal = this.snap(this.cell(bx, bz));
+    const N = this.n, here = this.cell(ax, az), near = this.snap(here, i => this.straight(ax, az, i)), start = this.blocked[near] ? this.snap(here) : near, goal = this.snap(this.cell(bx, bz));
     if (start === goal) return [{ x: bx, z: bz }];
     const /** In full precision: rounded costs look cheaper every time they are met again, and the search never ends. */ g = new Float64Array(N * N).fill(Infinity), from = new Int32Array(N * N).fill(-1), heap: [number, number][] = [[0, start]];
     const gx = goal % N, gz = Math.floor(goal / N);

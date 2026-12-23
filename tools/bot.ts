@@ -39,6 +39,7 @@ export class Bot {
       if ((p.reload > 0 || p.hp < p.maxHp * 0.35) && !this.spot) this.spot = raid.room.room.covers.filter(q => !seen.some(f => sees({ x: q.x, y: 1.2, z: q.z }, { x: f.x, y: 1.4, z: f.z }, raid.solids))).sort((a, b) => near(a) - near(b))[0] ?? null;
       this.skills(seen, foes, near);
     }
+    if (this.spot && raid.time - this.last0 > 9) this.spot = null; // nobody hides for ever
     if (this.spot) { if ((p.reload <= 0 && p.hp > p.maxHp * 0.6) || near(this.spot) < 0.8) this.spot = p.hp < p.maxHp * 0.5 && raid.time - this.last0 < 6 ? this.spot : null; else { go = this.walk(this.spot); } } else this.last0 = raid.time;
     if (!go) go = this.errand(foes);
     const q = seen.length ? undefined : this.cooler(); if (q && !go) { const c = raid.camera.position, dir = raid.camera.getWorldDirection(new THREE.Vector3()), dx = q.at.x - c.x, dz = q.at.z - c.z, wy = turn(Math.atan2(dir.x, dir.z), Math.atan2(dx, dz)); this.look(wy, Math.atan2(1.3 - c.y, Math.hypot(dx, dz)) - Math.asin(dir.y), dt); if (Math.abs(wy) < 0.08) input.buttons.add(0); }

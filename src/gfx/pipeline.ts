@@ -147,7 +147,7 @@ export class Pipeline {
     this.renderer.info.autoReset = false;
     this.target = this.makeTarget(4, 4);
     this.look = new THREE.ShaderMaterial({
-      depthTest: false, depthWrite: false, defines: { TAPS: 4 },
+      depthTest: false, depthWrite: false, defines: touch ? { TAPS: 2, SPREAD: '4.0' } : { TAPS: 4, SPREAD: '2.0' }, // two taps, each between four texels, read the same sixteen for a quarter of the traffic
       uniforms: {
         tColor: { value: null }, tBloom: { value: null }, tInfo: { value: null }, uPx: { value: new THREE.Vector2() }, uTime: { value: 0 },
         uFog: { value: new THREE.Color('#223') }, uFogNear: { value: 20 }, uFogFar: { value: 90 }, uFogMax: { value: 0.8 },
@@ -197,8 +197,8 @@ export class Pipeline {
           }
           if (uDepthful > 0.5 && g.w > 0.01) {
             // depth-aware blur hides the half-size pass
-            vec4 sum = vec4(0.0); float tot = 0.0;
-            for (int j = 0; j < TAPS; j++) for (int i = 0; i < TAPS; i++) { vec2 u = vUv + (vec2(float(i), float(j)) - float(TAPS - 1) * 0.5) * uPx * 2.0; float wd = texture2D(tInfo, u).w, k = exp(-abs(wd - g.w) / (g.w * 0.03 + 0.02)); sum += texture2D(tDepthful, u) * k; tot += k; }
+            vec4 sum = vec4(0.0); float tot = 0.0; vec2 mid = TAPS == 2 ? floor(vUv / (uPx * 2.0) + 0.5) * uPx * 2.0 : vUv;
+            for (int j = 0; j < TAPS; j++) for (int i = 0; i < TAPS; i++) { vec2 u = mid + (vec2(float(i), float(j)) - float(TAPS - 1) * 0.5) * uPx * SPREAD; float wd = texture2D(tInfo, u).w, k = exp(-abs(wd - g.w) / (g.w * 0.03 + 0.02)); sum += texture2D(tDepthful, u) * k; tot += k; }
             sum /= max(tot, 1e-3); float lamp = smoothstep(1.0, 1.6, max(col.r, max(col.g, col.b)));
             col *= mix(mix(vec3(0.20, 0.15, 0.36), vec3(1.0), sum.a), vec3(1.0), lamp); col += sum.rgb;
           }
@@ -216,7 +216,7 @@ export class Pipeline {
           float top = max(col.r, max(col.g, col.b)), pure = (top - min(col.r, min(col.g, col.b))) / max(top, 0.01); col = mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11))), 0.2 * smoothstep(0.55, 1.0, pure) * smoothstep(0.3, 0.8, top));
           vec2 v = vUv - 0.5; float vig = dot(v, v);
           col *= 1.0 - vig * 0.5;
-          float rough = noise(screen * 0.03) * 0.25;
+          float rough = uDying + uHurt + uFrost + uRage > 0.0 ? noise(screen * 0.03) * 0.25 : 0.0;
           // near death the colour runs out from the edges in, and only what is truly red keeps it
           if (uDying > 0.0) {
             float hi = max(col.r, 0.001), len = length(g.xyz), red = max(smoothstep(0.24, 0.12, max(col.g, col.b) / hi) * smoothstep(0.12, 0.3, hi), g.w > 0.01 ? smoothstep(0.8, 0.6, len) * smoothstep(0.75, 0.5, max(col.g, col.b) / hi) : 0.0), gone = smoothstep(0.0, 0.3, vig * 0.9 + rough * 0.3 + uDying * 0.62 - 0.32);
@@ -242,7 +242,7 @@ export class Pipeline {
   }
 
   private makeTarget(w: number, h: number) {
-    const t = new THREE.WebGLRenderTarget(w, h, { count: 2, type: THREE.HalfFloatType, samples: this.quality !== 'high' ? 0 : touch ? this.pace.step ? 2 : 4 : this.scale > 0.7 ? 4 : 0, /* cheap on a phone's chip, and ink needs it most when there are few pixels */ minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    const t = new THREE.WebGLRenderTarget(w, h, { count: 2, type: THREE.HalfFloatType, samples: this.quality !== 'high' ? 0 : touch ? 2 : this.scale > 0.7 ? 4 : 0, /* a phone keeps every sample in memory, and moving memory is what makes it hot: two and the last pass look like four */ minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     t.textures[1].minFilter = t.textures[1].magFilter = THREE.NearestFilter;
     return t;
   }
