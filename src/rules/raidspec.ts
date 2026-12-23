@@ -121,3 +121,12 @@ export function rivalBases(playerLevel: number, seed: number): NpcBase[] {
     return { name: NAMES[at], faction: 'Rival horde master', level, rooms, blurb: 'Another horde master. Their base is as good as their patience.' };
   });
 }
+
+/** How a raid gets to the gate when it has to fight its way there: on the back of a buggy or on the roof of the ship. */
+export type Approach = 'buggy' | 'gunship';
+/** The first base is a quiet landing. After that every third one is a drive and every third one a flight, and the rest are landings again, so it stays special. */
+/** Where a base is on the road through the region; what the way there looks like depends on it. */
+export const placeOf = (s: RaidSpec) => s.rival ? s.level : NPC_BASES.findIndex(b => b.name === s.name);
+export function approach(s: RaidSpec): Approach | null {
+  if (s.drill || s.defend || s.night) return null; const at = placeOf(s); return at % 3 === 1 ? 'buggy' : at % 3 === 2 ? 'gunship' : null;
+}

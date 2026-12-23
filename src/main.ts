@@ -3,6 +3,7 @@ import { canFull, fullScreen, playFull, touch, viaHomeScreen, upright } from './
 import { sound } from './audio';
 import { BaseScene } from './gfx/basescene';
 import { Departure } from './gfx/departure';
+import { Convoy } from './raid/convoy';
 import { Pipeline } from './gfx/pipeline';
 import { Stage } from './gfx/stage';
 import { Atlas } from './gfx/atlas';
@@ -10,16 +11,16 @@ import { Locker } from './gfx/locker';
 import { Input } from './input';
 import { Raid } from './raid/raid';
 import { BUILDING_INFO, clock, NPC_BASES, short, type BuildingType, type GuardRole, type SkillId } from './rules/data';
-import { applyRaid, claimQuest, clockIn, nightLeft, collect, construct, deserialize, equip, move, newGame, plunder, lookOf, produce, questDone, research, researchMutant, researchSkill, scrap, scrapPart, serialize, setGuards, speedUp, startUpgrade, stored, tick, upgradePart, wear, type Building, type JobKind, type View } from './rules/economy';
+import { applyRaid, claimQuest, clockIn, defence, nightLeft, questOf, collect, construct, deserialize, equip, move, newGame, plunder, lookOf, produce, questDone, research, researchMutant, researchSkill, scrap, scrapPart, serialize, setGuards, speedUp, startUpgrade, stored, tick, upgradePart, wear, type Building, type JobKind, type View } from './rules/economy';
 import type { PartSlot } from './rules/armor';
 import { dayName, nightSpec, ruleOf, tonight } from './rules/night';
-import { baseSpec, atHome, playerSpec, revengeSpec, type RaidSpec } from './rules/raidspec';
+import { approach, type Approach, baseSpec, atHome, playerSpec, revengeSpec, type RaidSpec } from './rules/raidspec';
 import { BUILDINGS } from './rules/data';
 import { el, patch } from './ui/dom';
 import { Hud } from './ui/hud';
 import { icon } from './ui/icons';
 import { touchControls } from './ui/touch';
-import { guide, learn } from './ui/guide';
+import { firstGuard, guide, learn, type Errand } from './ui/guide';
 import { buildingPanel, dock, nightCard, panel, pickOf, questCard, report, rivals, settingsBody, signs, spots, topbar } from './ui/panels';
 import { inTurn, picturesLate, usePictures } from './ui/pictures';
 
@@ -37,7 +38,7 @@ const layer = (cls: string) => { const e = el('div', cls); ui.append(e); return 
 const plates = layer('signs'), hud = new Hud(ui), top = layer('topbar'), quest = layer('quest'), nav = layer('dock'), side = layer('side'), modal = layer('modal'), shift = layer('shiftbox'), note = layer('note'), hintbar = layer('hintbar'), lead = layer('lead'), cine = layer('cine'); cine.hidden = true;
 layer('rotate').innerHTML = `<img src="${import.meta.env.BASE_URL}emblem.svg" alt=""><h2>Turn your phone sideways</h2><p>If nothing happens, switch off rotation lock.</p>`;
 const put = (e: HTMLElement, html: string) => { if (e.dataset.html === html) return; e.dataset.html = html; patch(e, html); e.hidden = !html; };
-let screen: 'title' | 'base' | 'leave' | 'raid' | 'report' = 'title', stage: Stage | null = null, base: BaseScene | null = null, leaving: Departure | null = null, raid: Raid | null = null, open = '', chosen: number | null = null, paused = false, overlay = ''; const view = { slot: 0, pick: '', part: 'chest' as PartSlot | '', /** The thing in the racks that is being looked at. */ look: 0, /** The chosen thing and shelf of a menu. */ item: '', tab: '' }; let locker: Locker | null = null, atlas: Atlas | null = null; /** Menus with a scene of their own instead of the base behind them. */ const staged = () => open === 'loadout' || open === 'map';
+let screen: 'title' | 'base' | 'leave' | 'drive' | 'raid' | 'report' = 'title', stage: Stage | null = null, base: BaseScene | null = null, leaving: Departure | null = null, convoy: Convoy | null = null, raid: Raid | null = null, open = '', chosen: number | null = null, paused = false, overlay = ''; const view = { slot: 0, pick: '', part: 'chest' as PartSlot | '', /** The thing in the racks that is being looked at. */ look: 0, /** The chosen thing and shelf of a menu. */ item: '', tab: '' }; let locker: Locker | null = null, atlas: Atlas | null = null; /** Menus with a scene of their own instead of the base behind them. */ const staged = () => open === 'loadout' || open === 'map';
 let noteT = 0; const say = (text: string, bad = false) => { note.textContent = text; note.className = `note on${bad ? ' bad' : ''}`; clearTimeout(noteT); noteT = window.setTimeout(() => note.className = 'note', 2600); };
 
 function draw() { inTurn(markup); }
@@ -45,14 +46,20 @@ function markup() {
   const now = Date.now(), home = screen === 'base', bar = home && !staged(); for (const e of [top, quest, nav]) e.hidden = !bar; if (bar) { put(top, topbar(s)); put(quest, questCard(s)); put(nav, dock(s)); if (touch && base!.placing) nav.hidden = true; }
   put(shift, home && !open && !base!.placing && chosen === null ? nightCard(s, now) : '');
   put(plates, home && !open ? signs(s) : '');
-  const b = home && chosen !== null ? s.buildings.find(x => x.id === chosen) : null; put(side, b && !open && !base!.placing ? buildingPanel(s, b, now) : ''); hud.el.hidden = screen !== 'raid' || !!raid?.ride;
+  const b = home && chosen !== null ? s.buildings.find(x => x.id === chosen) : null; put(side, b && !open && !base!.placing ? buildingPanel(s, b, now) : ''); hud.el.hidden = screen !== 'drive' && (screen !== 'raid' || !!raid?.ride);
   put(modal, overlay || (home && open ? panel(open, s, now, view) : '')); put(hintbar, home && base!.placing ? touch ? '<button class="btn gold" data-act="drop">Place here</button><button class="btn" data-act="rotate">Rotate</button><button class="btn ghost" data-act="unplace">Cancel</button>' : '<span><kbd>Click</kbd>Place</span><span><kbd>R</kbd>Rotate</span><span><kbd>Esc</kbd>Cancel</span>' : ''); if (base) base.focusX = side.hidden ? 0 : 0.18; live(); show();
 }
 /** The finger of the base lessons: what it points at is chosen with every redraw, and followed with every frame. */
-let aim: HTMLElement | null = null, shown = ''; lead.innerHTML = '<div class="thumb tap on"><i></i></div><b></b>'; lead.hidden = true;
+let aim: HTMLElement | null = null, shown = '', /** What they asked the way to: the finger stays on the last press until it is done or they turn to something else. */ errand: Errand | null = null; const seen = (sel: string) => [...ui.querySelectorAll<HTMLElement>(sel)].find(e => e.getClientRects().length) ?? null;
+/** Goes there for them: opens one thing after another until only the press that does it is left. */
+function bring(to: Errand) {
+  errand = to; if (!guide(s, errand).length) { say('That is already on its way'); return; }
+  for (let i = 0; i < 6; i++) { draw(); const l = guide(s, errand), n = l.findIndex(x => seen(x.at)), t = n > 0 ? seen(l[n].at)! : null; if (!t || t.dataset.act === 'drop') return; ACT[t.dataset.act ?? 'visit'](t.dataset.arg ?? t.dataset.sign!); }
+}
+ lead.innerHTML = '<div class="thumb tap on"><i></i></div><b></b>'; lead.hidden = true;
 function show() {
   aim = null; if (screen !== 'base' || overlay) { lead.hidden = true; shown = ''; return; }
-  const seen = (sel: string) => [...ui.querySelectorAll<HTMLElement>(sel)].find(e => e.getClientRects().length) ?? null; let step = guide(s).find(x => seen(x.at)); if (step) aim = seen(step.at);
+  if (errand && !guide(s, errand).length) errand = null; let step = guide(s, errand).find(x => seen(x.at)); if (step) aim = seen(step.at);
   if (aim?.classList.contains('off') || (base!.placing && !hintbar.contains(aim))) aim = null; // not enough to pay for it: the button itself says so
   if (aim && !aim.dataset.sign && !open && !side.hidden && !side.contains(aim)) { const r = aim.getBoundingClientRect(), o = side.getBoundingClientRect(); if (r.right > o.left && r.top < o.bottom) { aim = seen('.side .x'); step = { at: '.side .x', text: 'Close this' }; } }
   lead.hidden = !aim; const key = aim ? step!.at : ''; if (key === shown) return; shown = key; if (!aim) return;
@@ -71,13 +78,18 @@ function live() {
 
 /* ---------- screens ---------- */
 function title() { screen = 'title'; stage ??= new Stage(pipe, lookOf(s)); overlay = `<section class="title"><div class="logo"><img class="emblem" src="${import.meta.env.BASE_URL}emblem.svg" alt=""><h1><img src="${import.meta.env.BASE_URL}title.svg" alt="Hordemaster"></h1><small>Raid. Build. Raise a horde.</small></div><div class="col"><button class="btn big gold" data-act="${started ? 'continue' : 'new'}">${started ? 'Continue' : 'Start raid'}</button>${started ? '<button class="btn ghost" data-act="new">New game</button>' : ''}${canFull || viaHomeScreen ? `<button class="btn ghost" data-act="full">${icon('full')}Full screen</button>` : ''}</div></section>`; sound.playMusic('base'); draw(); }
-function home() { raid?.dispose(); raid = null; input.active = false; input.unlock(); overlay = ''; screen = 'base'; stage?.dispose(); stage = null; base ??= new BaseScene(s, pipe); open = ''; paused = false; sound.playMusic('base'); save(); draw(); }
+function home() { raid?.dispose(); raid = null; convoy?.dispose(); convoy = null; input.active = false; input.unlock(); overlay = ''; screen = 'base'; stage?.dispose(); stage = null; base ??= new BaseScene(s, pipe); open = ''; paused = false; sound.playMusic('base'); save(); draw(); }
 /** Out of the gate and into the ship. A drill and a defence stay at home, so they start at once. */
 function attack(spec: RaidSpec) {
-  void input.lock(); if (atHome(spec)) { land(spec); return; }
+  void input.lock(); if (atHome(spec)) { land(spec); return; } const how = approach(spec); if (how === 'buggy') { drive(spec, how); return; }
   screen = 'leave'; overlay = ''; open = ''; stage?.dispose(); stage = null; started = true; save(); sound.playMusic('raid'); const w = s.weapons.find(x => s.equipped.includes(x.uid))!, d = leaving = new Departure(pipe, lookOf(s), w.alias, w.rarity);
   bars('Leaving base', `Next stop: ${spec.name}`); draw();
-  d.onEnd = skipped => { d.onEnd = () => undefined; cine.className = 'cine out'; setTimeout(() => { d.dispose(); leaving = null; cine.hidden = true; land(spec); if (skipped) raid!.skip(); }, 460); };
+  d.onEnd = skipped => { d.onEnd = () => undefined; cine.className = 'cine out'; setTimeout(() => { d.dispose(); leaving = null; cine.hidden = true; if (how) { drive(spec, how); return; } land(spec); if (skipped) raid!.skip(); }, 460); };
+}
+/** Behind the gun, on the way to them. The buggy drives right up to the gate, the ship still has to land. */
+function drive(spec: RaidSpec, how: Approach) {
+  screen = 'drive'; overlay = ''; open = ''; paused = false; stage?.dispose(); stage = null; started = true; save(); input.release(); input.active = true; const c = convoy = new Convoy(pipe, input, hud, s, spec, how); draw(); if (!input.captured) void input.lock();
+  c.onEnd = a => { cine.className = 'cine out'; cine.innerHTML = '<i></i>'; cine.hidden = false; setTimeout(() => { if (convoy !== c) return; c.dispose(); convoy = null; cine.hidden = true; land(spec); if (how === 'buggy') raid!.skip(); raid!.arrive(a); }, 460); };
 }
 /** Letterbox for the scenes without controls. */
 function bars(name: string, sub: string) { cine.className = 'cine'; cine.innerHTML = `<i></i><h2>${name}</h2><p>${sub}</p><span>${touch ? 'Tap' : 'Any key'} to skip</span>`; cine.hidden = false; }
@@ -88,9 +100,11 @@ function land(spec: RaidSpec) {
   raid.onRide();
   raid.onEnd = r => { cine.hidden = true; const out = applyRaid(s, r); save(); input.active = false; input.unlock(); screen = 'report'; overlay = report(r, out, s); sound.play(out.levelAfter > out.levelBefore ? 'level' : r.win ? 'clear' : 'fail'); draw(); };
 }
-function pause(on: boolean) { if (screen !== 'raid' || raid?.ride) return; paused = on; if (on) input.unlock(); overlay = on ? `<section class="pause"><h1>Paused</h1>${settingsBody(s)}<div class="ways"><button class="btn ghost" data-act="retreat">${raid!.stock ? 'Give up the base' : raid!.night ? 'End the shift here' : 'Retreat, keep half the loot'}</button><button class="btn big gold" data-act="resume">Resume</button></div></section>` : ''; draw(); }
-if (touch) { touchControls(hud.el, input, () => pause(true)); const away = () => { if ((document.hidden || upright()) && raid && !paused) pause(true); }; document.addEventListener('visibilitychange', away); addEventListener('resize', away); }
-input.onUnlock = () => { if (raid && screen === 'raid' && !raid.ride) pause(true); };
+/** Somebody is fighting: the game can stop, and stops by itself when they look away. */
+const busy = () => (screen === 'raid' && !!raid && !raid.ride) || (screen === 'drive' && !!convoy);
+function pause(on: boolean) { if (!busy()) return; paused = on; if (on) input.unlock(); overlay = on ? `<section class="pause"><h1>Paused</h1>${settingsBody(s)}<div class="ways"><button class="btn ghost" data-act="retreat">${convoy ? 'Skip the ride' : raid!.stock ? 'Give up the base' : raid!.night ? 'End the shift here' : 'Retreat, keep half the loot'}</button><button class="btn big gold" data-act="resume">Resume</button></div></section>` : ''; draw(); }
+if (touch) { touchControls(hud.el, input, () => pause(true)); const away = () => { if ((document.hidden || upright()) && busy() && !paused) pause(true); }; document.addEventListener('visibilitychange', away); addEventListener('resize', away); }
+input.onUnlock = () => { if (busy()) pause(true); };
 
 const steps = el('dialog', 'steps', '<h2>Full screen on iPhone</h2><p>Safari and Chrome cannot hide their bars on an iPhone. Opened from the home screen, the game has none.</p><ol><li>Tap <b>Share</b>. On newer iPhones it is inside the <b>•••</b> menu.</li><li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li><li>Open <b>Hordemaster</b> from the home screen.</li></ol><p>Progress there may be separate from this browser.</p><form method="dialog"><button class="btn gold">Got it</button></form>'); ui.append(steps);
 
@@ -111,16 +125,16 @@ const ACT: Record<string, (arg: string) => void> = {
   new: () => { if (started && !confirm('Start over? Your current base will be lost.')) return; s = newGame(Date.now()); base = null; applySettings(); attack(baseSpec(NPC_BASES[0])); }, continue: home, home,
   open: a => { base?.stopPlacing(); chosen = null; open = a; atlas?.whole(); view.pick = view.item = view.tab = ''; view.look = 0; }, item: a => { view.item = a; }, tab: a => { view.tab = a; view.item = ''; }, visit: a => { const b = at(a); open = ''; chosen = b.id; base!.look(b); }, close: () => { open = ''; }, deselect: () => { chosen = null; },
   collect: a => take(at(a)), upgrade: a => begin(startUpgrade(s, at(a), Date.now()), 'Upgrade'), move: a => { const b = at(a); chosen = null; base!.place(b.type, b.level, b.id, b.rot); base!.settle(); }, place: a => { open = ''; chosen = null; base!.place(a as BuildingType, 1); base!.settle(); }, drop, rotate: () => base!.rotateGhost(1), unplace: () => base!.stopPlacing(),
-  'guard+': a => { const [i, r] = a.split(':'), b = at(i); done(setGuards(s, b, r as GuardRole, (b.guards[r as GuardRole] ?? 0) + 1)); }, 'guard-': a => { const [i, r] = a.split(':'), b = at(i); done(setGuards(s, b, r as GuardRole, (b.guards[r as GuardRole] ?? 0) - 1)); },
+  'guard+': a => { const [i, r] = a.split(':'), b = at(i), had = defence(s); done(setGuards(s, b, r as GuardRole, (b.guards[r as GuardRole] ?? 0) + 1)); if (!had && defence(s)) say('Guard posted. Add more, or start a drill from here'); }, 'guard-': a => { const [i, r] = a.split(':'), b = at(i); done(setGuards(s, b, r as GuardRole, (b.guards[r as GuardRole] ?? 0) - 1)); },
   speed: a => { const had = s.res.gold, no = speedUp(s, a as JobKind, Date.now()); done(no, no ? '' : `${had - s.res.gold} gold spent`); finishJobs(); }, produce: a => begin(produce(s, a, Date.now()), 'Production'), research: a => begin(research(s, a, Date.now()), 'Research'), skill: a => begin(researchSkill(s, a as SkillId, Date.now()), 'Research'), grow: a => begin(researchMutant(s, a as GuardRole, Date.now()), 'Growth'),
   slot: a => { view.slot = +a; view.part = ''; view.look = 0; }, part: a => { view.part = a as PartSlot; view.look = 0; }, look: a => { view.look = +a; }, equip: a => { view.look = 0; done(equip(s, view.slot, +a), 'Equipped'); }, wear: a => { view.look = 0; done(wear(s, +a), 'Armor on'); }, uppart: a => begin(upgradePart(s, +a, Date.now()), 'Upgrade'), scrappart: a => done(scrapPart(s, +a), 'Scrapped'), scrap: a => done(scrap(s, +a), 'Scrapped'),
-  pick: a => { view.pick = a; }, attack: a => attack(baseSpec(a[0] === 'r' ? rivals(s)[+a.slice(1)] : NPC_BASES[+a.slice(1)], a[0] === 'r')), drill: () => attack(playerSpec(s)), night: () => { const n = tonight(Date.now()); if (nightLeft(s, n.day)) attack(nightSpec(n)); }, share: () => void share(), defend: () => attack(revengeSpec(s.revenge!, s.seed)), payoff: () => { plunder(s); say('They took their share and left'); sound.play('fail'); save(); },
+  pick: a => { view.pick = a; }, attack: a => attack(baseSpec(a[0] === 'r' ? rivals(s)[+a.slice(1)] : NPC_BASES[+a.slice(1)], a[0] === 'r')), drill: () => attack(playerSpec(s)), post: () => bring(firstGuard(s)), go: () => { const q = questOf(s); if (q) bring(q); }, night: () => { const n = tonight(Date.now()); if (nightLeft(s, n.day)) attack(nightSpec(n)); }, share: () => void share(), defend: () => attack(revengeSpec(s.revenge!, s.seed)), payoff: () => { plunder(s); say('They took their share and left'); sound.play('fail'); save(); },
   claim: () => { if (questDone(s)) learn(s); const q = claimQuest(s); if (q) { sound.play('level'); say(q.reward.gun || q.reward.part ? `${q.name} complete. Your prize is in the Loadout` : `${q.name} complete`); save(); } }, view: a => { s.settings.view = a as View; save(); if (paused) pause(true); }, aimAssist: a => { s.settings.aimAssist = a === 'on'; save(); if (paused) pause(true); }, autoFire: a => { s.settings.autoFire = a === 'on'; save(); if (paused) pause(true); }, quality: a => { s.settings.quality = a as 'high'; applySettings(); save(); if (paused) pause(true); }, frames: a => { s.settings.frames = +a as 60; save(); if (paused) pause(true); },
-  full: () => { if (viaHomeScreen) steps.showModal(); else void fullScreen(); }, reset: () => ACT.new(''), lessons: () => { s.taught = []; save(); say('The lessons are back, here and in your next raid'); }, resume: () => { pause(false); void input.lock(); }, retreat: () => { paused = false; raid!.end(false); },
+  full: () => { if (viaHomeScreen) steps.showModal(); else void fullScreen(); }, reset: () => ACT.new(''), lessons: () => { s.taught = []; save(); say('The lessons are back, here and in your next raid'); }, resume: () => { pause(false); void input.lock(); }, retreat: () => { paused = false; overlay = ''; if (convoy) { convoy.onEnd(convoy.arrival); return; } raid!.end(false); },
 };
 /** The tap that opens a building's panel must not also press what appears under the finger. */
 let opened = 0;
-ui.addEventListener('click', e => { sound.unlock(); if (performance.now() - opened < 350) return; const t = (e.target as HTMLElement).closest<HTMLElement>('[data-act]'); if (!t) { if (e.target === modal && open) { open = ''; draw(); } return; } if (t.dataset.why) { say(t.dataset.why, true); sound.play('no'); return; } sound.play('click'); if (['new', 'continue', 'attack', 'defend', 'night', 'resume'].includes(t.dataset.act!)) playFull(); if (['skill', 'research', 'grow', 'produce'].includes(t.dataset.act!)) view.item = t.dataset.arg!.split(':')[0]; ACT[t.dataset.act!](t.dataset.arg ?? ''); if (screen !== 'raid') draw(); });
+ui.addEventListener('click', e => { sound.unlock(); if (performance.now() - opened < 350) return; const t = (e.target as HTMLElement).closest<HTMLElement>('[data-act]'); if (!t) { if (e.target === modal && open) { open = ''; draw(); } return; } if (t.dataset.why) { say(t.dataset.why, true); sound.play('no'); return; } sound.play('click'); if (['new', 'continue', 'attack', 'defend', 'night', 'resume'].includes(t.dataset.act!)) playFull(); if (['skill', 'research', 'grow', 'produce'].includes(t.dataset.act!)) view.item = t.dataset.arg!.split(':')[0]; if (errand && (['close', 'deselect', 'open'].includes(t.dataset.act!) || (t.matches(guide(s, errand)[0]?.at ?? 'nothing') && !['place', 'slot'].includes(t.dataset.act!)))) errand = null; ACT[t.dataset.act!](t.dataset.arg ?? ''); if (screen !== 'raid') draw(); });
 ui.addEventListener('input', e => { const t = e.target as HTMLInputElement, k = t.dataset.set as 'music'; if (!k) return; s.settings[k] = +t.value; applySettings(); save(); });
 
 /* ---------- loadout: drag turns the hero ---------- */
@@ -142,8 +156,8 @@ canvas.addEventListener('pointerup', e => {
   else if (b) { if (stored(b, Date.now()) >= 20) take(b); chosen = b.id; opened = performance.now(); base.look(b); sound.play('click'); } else chosen = null; draw();
 });
 canvas.addEventListener('wheel', e => { if (screen === 'base' && base) { if (base.placing && e.shiftKey) base.rotateGhost(Math.sign(e.deltaY)); else base.zoomBy(Math.sign(e.deltaY)); } }, { passive: true });
-canvas.addEventListener('click', () => { if (screen === 'raid' && !input.captured && !paused) void input.lock(); });
-addEventListener('keydown', e => { if (screen === 'raid' && e.code === 'Escape' && !paused) pause(true); if (screen !== 'base') return; if (e.code === 'KeyR' && base!.placing) base!.rotateGhost(1); if (e.code === 'Escape') { if (base!.placing) base!.stopPlacing(); else if (open) open = ''; else chosen = null; draw(); } });
+canvas.addEventListener('click', () => { if ((screen === 'raid' || screen === 'drive') && !input.captured && !paused) void input.lock(); });
+addEventListener('keydown', e => { if (busy() && e.code === 'Escape' && !paused) pause(true); if (screen !== 'base') return; if (e.code === 'KeyR' && base!.placing) base!.rotateGhost(1); if (e.code === 'Escape') { if (base!.placing) base!.stopPlacing(); else if (open) open = ''; else chosen = null; draw(); } });
 addEventListener('resize', () => base?.resize()); addEventListener('beforeunload', save);
 
 /* ---------- loop ---------- */
@@ -158,7 +172,7 @@ function region(dt: number) {
   const box = modal.querySelector('.poster')?.getBoundingClientRect(), head = modal.querySelector('.atlas header')?.getBoundingClientRect(); atlas ??= new Atlas(pipe); atlas.set(spots(s), pickOf(s, view.pick)); atlas.frame(dt, box?.left ?? innerWidth, head?.bottom ?? 0);
   for (const e of modal.querySelectorAll<HTMLElement>('.pin')) { const q = atlas.spot(e.dataset.pin!); e.style.transform = `translate(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px) translate(-50%, -50%)`; }
 }
-function frame(dt: number) { if (picturesLate() && screen !== 'raid') draw();  pipe.close(screen === 'title' || (screen === 'base' && staged())); if (screen === 'title') stage!.frame(dt); else if (screen === 'base') { sound.space('open'); if (open === 'loadout') wardrobe(dt); else if (open === 'map') region(dt); else { base!.frame(dt, Date.now()); placeSigns(); } follow(); } else if (screen === 'leave') { leaving?.update(dt); leaving?.render(dt); } else if (raid) { if (!paused && screen === 'raid') { raid.update(dt); input.endFrame(); } raid.render(dt); } if ((slowT += dt) > 0.25) { slowT = 0; if (screen === 'base') { finishJobs(); draw(); } } }
+function frame(dt: number) { if (picturesLate() && screen !== 'raid' && screen !== 'drive') draw();  pipe.close(screen === 'title' || (screen === 'base' && staged())); if (screen === 'title') stage!.frame(dt); else if (screen === 'base') { sound.space('open'); if (open === 'loadout') wardrobe(dt); else if (open === 'map') region(dt); else { base!.frame(dt, Date.now()); placeSigns(); } follow(); } else if (screen === 'leave') { leaving?.update(dt); leaving?.render(dt); } else if (screen === 'drive') { if (convoy) { if (!paused) { convoy.update(dt); input.endFrame(); } convoy.render(dt); } } else if (raid) { if (!paused && screen === 'raid') { raid.update(dt); input.endFrame(); } raid.render(dt); } if ((slowT += dt) > 0.25) { slowT = 0; if (screen === 'base') { finishJobs(); draw(); } } }
 /* ---------- region map: wheel or two fingers zoom, dragging moves ---------- */
 let swept = 0; const onMap = (e: Event) => screen === 'base' && open === 'map' && !(e.target as HTMLElement).closest('.poster, .x');
 modal.addEventListener('wheel', e => { if (!onMap(e)) return; e.preventDefault(); /* or a trackpad would enlarge the whole page */ const by = Math.max(-120, Math.min(120, e.deltaMode ? e.deltaY * 30 : e.deltaY)); atlas?.zoomAt(e.clientX, e.clientY, Math.exp(-by * (e.ctrlKey ? 0.01 : 0.0022))); }, { passive: false });
@@ -176,10 +190,10 @@ modal.addEventListener('click', e => {
 
 /** Another window in front, or a still screen, needs no new pictures: a few seconds later the game stops drawing and goes quiet, and carries on where it was. */
 let stirred = performance.now(), handled = stirred; for (const t of ['resize', 'pointerdown', 'pointerup', 'keydown', 'wheel']) addEventListener(t, () => { stirred = handled = performance.now(); }, { passive: true });
-if (!touch) addEventListener('blur', () => { if (raid && !paused) pause(true); });
+if (!touch) addEventListener('blur', () => { if (busy() && !paused) pause(true); });
 function asleep(n: number) { const away = !document.hasFocus(); if (!away && !paused && screen !== 'report') stirred = n; const still = n - stirred > 3000; sound.rest(still && away); return still; }
 /** A phone pays for every frame in heat: 30 a second where nothing is going on, or everywhere if the player wants it cool. */
-const goal = (n: number) => !touch ? 60 : s.settings.frames === 30 || (screen !== 'raid' && screen !== 'leave' && n - handled > 1500 && !fingers.size) ? 30 : 60;
+const goal = (n: number) => !touch ? 60 : s.settings.frames === 30 || (screen !== 'raid' && screen !== 'drive' && screen !== 'leave' && n - handled > 1500 && !fingers.size) ? 30 : 60;
 let due = 0;
 function loop() {
   requestAnimationFrame(loop); const n = performance.now(); if (asleep(n)) { last = n; return; } const want = goal(n);
@@ -189,4 +203,4 @@ if (STAGING) document.title = 'Hordemaster staging';
 /** On the test page the settings say how the picture is doing on this very device. */
 if (STAGING || import.meta.env.DEV) setInterval(() => { const at = document.querySelector('.settings'); if (at) { let p = document.querySelector<HTMLElement>('.gauge'); if (!p) { p = document.createElement('div'); p.className = 'gauge'; document.body.append(p); } p.textContent = pipe.report; } else document.querySelector('.gauge')?.remove(); }, 500);
 applySettings(); title(); loop();
-if (import.meta.env.DEV) Object.assign(window, { hm: { get s() { return s; }, get raid() { return raid; }, get base() { return base; }, get leaving() { return leaving; }, attack, input, pipe, hud, ACT, draw, set manual(v: boolean) { manual = v; }, step(n: number, dt = 1 / 60, each?: (i: number) => void) { for (let i = 0; i < n && raid && screen === 'raid'; i++) { each?.(i); raid.update(dt); input.endFrame(); } raid?.render(dt); } } });
+if (import.meta.env.DEV) Object.assign(window, { hm: { get s() { return s; }, get raid() { return raid; }, get base() { return base; }, get leaving() { return leaving; }, get convoy() { return convoy; }, attack, input, pipe, hud, ACT, draw, set manual(v: boolean) { manual = v; }, step(n: number, dt = 1 / 60, each?: (i: number) => void) { for (let i = 0; i < n && raid && screen === 'raid'; i++) { each?.(i); raid.update(dt); input.endFrame(); } raid?.render(dt); } } });

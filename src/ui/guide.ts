@@ -1,19 +1,29 @@
-import { BUILDING_INFO, MUTANTS, NPC_BASES, TECHS, weapon, type BuildingType } from '../rules/data';
-import { levelOfType, ofType, questDone, questOf, weaponSlots, type GameState } from '../rules/economy';
+import { BUILDING_INFO, MUTANTS, NPC_BASES, TECHS, weapon, GUARD_ROLES, type BuildingType, type Quest } from '../rules/data';
+import { defence, levelOfType, ofType, questDone, questOf, weaponSlots, type GameState } from '../rules/economy';
 
 /** One thing to press: the first of a list that is on the screen is the next step. */
 export interface Step { at: string; text: string }
 const step = (at: string, text: string): Step => ({ at, text });
 const shelf: Record<string, string> = { Pistol: 'pistol', SMG: 'smg', Shotgun: 'shotgun' };
 
+/** Something the player asked the way to: the current quest, or a first guard. */
+export type Errand = Pick<Quest, 'type' | 'target'>;
 /** Teaches the base by doing: the way to what the current quest asks for, the last press first. Every kind of quest is shown once; `taught` is saved with the game. */
-export function guide(s: GameState): Step[] {
+export function guide(s: GameState, errand: Errand | null = null): Step[] {
+  if (errand) return way(s, errand.type, errand.target);
   const q = questOf(s), taught = s.taught ?? []; if (!q || s.revenge) return [];
   if (questDone(s)) return taught.includes('claim') ? [] : [step('.quest [data-act=claim]', 'Take your reward'), step('.modal .x', 'Close this')];
-  if (taught.includes(`base-${q.type}`)) return [];
-  const t = q.target, b = ofType(s, t as BuildingType); if (Object.values(s.jobs).some(j => j && (j.target === t || j.target === String(b?.id)))) return [];
+  return taught.includes(`base-${q.type}`) ? [] : way(s, q.type, q.target);
+}
+/** What is missing for the first guard in the first room: the lab, a mutant, or only the order. */
+export function firstGuard(s: GameState): Errand {
+  return GUARD_ROLES.some(r => s.mutants[r]) ? { type: 'guard', target: '' } : levelOfType(s, 'mutantlab') ? { type: 'mutant', target: GUARD_ROLES[0] } : { type: 'build', target: 'mutantlab' };
+}
+function way(s: GameState, type: Quest['type'], t: string): Step[] {
+  if (t === 'Drill' && !defence(s)) { const n = firstGuard(s); return way(s, n.type, n.target); }
+  const b = ofType(s, t as BuildingType); if (Object.values(s.jobs).some(j => j && (j.target === t || j.target === String(b?.id)))) return [];
   const sign = (x = b) => step(`.sign[data-sign="${x?.id}"]`, `Open the ${BUILDING_INFO[x!.type].name}`), tile = (id: string | number, name: string) => step(`.tile[data-arg="${id}"]`, name), tab = (id: string, name: string) => step(`.dock [data-arg=${id}]`, name);
-  switch (q.type) {
+  switch (type) {
     case 'raid': { const id = t === 'Drill' ? 'home' : `n${NPC_BASES.findIndex(x => x.name === t)}`; return [step(t === 'Drill' ? '.poster [data-act=drill]' : `.poster [data-act=attack][data-arg=${id}]`, 'Go get them'), step(`.pin[data-pin=${id}]`, `Pick ${t === 'Drill' ? 'your base' : t}`), tab('map', 'Go on a raid')]; }
     case 'collect': return [step(`.side [data-act=collect][data-arg="${b!.id}"]`, 'Collect it'), sign()];
     case 'build': return [step(`.pick [data-act=place][data-arg=${t}]`, 'Place it'), tile(t, BUILDING_INFO[t as BuildingType].name), step('.hintbar [data-act=drop]', 'Put it here'), tab('build', 'Open Build')];

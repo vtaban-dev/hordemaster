@@ -472,6 +472,8 @@ export class Rig {
     this.fore.copy(m.fore).multiplyScalar(k); this.muzzle.copy(m.muzzle); if (this.own) { const v = m.geo.attributes.position; this.top.set(0, -9, 0); for (let i = 0; i < v.count; i++) if (v.getY(i) > this.top.y) this.top.set(0, v.getY(i), v.getZ(i)); }
     this.hold.add(this.weapon);
   }
+  /** The hands stay where they are, on a gun that is not the hero's own. */
+  lendHands() { if (this.weapon) this.weapon.visible = false; }
   muzzleWorld(out: THREE.Vector3) { return this.weapon ? this.weapon.localToWorld(out.copy(this.muzzle)) : this.kind === 'Chairman' ? this.arms[0].el.localToWorld(out.set(0, -1.05, 0)) : this.chest.getWorldPosition(out); }
   /** The highest point of the gun, its sight. */
   gunTop(out: THREE.Vector3) { return (this.weapon ?? this.hold).localToWorld(out.copy(this.top)); }

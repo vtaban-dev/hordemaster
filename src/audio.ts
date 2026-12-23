@@ -18,7 +18,7 @@ class Sound {
   private drag = 1;
   slow(time: number) {
     const k = 0.5 + 0.5 * time; if (Math.abs(k - this.drag) < 0.004 && (k < 1 || this.drag === 1)) return; this.drag = k; const c = this.ctx; if (!c) return;
-    for (const [name, r] of this.running) if (name !== 'rumble' && name !== 'roar') r.src.playbackRate.setTargetAtTime(k, c.currentTime, 0.05);
+    for (const [name, r] of this.running) if (name !== 'rumble' && name !== 'roar' && name !== 'buggy') r.src.playbackRate.setTargetAtTime(k, c.currentTime, 0.05);
   }
 
   constructor() {
@@ -70,11 +70,12 @@ class Sound {
   }
   private start(name: Loop, to: AudioNode) { const c = this.ctx!, b = this.loops.get(name); if (!b) return; const src = c.createBufferSource(), gain = c.createGain(); src.buffer = b; src.loop = true; src.loopStart = 0.08; src.loopEnd = 0.08 + LOOPS[name]; gain.gain.value = 0; src.connect(gain).connect(to); src.start(0, 0.08); this.running.set(name, { src, gain }); }
 
-  /** The ship's engines, told every frame while it flies: `power` 0..1.3, metres away. Falls silent by itself when nobody tells it any more. */
-  engine(power: number, dist: number) {
+  /** The engines of the ship or the buggy, told every frame while they run: `power` 0..1.3, metres away. Falls silent by itself when nobody tells it any more. */
+  engine(power: number, dist: number, of: 'ship' | 'buggy' = 'ship') {
     const c = this.ctx; if (!c) return; const t = c.currentTime, s = this.ship, dt = t - s.t; if (dt < 0.03) return;
     const v = dt < 0.3 ? (dist - s.d) / dt : 0; s.pitch += (Math.max(0.8, Math.min(1.25, 1 / (1 + v / 170))) - s.pitch) * Math.min(1, dt * 6); s.d = dist; s.t = t; const near = 1 / (1 + dist * 0.045);
-    for (const [name, v, rate] of [['rumble', 1.1 * near, 0.75 + power * 0.25], ['roar', 1.1 * near * power, 0.72 + power * 0.28]] as const) {
+    const set: [Loop, number, number][] = of === 'buggy' ? [['buggy', 0.75 * near, 0.8 + power * 0.25]] : [['rumble', 1.1 * near, 0.75 + power * 0.25], ['roar', 1.1 * near * power, 0.72 + power * 0.28]];
+    for (const [name, v, rate] of set) {
       if (!this.running.has(name)) { const p = c.createStereoPanner(), send = c.createGain(); send.gain.value = 0.25; p.connect(this.bus); p.connect(send).connect(this.echo.open); this.start(name, p); } const r = this.running.get(name); if (!r) continue;
       const g = r.gain.gain; g.cancelScheduledValues(t); g.setTargetAtTime(power > 0.02 ? v : 0, t, power > 0.02 ? 0.07 : 0.28); g.setTargetAtTime(0, t + 0.25, 0.2); r.src.playbackRate.setTargetAtTime(rate * s.pitch, t, 0.12);
     }

@@ -7,7 +7,8 @@ import { autoRotate, isValid, links, makeTerrain } from '../src/rules/layout';
 import * as eco from '../src/rules/economy';
 import { deserialize, newGame, serialize } from '../src/rules/economy';
 import { itemName, POWER_IDS, POWERS, prizes, specialWeapon, stats } from '../src/rules/loot';
-import { baseSpec, playerSpec, rivalBases } from '../src/rules/raidspec';
+import { firstGuard, guide } from '../src/ui/guide';
+import { approach, baseSpec, playerSpec, rivalBases } from '../src/rules/raidspec';
 
 test('damage formula matches every row of the 2014 Attack Test sheet', () => {
   const rows = parseCsv(csv);
@@ -79,6 +80,17 @@ test('a save survives a round trip and a broken save does not crash the game', (
   expect(eco.deserialize(eco.serialize(s))).toEqual(s);
   expect(eco.deserialize('{"v":1,"nope":')).toBeNull();
   expect(eco.deserialize('{"v":0}')).toBeNull();
+});
+
+test('the way in changes from base to base', () => {
+  expect(NPC_BASES.slice(0, 5).map(b => approach(baseSpec(b)))).toEqual([null, 'buggy', 'gunship', null, 'buggy']);
+  expect(approach(playerSpec(eco.newGame(0)))).toBeNull();
+});
+test('the first guard is one step away at any time', () => {
+  const s = eco.newGame(0); expect(firstGuard(s)).toEqual({ type: 'build', target: 'mutantlab' });
+  s.buildings.push({ ...s.buildings[1], id: 99, type: 'mutantlab' }); expect(firstGuard(s).type).toBe('mutant');
+  s.mutants.Grunt = 1; expect(firstGuard(s).type).toBe('guard'); expect(guide(s, { type: 'raid', target: 'Drill' })[0].at).toContain('guard+');
+  s.buildings[1].guards.Grunt = 1; expect(guide(s, { type: 'raid', target: 'Drill' })[0].at).toContain('drill');
 });
 
 test('raid specs are connected and end at the HQ', () => {

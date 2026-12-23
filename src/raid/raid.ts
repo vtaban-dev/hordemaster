@@ -31,6 +31,7 @@ import { count, offer, STREAK, streakStep, type Boost, type BoostId } from '../r
 import type { Hud } from '../ui/hud';
 import { Enemy, type Foe } from './enemy';
 import { Entrance } from './entrance';
+import type { Arrival } from './convoy';
 import { DROP, Flight, LIFTOFF } from './flight';
 import { Mine, Shield } from './gadgets';
 import { noise, post, prey } from './patrol';
@@ -147,6 +148,8 @@ export class Raid {
     if (!k.left) { this.hud.toast('They took it all', 'warn'); this.end(false); }
   }
   onGuardDown(e: Enemy, dir: { x: number; z: number }) { const ring = e.rig.root.children.at(-1); if (ring) ring.visible = false; this.debris.burst({ x: e.x, y: e.height * 0.6, z: e.z }, 6, PLATES[e.role], 4, { x: dir.x * 0.4, z: dir.z * 0.4 }); this.fx.stain(e.x, e.z, 0.7 * e.scale, '#1d6b34'); this.hear('kill', e.x, e.z); this.hud.toast(`Your ${e.name} is down`, 'warn'); }
+  /** The hero comes from a ride through their land: with what was shot down there, and as whole as the vehicle was, but never less than half. */
+  arrive(a: Arrival) { this.player.hp = Math.round(this.player.maxHp * Math.max(0.5, a.hull)); this.kills += a.kills; for (const [k, v] of Object.entries(a.loot)) this.loot[k as Res] = (this.loot[k as Res] ?? 0) + v!; }
   /** Any key ends the ride early. */
   skip() { if (this.entrance) { this.entrance.skip(); return; } if (!this.ride) return; if (this.ride.kind === 'arrive') { this.away = 99; this.begin(); } else this.land(); }
   private land() { this.ride = null; this.finish(this.won); }

@@ -81,6 +81,8 @@ export class Fx {
     const m = new THREE.Mesh(this.sphere, shellMaterial(color, 2, strength)); m.position.set(at.x, at.y, at.z); m.scale.setScalar(r0); m.renderOrder = 4; this.group.add(m); this.shells.push({ m, age: 0, life, r0, r1 });
   }
 
+  /** Moves everything along with whatever carries it. */
+  carry(d: { x: number; y: number; z: number }) { for (const p of this.list) { p.x += d.x; p.y += d.y; p.z += d.z; } }
   update(dt: number) {
     const L = this.list; let n = 0;
     for (let i = 0; i < L.length; i++) {
