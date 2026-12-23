@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { touch } from '../mobile';
+import { patternTexture, type Skin } from './patterns';
 import { inkTexture, reliefTexture, toonRamp } from './textures';
 
 /** Second render target output shared by every shader: view normal + distance, for the ink lines. */
@@ -17,21 +18,28 @@ export interface InkUniforms {
 export interface InkMaterial extends THREE.MeshToonMaterial { fx: InkUniforms }
 
 /** The one surface material. `world` textures follow world space (rooms); otherwise they stick to the object (characters). */
-export function inkMaterial(world: boolean, scale = world ? 0.11 : 0.9): InkMaterial {
+export function inkMaterial(world: boolean, scale = world ? 0.11 : 0.9, /** What it is laid with. */ skin?: Skin): InkMaterial {
   tex ??= inkTexture(); ramp ??= toonRamp();
   shared.uInk.value = tex; shared.uRelief.value ??= reliefTexture();
   const m = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: ramp }) as InkMaterial;
   m.fx = { uFlash: { value: new THREE.Color('#fff') }, uFlashAmount: { value: 0 }, uFreeze: { value: 0 }, uBurn: { value: 0 }, uScale: { value: scale }, uThreat: { value: 0 } };
-  m.defines = { ...m.defines, RELIEF: world ? '1.0' : '1.25', ...(world ? { INK_WORLD: 1 } : {}), ...(touch ? { ONE_SIDE: 1 } : {}) };
+  m.defines = { ...m.defines, RELIEF: world ? '1.0' : '1.25', ...(world ? { INK_WORLD: 1 } : {}), ...(touch ? { ONE_SIDE: 1 } : {}), ...(skin ? { PATTERN: 1 } : {}) };
+  const laid = skin && { uPat: { value: patternTexture(skin.pattern) }, uPatA: { value: new THREE.Color(skin.a) }, uPatB: { value: new THREE.Color(skin.b) }, uPatSize: { value: 1 / skin.size } };
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, shared, m.fx);
+    Object.assign(s.uniforms, shared, m.fx, laid);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec3 aFx; varying vec3 vFx; varying vec3 vTP; varying vec3 vTN; varying float vDist;`)
+        attribute vec3 aFx; varying vec3 vFx; varying vec3 vTP; varying vec3 vTN; varying float vDist;
+        #ifdef PATTERN
+          varying vec2 vPat; uniform float uPatSize;
+        #endif`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         vFx = aFx; vDist = -mvPosition.z;
         #ifdef INK_WORLD
           vTP = (modelMatrix * vec4(transformed, 1.0)).xyz; vTN = mat3(modelMatrix) * normal;
+          #ifdef PATTERN
+            vec3 pn = normalize(vTN); vPat = (abs(pn.y) > 0.7 ? vTP.xz : vec2(dot(vTP.xz, normalize(vec2(-pn.z, pn.x) + 1e-5)), vTP.y)) * uPatSize; // flat along whatever way the wall runs
+          #endif
         #else
           vTP = position; vTN = normal;
         #endif`);
@@ -41,7 +49,10 @@ export function inkMaterial(world: boolean, scale = world ? 0.11 : 0.9): InkMate
         #ifndef INK_WORLD
           uniform mat3 normalMatrix;
         #endif
-        vec3 tw; float cavity, plateGloss, relief, mirror = 0.0; uniform float uFlashAmount, uFreeze, uBurn, uScale, uThreat;
+        #ifdef PATTERN
+          varying vec2 vPat; uniform sampler2D uPat; uniform vec3 uPatA, uPatB;
+        #endif
+        vec3 tw; float patGloss = 1.0; float cavity, plateGloss, relief, mirror = 0.0; uniform float uFlashAmount, uFreeze, uBurn, uScale, uThreat;
         varying vec3 vFx; varying vec3 vTP; varying vec3 vTN; varying float vDist;
         // three readings blended by where the surface faces; a phone takes the one that counts most, which on plates is the only one anyway
         #ifdef ONE_SIDE
@@ -67,6 +78,9 @@ export function inkMaterial(world: boolean, scale = world ? 0.11 : 0.9): InkMate
         #endif
         vec3 surf = tri(uScale);
         inkHatch = tri(uScale * 2.3).g;
+        #ifdef PATTERN
+          vec3 pat = texture2D(uPat, vPat).rgb; diffuseColor.rgb *= mix(uPatA, uPatB, pat.r) * pat.g * 1.25; patGloss = pat.b;
+        #endif
         float far = smoothstep(18.0, 60.0, vDist);
         #ifdef INK_WORLD
           diffuseColor.rgb *= mix(1.0, surf.r * 1.06, 0.4);
@@ -127,7 +141,7 @@ export function inkMaterial(world: boolean, scale = world ? 0.11 : 0.9): InkMate
             outgoingLight += (base * 0.5 + 0.5) * edgeLight * (vec3(0.25, 0.75, 1.5) * smoothstep(0.0, 0.5, -nn.x) + uEnvAccent * 1.7 * smoothstep(0.0, 0.5, nn.x)) * 0.9;
           #else
             vec3 wn = inverseTransformDirection(normal, viewMatrix), wv = inverseTransformDirection(vv, viewMatrix), wr = reflect(-wv, wn);
-            float gl = vFx.z * mix(1.0, plateGloss, relief), wf = pow(1.0 - saturate(dot(wv, wn)), 4.0);
+            float gl = vFx.z * patGloss * mix(1.0, plateGloss, relief), wf = pow(1.0 - saturate(dot(wv, wn)), 4.0);
             vec3 room = mix(uEnvGround * 0.5, uEnvSky * 0.75, smoothstep(-0.3, 0.8, wr.y)) + uEnvAccent * 1.3 * smoothstep(0.10, 0.16, wr.y) * smoothstep(0.34, 0.26, wr.y) + uEnvLamp * 2.2 * smoothstep(0.90, 0.95, wr.y);
             outgoingLight += room * mix(base, vec3(0.7), 0.35) * gl * (0.16 + 0.75 * wf);
             outgoingLight += (base + 0.25) * uEnvLamp * smoothstep(0.90, 0.985, dot(wr, normalize(vec3(-0.34, 0.9, 0.27)))) * gl * 0.55 * step(0.3, lum);
@@ -143,7 +157,7 @@ export function inkMaterial(world: boolean, scale = world ? 0.11 : 0.9): InkMate
         gInfo = vec4(normalize(vNormal) * (uThreat > 0.0 ? 0.5 : 1.0 + mirror), vDist); // longer than 1 mirrors the room, shorter keeps its red near death
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => (world ? 'ink-world' : 'ink-object');
+  m.customProgramCacheKey = () => (world ? skin ? 'ink-laid' : 'ink-world' : 'ink-object');
   return m;
 }
 

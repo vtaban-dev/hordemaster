@@ -10,6 +10,9 @@ import { Terminal } from './terminal';
 import { machine, type Machine } from './machines';
 import { inkMaterial, shaftMaterial } from './ink';
 import { Kit, thrifty } from './kit';
+import type { Skin } from './patterns';
+import { arena, PLANS } from '../rules/arena';
+import type { Cover as Made } from '../rules/looks';
 import { FACTIONS, type Faction, type FactionId } from './factions';
 import { clutter, dressCeiling, dressFloor, dressGate, dressPad, dressWall, feature, gantry, hoist, litter, scrawl, trade } from './dress';
 import { Ship } from './ship';
@@ -50,13 +53,18 @@ export interface Room {
 
 let worldMat: ReturnType<typeof inkMaterial> | null = null;
 export const inkWorld = () => (worldMat ??= inkMaterial(true));
+const laidMats = new Map<string, THREE.Material>();
+/** The world material with a pattern laid on it. Paint such parts white: the pattern has its own colours. */
+const laid = (s: Skin | null) => { if (!s) return inkWorld(); const id = `${s.pattern}${s.a}${s.b}${s.size}`; let m = laidMats.get(id); if (!m) laidMats.set(id, m = inkMaterial(true, undefined, s)); return m; };
 export const lampMat = () => new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Color('#ff2a1e') } }, vertexShader: 'varying float d; varying vec3 n; void main(){ vec4 mv = modelViewMatrix*vec4(position,1.); d=-mv.z; n=normalMatrix*normal; gl_Position=projectionMatrix*mv; }', fragmentShader: 'layout(location = 1) out highp vec4 gInfo; uniform vec3 c; varying float d; varying vec3 n; void main(){ gl_FragColor=vec4(c*2.6,1.); gInfo=vec4(normalize(n),d); }' });
 
 const stashLid = () => { const k = new Kit(); k.box(0.96, 0.2, 0.64, { color: '#2fcdbb', panel: 0.6, at: [0, 0.1, 0.31] }, 0.08, [0.94, 0.8]); for (const s of [-1, 1]) k.box(0.12, 0.22, 0.68, { color: '#262c42', at: [s * 0.32, 0.1, 0.31] }, 0.03); return k.build(); };
 /** Places props, their colliders and cover points in room-local space. */
 class Builder {
   readonly kit = new Kit(); readonly shell = new Kit(); readonly solids: Solid[] = []; readonly spots: { x: number; z: number; r: number }[] = []; readonly covers: Cover[] = [];
-  constructor(readonly type: BuildingType, readonly t: Theme, readonly rand: Rng, readonly owner: FactionId) {}
+  /** Whatever is clad in the pattern of the walls: the shell of the room, and what stands in it. */ readonly clad = new Kit(); readonly blocks = new Kit();
+  constructor(readonly type: BuildingType, readonly t: Theme, readonly rand: Rng, readonly owner: FactionId, readonly made: Made = 'steel', readonly skin: Skin | null = null) {}
+  /** Paint for a clad part. */ get coat() { return this.skin ? { color: '#ffffff', panel: 0.12, gloss: this.skin.gloss ?? 0.5 } : { color: this.t.wall, panel: 1 }; }
   clear(x: number, z: number, r: number) { return this.spots.every(s => Math.hypot(s.x - x, s.z - z) > s.r + r); }
   reserve(x: number, z: number, r: number) { this.spots.push({ x, z, r }); }
   block(x: number, z: number, rot: number, w: number, d: number, h: number) {
@@ -72,6 +80,21 @@ class Builder {
     for (let i = 0; i < n; i++) { const a = i / n * 6.283; this.covers.push({ x: x + Math.cos(a) * (r + 0.75), z: z + Math.sin(a) * (r + 0.75), low: h < 1.6 }); }
   }
 
+  /** Cover to shoot over, out of whatever is lying around in this place. */
+  low(x: number, z: number, rot: number, w: number) {
+    const { kit, t, rand, made } = this; if (made === 'steel') { this.barrier(x, z, rot, w); return; } if (made === 'crates') { this.crates(x, z, rot); return; }
+    kit.push([x, 0, z], [0, rot, 0]);
+    if (made === 'sandbags') for (let row = 0; row < 4; row++) { const n = Math.floor(w / 0.72) - (row % 2); for (let i = 0; i < n; i++) kit.geo(new THREE.SphereGeometry(0.5, 8, 6), { color: ['#cdb88a', '#bca678', '#d8c69c'][(i + row) % 3], gloss: 0.1, at: [(i - (n - 1) / 2) * 0.72, 0.16 + row * 0.29, (rand() - 0.5) * 0.06], rot: [0, (rand() - 0.5) * 0.24, 0], scale: [0.82, 0.38, 0.86] }); }
+    else if (made === 'stone') { const n = Math.max(2, Math.round(w / 1.2)), L = w / n; for (let i = 0; i < n; i++) this.blocks.push([x, 0, z], [0, rot, 0]).box(L - 0.05, 0.98 + rand() * 0.2, 0.86, { ...this.coat, at: [(i - (n - 1) / 2) * L, 0.54, 0], rot: [0, (rand() - 0.5) * 0.08, 0] }, 0.1).pop(); kit.box(w + 0.16, 0.16, 1.02, { color: t.trim, at: [0, 0.08, 0] }, 0.05); }
+    else if (made === 'crystal') { const n = Math.round(w / 0.55); for (let i = 0; i < n; i++) { const h = 1.05 + rand() * 0.5; kit.tube([[0, 0.46, 0.42], [h * 0.6, 0.4, 0.36], [h, 0.04, 0.04]], { color: i % 3 ? t.fill : '#dff2ff', glow: i % 3 ? 0 : 0.7, gloss: 1, at: [(i - (n - 1) / 2) * 0.55, 0, (rand() - 0.5) * 0.24], rot: [(rand() - 0.5) * 0.3, rand() * 3, (rand() - 0.5) * 0.3] }, 6, false); } }
+    else { const n = Math.max(3, Math.round(w / 0.95)); for (let i = 0; i < n; i++) { const c = i % 3 ? t.paint : '#dfe5f2', u = (i - (n - 1) / 2) * 0.95; kit.cyl(0.45, 1.12, { color: c, gloss: 0.8, at: [u, 0.56, 0] }, 14); for (const y of [0.06, 0.4, 0.76, 1.1]) kit.cyl(0.48, 0.07, { color: t.trim, at: [u, y, 0] }, 14); } }
+    kit.pop(); this.block(x, z, rot, w + 0.1, 0.9, 1.18);
+  }
+  /** Taller than anybody: breaks up the room and what can be seen across it. */
+  wall(x: number, z: number, rot: number, w: number, h = 2.7) {
+    const { kit, t } = this; this.blocks.push([x, 0, z], [0, rot, 0]).box(w, h - 0.3, 0.74, { ...this.coat, at: [0, h / 2, 0] }, 0.06).pop(); kit.push([x, 0, z], [0, rot, 0]); kit.box(w + 0.12, 0.32, 0.98, { color: t.trim, panel: 0.5, at: [0, 0.16, 0] }, 0.07); kit.box(w + 0.14, 0.22, 0.94, { color: t.paint, at: [0, h - 0.08, 0] }, 0.07);
+    for (const s of [-1, 1]) { kit.box(0.34, h + 0.12, 1.02, { color: t.trim, panel: 0.4, at: [s * (w / 2 - 0.05), h / 2, 0] }, 0.09); kit.box(0.12, 0.5, 1.06, { color: t.accent, glow: 1.5, at: [s * (w / 2 - 0.05), h * 0.66, 0] }, 0.02); } kit.pop(); this.block(x, z, rot, w + 0.3, 1, h);
+  }
   /** Waist-high barrier, the bread and butter of cover. */
   barrier(x: number, z: number, rot: number, w = 3.4) {
     const { kit, t } = this;
@@ -109,7 +132,7 @@ class Builder {
         for (let i = 0; i < 5; i++) kit.geo(new THREE.IcosahedronGeometry(1, 0), { color: rock[(look + i) % 3], at: [(i - 2) * 0.86, 1.5 + rand() * 0.3, (rand() - 0.5) * 0.14], rot: [0, rand() * 0.6 - 0.3, rand() * 0.2 - 0.1], scale: [0.82, 2 + rand() * 0.35, 0.5] }, true); kit.box(L, 2.6, 0.5, { color: rock[1], at: [0, 1.2, 0] }, 0.1);
         if (look % 2) for (const f of [-1, 1]) { for (let i = 0; i < 3; i++) kit.box(L - 0.5, 0.26, 0.08, { color: i % 2 ? '#8a5e3a' : '#9c6d44', at: [0, 0.6 + i * 0.62, f * 0.52], rot: [0, 0, (i - 1) * 0.025] }, 0.02); for (const u of [-1.2, 1.2]) kit.box(0.2, 2.4, 0.16, { color: '#6e4a2e', at: [u, 1.2, f * 0.58] }, 0.03); } return;
       }
-      kit.box(L + 0.1, 0.45, 0.62, { color: t.trim, panel: 0.6, at: [0, 0.22, 0] }, 0.08); kit.box(L, H - 0.6, 0.36, { color: t.wall, panel: 1, at: [0, H / 2, 0] }, 0.05); kit.box(L + 0.1, 0.3, 0.6, { color: t.trim, at: [0, H - 0.12, 0] }, 0.08); kit.pipe([-L / 2, H + 0.16, 0], [L / 2, H + 0.16, 0], 0.1, { color: t.paint, gloss: 1 });
+      kit.box(L + 0.1, 0.45, 0.62, { color: t.trim, panel: 0.6, at: [0, 0.22, 0] }, 0.08); this.blocks.push([e.x, 0, e.z], [0, -e.side * Math.PI / 3 - Math.PI / 2, 0]).box(L, H - 0.6, 0.36, { ...this.coat, at: [0, H / 2, 0] }, 0.05).pop(); kit.box(L + 0.1, 0.3, 0.6, { color: t.trim, at: [0, H - 0.12, 0] }, 0.08); kit.pipe([-L / 2, H + 0.16, 0], [L / 2, H + 0.16, 0], 0.1, { color: t.paint, gloss: 1 });
       for (const f of [-1, 1]) { kit.box(L - 0.5, 0.5, 0.08, { color: t.paint, panel: 0.6, at: [0, 1.05, f * 0.2] }, 0.03); kit.box(L - 0.7, 0.07, 0.08, { color: t.accent, glow: 1.6, at: [0, 3.3, f * 0.2] }, 0.02);
         if (look === 0) { kit.box(1.5, 1, 0.14, { color: '#dfe5f2', panel: 0.6, at: [0, 2.2, f * 0.22] }, 0.08); for (let i = 0; i < 4; i++) kit.box(1.1, 0.08, 0.1, { color: t.trim, at: [0, 1.9 + i * 0.2, f * 0.3], rot: [f * 0.5, 0, 0] }, 0.02); }
         else if (look === 1) for (const y of [1.75, 2.1, 2.45]) kit.pipe([-L / 2 + 0.2, y, f * 0.3], [L / 2 - 0.2, y, f * 0.3], 0.09, { color: ['#aab4ce', t.paint, '#ffb000'][Math.round((y - 1.75) / 0.35)], gloss: 1 });
@@ -125,7 +148,7 @@ class Builder {
     const gear = new Set<number>(); m.cells.forEach((c, i) => {
       const u = rand(), k = c.shut[Math.floor(rand() * c.shut.length)], turn = Math.floor(rand() * 3) * Math.PI / 3; if (i === m.nook || !c.far || c.far === m.way) return;
       if (u < 0.3 && k !== undefined) { gear.add(i); const d = sideDir(k), r = -k * Math.PI / 3 - Math.PI / 2, x = c.x + d.x * 2.45, z = c.z + d.z * 2.45; kit.push([x, 0, z], [0, r, 0]); clutter(kit, { ...t, type: this.type }, rand); kit.pop(); this.block(x, z, r, 1.9, 1.16, 1.5); }
-      else if (u < 0.55) { gear.add(i); this.barrier(c.x, c.z, turn, 2); }
+      else if (u < 0.55) { gear.add(i); if (this.made === 'crates') this.barrier(c.x, c.z, turn, 2); else this.low(c.x, c.z, turn, 2); }
     });
     // dead ends first: whoever looks behind the corner finds something
     this.loose = m.cells.map((c, i) => ({ c, i, k: c.shut, r: c.shut.length + rand() })).filter(x => x.i !== m.nook && x.k.length && !gear.has(x.i)).sort((a, b) => b.r - a.r).slice(0, 5).map(({ c, k }) => { const s = k[Math.floor(rand() * k.length)], d = sideDir(s); return { x: c.x + d.x * 2.62, z: c.z + d.z * 2.62, a: s * Math.PI / 3 }; });
@@ -243,7 +266,7 @@ function wallKit(b: Builder, k: number, group: THREE.Group, index: number, nth: 
   s.push([n.x * APOTHEM, 0, n.z * APOTHEM], [0, -a - Math.PI / 2, 0]);
   s.box(SIDE - 1, 0.95, 0.7, { color: t.trim, panel: 0.8, at: [0, 0.47, 0.2] }, 0.16); s.box(SIDE - 1.4, 0.07, 0.1, { color: t.accent, glow: 1.5, at: [0, 0.98, 0.42] }, 0.02);
   for (const x of [-7.1, -3.5, 3.5, 7.1]) { s.box(0.62, 6, 0.75, { color: t.trim, panel: 0.5, at: [x, 3, 0.2] }, 0.16); s.box(0.8, 0.9, 1.05, { color: '#dfe5f2', at: [x, 5.35, 0.25] }, 0.2, 0.8); s.box(0.76, 0.5, 0.95, { color: t.paint, at: [x, 1.35, 0.22] }, 0.12); s.box(0.16, 0.9, 0.1, { color: t.accent, glow: 1.3, at: [x, 3.3, 0.6] }, 0.03); }
-  for (const x of [-5.3, 5.3]) { s.box(2.7, 2.9, 0.34, { color: t.wall, panel: 1, at: [x, 3.1, 0.05] }, 0.2); s.box(2.7, 0.62, 0.42, { color: t.paint, panel: 0.6, at: [x, 2.1, 0.08] }, 0.08); }
+  for (const x of [-5.3, 5.3]) { b.clad.push([n.x * APOTHEM, 0, n.z * APOTHEM], [0, -a - Math.PI / 2, 0]).box(2.7, 2.9, 0.34, { ...b.coat, at: [x, 3.1, 0.05] }, 0.2).pop(); s.box(2.7, 0.62, 0.42, { color: t.paint, panel: 0.6, at: [x, 2.1, 0.08] }, 0.08); }
   const local = (m: THREE.Mesh, x: number, y: number, z: number) => { const c = Math.cos(-a - Math.PI / 2), q = Math.sin(-a - Math.PI / 2); m.position.set(n.x * APOTHEM + x * c + z * q, y, n.z * APOTHEM - x * q + z * c); m.rotation.y = -a - Math.PI / 2; group.add(m); };
   dressWall(s, look, rand, local); scrawl(s, look, rand, local); if (nth % 2 === 1) gantry(s, look, rand);
   if (kind < 0) trade(s, look, rand, local);
@@ -276,7 +299,8 @@ function ceiling(b: Builder, group: THREE.Group) {
 const FLOOR = new THREE.CylinderGeometry(CORNER, CORNER, 0.4, 6, 1);
 /** The trade of a room sets its lamps, the owner its plates and paint. */
 function themed(type: BuildingType, f: Faction): Theme {
-  const t = THEMES[type]; if (f.id === 'home') return t; if (type === 'pad') return { ...t, floor: f.floor, wall: f.wall, paint: f.paint, trim: f.trim, accent: f.accent, light: f.light, fog: f.land.fog };
+  const t = THEMES[type]; if (f.id === 'home') return t; if (type === 'pad') return { ...t, ...(f.look ? { fill: f.look.fill } : {}), floor: f.floor, wall: f.wall, paint: f.paint, trim: f.trim, accent: f.accent, light: f.light, fog: f.land.fog };
+  if (f.look) { const { floor, wall, trim, paint, light, fill, fog } = f.look; return { ...t, floor: floor.a, wall: wall.a, trim, paint, light, fill, fog }; }
   const mix = (a: string, b: string, k: number) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString(); const m = MOOD[f.id]; return { ...t, floor: mix(t.floor, m.floor, 0.8), wall: mix(t.wall, f.wall, 0.6), trim: f.trim, paint: f.paint, light: mix(t.light, m.light, 0.85), fill: mix(t.fill, m.fill, 0.7), fog: mix(t.fog, m.fog, 0.75) };
 }
 /** One hour of the day for each clan, over a quiet dark floor, so that what matters stands out: sunset, a frozen night, neon dusk, a blood moon. */
@@ -286,18 +310,27 @@ const MOOD: Record<Exclude<FactionId, 'home'>, { floor: string; light: string; f
   plasma: { floor: '#41386a', light: '#ffbfe8', fill: '#34b8c8', fog: '#34125c' },
   rival: { floor: '#443a42', light: '#ffb48c', fill: '#7a48d0', fog: '#3c1024' },
 };
+/** Lays a room out again until everything in it can be walked to: both ends of every gate, the places mutants come from, the chest and the haul. */
 export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Faction = FACTIONS.home, stage?: number): Room {
-  const goal = spec.goal, enemy = owner.id !== 'home', pad = spec.type === 'pad', yard = spec.mood === 'yard', maze = spec.mood === 'maze', trench = maze && spec.path?.look === 'trench', bare = yard || trench, inward = spec.links[0]?.side ?? 0, open = pad || bare, t = themed(open ? 'pad' : spec.type, owner), rand = rng(seed * 31 + index * 977), b = new Builder(spec.type, t, rand, owner.id), { shell, kit } = b; let nook: { x: number; z: number; a: number } | null = null;
+  for (let n = 0; ; n++) { const r = layRoom(spec, index, seed + n * 7919, owner, stage); if (!owner.look || n === 7 || sound(r)) return r; }
+}
+export function sound(r: Room): boolean {
+  const c = r.spec.links[0] ? sideDir(r.spec.links[0].side) : { x: 0, z: 0 }, from = { x: r.x + c.x * 14, z: r.z + c.z * 14 }, reach = (x: number, z: number, near: number) => { if (Math.hypot(x - from.x, z - from.z) < near) return true; const end = r.nav.path(from.x, from.z, x, z).pop(); return !!end && Math.hypot(end.x - x, end.z - z) < near; };
+  return r.spec.links.every(l => { const n = sideDir(l.side); return reach(r.x + n.x * 14, r.z + n.z * 14, 1.6); }) && r.spawns.every(s => reach(s.x, s.z, 3.4)) && (!r.chest || reach(r.chest.x, r.chest.z, 2.2)) && (!r.haul || reach(r.haul.x, r.haul.z, 3.2)) && r.props.every(p => reach(p.solid.x, p.solid.z, 2.6));
+}
+function layRoom(spec: RoomSpec, index: number, seed: number, owner: Faction, stage?: number): Room {
+  const goal = spec.goal, enemy = owner.id !== 'home', pad = spec.type === 'pad', yard = spec.mood === 'yard', maze = spec.mood === 'maze', trench = maze && spec.path?.look === 'trench', bare = yard || trench, inward = spec.links[0]?.side ?? 0, open = pad || bare, t = themed(open ? 'pad' : spec.type, owner), rand = rng(seed * 31 + index * 977), style = owner.look, b = new Builder(spec.type, t, rand, owner.id, style?.cover, style?.wall), { shell, kit } = b; let nook: { x: number; z: number; a: number } | null = null;
   const { x, z } = roomCenter(spec.q, spec.r), walls: Solid[] = [], group = new THREE.Group(); group.position.set(x, 0, z);
   // flat side k faces 60k degrees; a 6-sided cylinder has its first corner on +Z, so turn it by zero to get corners at 30 + 60k
-  shell.geo(FLOOR, { color: bare ? owner.land.ground : t.floor, panel: bare ? 0.15 : enemy && !open ? 0.3 : 1, gloss: bare ? 0.15 : 0.8, at: [0, -0.2, 0] });
+  const deck = new Kit(); if (style) deck.geo(FLOOR, { color: '#ffffff', panel: bare ? 0 : 0.12, gloss: bare ? 0.12 : style.floor.gloss ?? 0.6, at: [0, -0.2, 0] });
+  else shell.geo(FLOOR, { color: bare ? owner.land.ground : t.floor, panel: bare ? 0.15 : enemy && !open ? 0.3 : 1, gloss: bare ? 0.15 : 0.8, at: [0, -0.2, 0] });
   for (const R of [6.2, 12.5]) for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3, L = R * 1.1547 * 0.92; shell.box(L, 0.012, R > 10 ? 0.35 : 0.2, { color: R > 10 ? t.paint : t.trim, at: [Math.cos(a) * R, 0.001, Math.sin(a) * R], rot: [0, -a + Math.PI / 2, 0] }, 0.005); }
-  let nth = 0; if (!open) dressFloor(shell, { ...t, type: spec.type }, spec.links.map(l => l.side), rand, enemy ? 0.35 : 1);
+  let nth = 0; if (!open) dressFloor(shell, { ...t, type: spec.type }, spec.links.map(l => l.side), rand, enemy ? 0.35 : 1, !style);
   for (let k = 0; k < 6; k++) {
     const a = k * Math.PI / 3, n = sideDir(k), rot = -a + Math.PI / 2, link = spec.links.some(l => l.side === k), h = open ? 2.2 : WALL_H;
     const seg = (off: number, w: number, y0: number, y1: number) => {
       const d = APOTHEM + 0.5, px = n.x * d - n.z * off, pz = n.z * d + n.x * off;
-      shell.box(w, y1 - y0, 1, { color: t.wall, panel: 1, at: [px, (y0 + y1) / 2, pz], rot: [0, rot, 0] }, 0.02); walls.push(boxSolid(x + px, z + pz, rot, w / 2, 0.5, open && y0 === 0 ? 6 : y1, y0));
+      b.clad.box(w, y1 - y0, 1, { ...b.coat, at: [px, (y0 + y1) / 2, pz], rot: [0, rot, 0] }, 0.02); walls.push(boxSolid(x + px, z + pz, rot, w / 2, 0.5, open && y0 === 0 ? 6 : y1, y0));
     };
     if (link && !open) { shell.push([n.x * APOTHEM, 0, n.z * APOTHEM], [0, -a - Math.PI / 2, 0]); const c = Math.cos(-a - Math.PI / 2), q = Math.sin(-a - Math.PI / 2); dressGate(shell, { ...t, type: spec.type }, rand, (m, u, y, d) => { m.position.set(n.x * APOTHEM + u * c + d * q, y, n.z * APOTHEM - u * q + d * c); m.rotation.y = -a - Math.PI / 2; group.add(m); }); shell.pop(); }
     if (link) { const w = (SIDE + 1.2 - GATE) / 2; seg(-(GATE + w) / 2, w, 0, h); seg((GATE + w) / 2, w, 0, h); if (!open) seg(0, GATE, 4.2, h); }
@@ -317,7 +350,7 @@ export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Fa
       shell.box(SIDE, 0.35, 0.5, { color: t.trim, at: [n.x * d, 5.9, n.z * d], rot: [0, rot, 0] }, 0.08); shell.box(SIDE * 0.86, 0.12, 0.2, { color: t.accent, glow: 1.9, at: [n.x * (d - 0.25), 5.62, n.z * (d - 0.25)], rot: [0, rot, 0] }, 0.03);
       const c0 = a - Math.PI / 6, c1 = a + Math.PI / 6, P = (R: number, y: number, c: number) => [Math.cos(c) * R, y, Math.sin(c) * R];
       const o = CORNER + 0.7, A = P(o, WALL_H, c0), B = P(o, WALL_H, c1), C = P(7, 12.5, c1), D = P(7, 12.5, c0);
-      shell.raw([...A, ...B, ...C, ...A, ...C, ...D], null, { color: t.wall, panel: 1, gloss: 0.35 });
+      b.clad.raw([...A, ...B, ...C, ...A, ...C, ...D], null, { ...b.coat, gloss: 0.35 });
       for (const [f, h] of [[0.12, 0.5], [0.42, 0.34], [0.72, 0.34]] as const) { const m = (p: number[], q: number[]) => p.map((v, i) => v + (q[i] - v) * f - (i === 1 ? 0.18 : 0)) as [number, number, number]; shell.pipe(m(A, D), m(B, C), h * 0.55, { color: f < 0.2 ? t.paint : t.wall, gloss: 0.8 }, h * 0.55, 6); }
       for (const g of [0.3, 0.5, 0.7]) { const m = (p: number[], q: number[]) => p.map((v, i) => v + (q[i] - v) * g - (i === 1 ? 0.1 : 0)) as [number, number, number]; shell.pipe(m(A, B), m(D, C), 0.13, { color: g === 0.5 ? t.wall : t.trim, gloss: 0.8 }, 0.13, 6); } shell.raw([...D, ...C, 0, 13, 0], null, { color: t.trim, panel: 0.5 });
       shell.pipe([D[0], 12.3, D[2]], [Math.cos(c0) * (CORNER - 0.4), WALL_H, Math.sin(c0) * (CORNER - 0.4)], 0.32, { color: t.trim }, 0.45, 6); shell.pipe([Math.cos(c0) * (CORNER - 0.5), WALL_H, Math.sin(c0) * (CORNER - 0.5)], [Math.cos(c0) * (CORNER - 0.5), 0, Math.sin(c0) * (CORNER - 0.5)], 0.5, { color: t.trim, panel: 0.4 }, 0.62, 6);
@@ -329,10 +362,10 @@ export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Fa
   let core: THREE.Mesh | null = null, dock: ReturnType<typeof dropship> | null = null;
   if (yard) { // boxes on both sides of the lane from gate to gate, the derrick in the middle of it
     for (const [px, pz, rot, hx, hz, h] of dressPad(kit, { ...t, type: spec.type }, spec.links.map(l => l.side), rand, true)) b.solids.push(boxSolid(px, pz, rot, hx, hz, h));
-    b.derrick(); const a = (spec.links[0]?.side ?? 0) * Math.PI / 3, c = Math.cos(a), s = Math.sin(a), turn = rand() < 0.5 ? 1 : -1; for (const [u, v, r, color] of [[5.6, 3.4, 0.25, t.paint], [-5.4, -3.8, -0.2, '#4c6a9a'], [-1.4, 7.4, 1.4, '#8a94b0']] as const) b.container(c * u - s * v * turn, s * u + c * v * turn, -a + Math.PI / 2 + r, color);
+    b.derrick(); const a = (spec.links[0]?.side ?? 0) * Math.PI / 3, c = Math.cos(a), s = Math.sin(a), turn = rand() < 0.5 ? 1 : -1; for (const [u, v, r, color] of [[5.6, 3.4, 0.25, t.paint], [-5.4, -3.8, -0.2, '#4c6a9a'], [-1.4, 7.4, 1.4, '#8a94b0']] as const) if (!style || rand() < 0.4) b.container(c * u - s * v * turn, s * u + c * v * turn, -a + Math.PI / 2 + r, color);
   } else if (trench) nook = b.maze(inward, spec.links[1]?.side ?? (inward + 3) % 6, spec.path!, owner.land.rock);
   else if (open) {
-    dock = dropship(b, group); for (const [px, pz, rot, hx, hz, h] of dressPad(kit, { ...t, type: spec.type }, spec.links.map(l => l.side), rand)) b.solids.push(boxSolid(px, pz, rot, hx, hz, h));
+    dock = dropship(b, group); for (const [px, pz, rot, hx, hz, h] of dressPad(kit, { ...t, type: spec.type }, spec.links.map(l => l.side), rand, false, !style)) b.solids.push(boxSolid(px, pz, rot, hx, hz, h));
     kit.geo(new THREE.TorusGeometry(5.2, 0.12, 4, 6), { color: t.accent, glow: 1.3, at: [-6, 0.02, 0], rot: [Math.PI / 2, 0, 0] });
   } else {
     if (maze) nook = b.maze(inward, spec.links[1]?.side ?? (inward + 3) % 6, spec.path ?? { shape: 'winding', look: 'halls' }, owner.land.rock);
@@ -377,7 +410,15 @@ export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Fa
         m.group.position.set(px, 0, pz); m.group.rotation.y = face; group.add(m.group); b.block(px, pz, face, 1.9, 1.2, 2.6); b.reserve(n.x * 12.4, n.z * 12.4, 1.4); machines.push({ kind, x: x + px, z: z + pz, ...m });
       }
     }
-    if (!maze) {
+    if (style && !maze) {
+      const all = arena(rand, pick(PLANS), inward, yard ? 6 : 5.4), fits = (p: { x: number; z: number }, r: number) => Math.max(...[0, 1, 2, 3, 4, 5].map(k => p.x * sideDir(k).x + p.z * sideDir(k).z)) < APOTHEM - r - 0.4 && b.clear(p.x, p.z, r + 1.1);
+      const set = new Set<object>(); let lows = 0;
+      const place = (p: (typeof all)[number]) => { const r = p.kind === 'wall' || p.kind === 'low' ? p.w / 2 + 0.3 : 1.7; if (!fits(p, r)) return false; if (p.kind === 'wall') b.wall(p.x, p.z, p.rot, p.w); else if (p.kind === 'stack') b.crates(p.x, p.z, p.rot); else if (p.kind === 'gear' && !yard) b.feature(p.x, p.z, p.rot); else b.low(p.x, p.z, p.rot, Math.min(3.6, p.w)); return true; };
+      // what does not fit at full length is tried shorter, before it is left out
+      for (const p of all) if (place(p) || (p.w > 2.4 && place({ ...p, w: 2.2 }))) { set.add(p); if (p.kind !== 'wall') lows++; }
+      for (let i = 0; i < 40 && (lows < 4 || set.size < 7); i++) { const q = find(6.5, 13, 1.5); if (q && place({ kind: 'low', x: q.x, z: q.z, rot: Math.round(rand() * 6) * Math.PI / 6, w: 2.6 })) { set.add(q); lows++; } }
+    }
+    if (!maze && !style) {
     // Cover follows a plan: gates look down clear lanes with a barrier on either side, each closed wall has one piece of its trade, the corners alternate.
     const ok = (px: number, pz: number, r: number) => b.clear(px, pz, r), along = (k: number) => -k * Math.PI / 3 + Math.PI / 2, shift = Math.floor(rand() * 3);
     for (let k = 0; k < 6; k++) {
@@ -413,8 +454,8 @@ export function buildRoom(spec: RoomSpec, index: number, seed: number, owner: Fa
   }
   const props = spots.map((p): PropSpot => ({ kind: p.kind, solid: cylSolid(x + p.x, z + p.z, p.r, p.h) }));
   const move = (s: Solid) => ({ ...s, x: s.x + x, z: s.z + z }), solids = [...b.solids.map(move), ...walls, ...props.map(p => p.solid)], nav = new NavGrid(x, z, solids, APOTHEM, 0.55, maze ? 0.5 : 1);
-  const mesh = (k: Kit, cast: boolean) => { const m = new THREE.Mesh(k.build(), inkWorld()); if (cast) thrifty(m); m.castShadow = cast; m.receiveShadow = true; group.add(m); };
-  mesh(shell, false); mesh(kit, true);
+  const mesh = (k: Kit, cast: boolean, skin: Skin | null = null) => { if (k.empty) return; const m = new THREE.Mesh(k.build(), laid(skin)); if (cast) thrifty(m); m.castShadow = cast; m.receiveShadow = true; group.add(m); };
+  mesh(shell, false); mesh(kit, true); mesh(b.clad, false, b.skin); mesh(b.blocks, true, b.skin); mesh(deck, false, style ? bare ? style.ground : style.floor : null);
   if (pad) { group.add(lay(emblem(owner.id, 5, t.accent, 0.8), 6, 0, -Math.PI / 2), lay(label(owner.sign, owner.id === 'home' ? 1.6 : 1.1, '#eef2fb', 0.8), 2.2, 11, 0)); }
   return { machines, spec, index, open, x, z, group, solids, nav, spawns, theme: t, chest, stash, haul, props, core, ship: dock?.ship ?? null, berth: dock?.berth.map(move) ?? [], covers: b.covers.map(c => ({ ...c, x: c.x + x, z: c.z + z })).filter(c => nav.free(c.x, c.z)) };
 }

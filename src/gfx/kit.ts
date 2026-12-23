@@ -184,8 +184,8 @@ export class Kit {
     return this.tube([[-len / 2, r, r], [len / 2, r2, r2]], { ...p, at: [m.x, m.y, m.z], rot: [e.x, e.y, e.z] }, sides, true);
   }
 
-  get empty() { return !this.pos.length; }
   /** Corners that are the same in every way are kept once and pointed at: a phone works out every corner it is sent, and half of them were repeats. */
+  get empty() { return !this.pos.length; }
   build(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry(), { pos, nor, col, fx } = this, n = pos.length / 3, index = new Uint32Array(n), first = new Uint32Array(n), q = new Int32Array(12); let size = 16, kept = 0; while (size < n * 2) size *= 2;
     const slots = new Int32Array(size).fill(-1), keys = new Int32Array(n * 12);

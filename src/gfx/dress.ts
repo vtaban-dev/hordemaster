@@ -27,9 +27,9 @@ function spool(k: Kit, x: number, z: number, color: string) { k.push([x, 0.45, z
 
 /* ---------- floor ---------- */
 /** Deck patchwork, the grated ring round the centre piece and glowing trenches out to the walls. */
-export function dressFloor(k: Kit, t: Look, open: number[], rand: Rng, calm = 1) {
+export function dressFloor(k: Kit, t: Look, open: number[], rand: Rng, calm = 1, /** Not where the floor has a pattern of its own to show. */ plates = true) {
   const tint = (q: number) => '#' + new THREE.Color(t.floor).lerp(new THREE.Color(q > 0 ? '#ffffff' : '#0c1024'), Math.abs(q) * calm).getHexString();
-  for (let i = 0; i < 6; i++) for (const [R, u, w, d, q] of [[7.6, 0, 4.4, 1.7, 0.1], [13.6, -3.6, 3.2, 1.6, -0.14], [13.6, 3.6, 3.2, 1.6, -0.14], [11, 0, 2.6, 2.2, i % 2 ? -0.1 : 0.06]]) { // plates bolted over the deck, square to the walls
+  if (plates) for (let i = 0; i < 6; i++) for (const [R, u, w, d, q] of [[7.6, 0, 4.4, 1.7, 0.1], [13.6, -3.6, 3.2, 1.6, -0.14], [13.6, 3.6, 3.2, 1.6, -0.14], [11, 0, 2.6, 2.2, i % 2 ? -0.1 : 0.06]]) { // plates bolted over the deck, square to the walls
     const a = i * Math.PI / 3; k.push([Math.cos(a) * R - Math.sin(a) * u, 0, Math.sin(a) * R + Math.cos(a) * u], [0, -a + H, 0]);
     k.box(w, 0.03, d, { color: tint(q), panel: 0.35 * calm, gloss: 0.7, at: [0, 0.008, 0] }, 0.02); for (const sx of [-1, 1]) for (const sz of [-1, 1]) bolt(k, sx * (w / 2 - 0.12), sz * (d / 2 - 0.12)); if (R === 11 && rand() < 0.5) for (let j = 0; j < 6; j++) k.box(w * 0.6, 0.02, 0.05, { color: t.trim, at: [0, 0.03, -d * 0.3 + j * d * 0.12] }, 0.005); k.pop();
   }
@@ -119,7 +119,7 @@ export function dressCeiling(k: Kit, t: Look, rand: Rng) {
 }
 
 /** Landing pad gear. Returns the footprints that need a collider: x, z, rotation, half width, half depth, height. */
-export function dressPad(k: Kit, t: Look, open: number[], rand: Rng, fenceOnly = false): [number, number, number, number, number, number][] {
+export function dressPad(k: Kit, t: Look, open: number[], rand: Rng, fenceOnly = false, /** Not where the deck has a pattern of its own to show. */ plates = true): [number, number, number, number, number, number][] {
   const out: [number, number, number, number, number, number][] = [], place = (x: number, z: number, rot: number, w: number, d: number, h: number, f: () => void) => { k.push([x, 0, z], [0, rot, 0]); f(); k.pop(); out.push([x, z, rot, w, d, h]); };
   for (let i = 0; i < 6; i++) { // wall: buttresses, panels, rail, lamps
     const a = i * Math.PI / 3; if (open.includes(i)) continue; k.push([Math.cos(a) * 17, 0, Math.sin(a) * 17], [0, -a - H, 0]);
@@ -136,7 +136,7 @@ export function dressPad(k: Kit, t: Look, open: number[], rand: Rng, fenceOnly =
     k.box(3.6, 1.5, 2.4, { color: '#56628a', panel: 1, at: [0, 0.75, 0] }, 0.25, 0.94); k.box(3.2, 1, 2.1, { color: WHITE, panel: 0.8, at: [0, 2, 0] }, 0.25, 0.85); k.box(2.8, 0.55, 0.12, { color: '#6fd6ff', glow: 1, at: [0, 2.05, 1], rot: [-0.15, 0, 0] }, 0.05); k.box(3.6, 0.2, 2.5, { color: t.paint, at: [0, 2.6, 0] }, 0.08); k.pipe([-1, 2.7, 0], [-1, 4.4, 0], 0.09, { color: GREY }); k.push([-1, 4.6, 0.2], [0.9, 0.4, 0]); k.tube([[-0.25, 0.1, 0.1], [0, 0.6, 0.6], [0.25, 0.95, 0.95]], { color: WHITE, gloss: 1 }, 16); k.pipe([0, 0, 0], [0, 0.8, 0], 0.04, { color: t.trim }); k.ball(0.1, { color: RED, glow: 2, at: [0, 0.85, 0] }, 8, 6); k.pop(); k.pipe([1.1, 2.7, -0.4], [1.1, 5.4, -0.4], 0.04, { color: t.trim });
   });
   for (const [x, z, r] of [[-12, 8.6, 0.4], [11.8, -7.2, -0.5], [2.6, 14.2, 0.1], [-11.4, -9.4, 0.9]] as const) place(x, z, r, 0.95, 0.6, 1.4, () => clutter(k, t, rand));
-  for (let i = 0; i < 30; i++) { const a = rand() * 6.283, R = 4 + rand() * 11, x = Math.cos(a) * R, z = Math.sin(a) * R, w = 1.2 + rand() * 2.2, d = 0.9 + rand() * 1.4; if (Math.hypot(x - 6, z) < 4) continue; k.push([x, 0, z], [0, Math.floor(rand() * 6) * H / 3, 0]); k.box(w, 0.03, d, { color: rand() < 0.5 ? '#7a86a6' : '#525c78', panel: 0.35, gloss: 0.4, at: [0, 0.006 + i * 0.0004, 0] }, 0.02); for (const sx of [-1, 1]) for (const sz of [-1, 1]) bolt(k, sx * (w / 2 - 0.12), sz * (d / 2 - 0.12)); k.pop(); }
+  if (plates) for (let i = 0; i < 30; i++) { const a = rand() * 6.283, R = 4 + rand() * 11, x = Math.cos(a) * R, z = Math.sin(a) * R, w = 1.2 + rand() * 2.2, d = 0.9 + rand() * 1.4; if (Math.hypot(x - 6, z) < 4) continue; k.push([x, 0, z], [0, Math.floor(rand() * 6) * H / 3, 0]); k.box(w, 0.03, d, { color: rand() < 0.5 ? '#7a86a6' : '#525c78', panel: 0.35, gloss: 0.4, at: [0, 0.006 + i * 0.0004, 0] }, 0.02); for (const sx of [-1, 1]) for (const sz of [-1, 1]) bolt(k, sx * (w / 2 - 0.12), sz * (d / 2 - 0.12)); k.pop(); }
   return out;
 }
 const bolt = (k: Kit, x: number, z: number) => k.cyl(0.032, 0.012, { color: '#39415f', gloss: 0.3, at: [x, 0.026, z] }, 6);

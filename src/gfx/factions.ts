@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { RaidSpec } from '../rules/raidspec';
+import { LOOKS, lookOf, type Look } from '../rules/looks';
 import { emblem, label } from './decals';
 import { inkMaterial } from './ink';
 import { Kit } from './kit';
@@ -7,7 +8,7 @@ import { Kit } from './kit';
 /** Rock, sand and sky of the place a base stands in. */
 export interface Land { ground: string; rock: [string, string, string]; soft: string; dune: [string, string]; hill: [string, string]; plant: [string, string]; skyTop: string; skyLow: string; fog: string; bounce: string; dust: [string, string] }
 export type FactionId = 'home' | 'miners' | 'mecha' | 'plasma' | 'rival';
-export interface Faction { id: FactionId; land: Land; sign: string; paint: string; wall: string; trim: string; floor: string; accent: string; light: string }
+export interface Faction { id: FactionId; land: Land; sign: string; paint: string; wall: string; trim: string; floor: string; accent: string; light: string; /** What this base is built of, where it has a look of its own. */ look?: Look }
 
 export const FACTIONS: Record<FactionId, Faction> = {
   // ours: warm canyon, steel and gold
@@ -21,7 +22,10 @@ export const FACTIONS: Record<FactionId, Faction> = {
   // another horde master: ash, bone and blood red
   rival: { id: 'rival', sign: 'KEEP OUT', paint: '#e6d8b8', wall: '#5e3038', trim: '#1e1216', floor: '#5c4a50', accent: '#ff2a3a', light: '#ffd8b8', land: { ground: '#57464e', rock: ['#58363e', '#3e272f', '#70464a'], soft: '#251820', dune: ['#46363e', '#6a565c'], hill: ['#38222e', '#452a36'], plant: ['#2e2224', '#a83428'], skyTop: '#3c1030', skyLow: '#f0583c', fog: '#94484a', bounce: '#5c2428', dust: ['#8a7074', '#5a464c'] } },
 };
-export function factionOf(s: RaidSpec): Faction { return FACTIONS[s.drill || s.defend || s.night ? 'home' : s.rival ? 'rival' : s.faction.startsWith('Mecha') ? 'mecha' : s.faction.startsWith('Plasma') ? 'plasma' : 'miners']; }
+/** The clan gives sign and landmark, the look gives everything else. */
+const dressed = (f: Faction, look: Look): Faction => ({ ...f, look, paint: look.paint, trim: look.trim, floor: look.floor.a, wall: look.wall.a, light: look.light, land: { ...f.land, ...look.land } });
+export function factionOf(s: RaidSpec): Faction { const f = clanOf(s); return f.id === 'home' ? f : dressed(f, LOOKS[lookOf(s.name, s.rival)]); }
+function clanOf(s: RaidSpec): Faction { return FACTIONS[s.drill || s.defend || s.night ? 'home' : s.rival ? 'rival' : s.faction.startsWith('Mecha') ? 'mecha' : s.faction.startsWith('Plasma') ? 'plasma' : 'miners']; }
 
 const H = Math.PI / 2, STEEL = '#8792b0', BONE = '#e6d8b8';
 /** What a visitor sees behind the pad: the gatehouse and the landmark of whoever lives there. The gate is on +X. */

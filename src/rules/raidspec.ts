@@ -45,8 +45,9 @@ function mix(waves: WaveUnit[][], known: number, first: boolean, r: () => number
   });
 }
 
-export function baseSpec(b: NpcBase, rival = false): RaidSpec {
-  const seed = hash(b.name + b.level), r = rng(seed), dice = rng(seed + 1), known = rival ? b.level - 1 : NPC_BASES.findIndex(x => x.name === b.name);
+/** `roll` lays the same base out anew: other turns on the way, other corridors, other cover. Who waits there, what there is to take and what it looks like stay the same. */
+export function baseSpec(b: NpcBase, rival = false, roll = 0): RaidSpec {
+  const own = hash(b.name + b.level), seed = roll ? hash(`${b.name}${b.level} ${roll}`) : own, r = rng(seed), dice = rng(own + 1), known = rival ? b.level - 1 : NPC_BASES.findIndex(x => x.name === b.name);
   // A winding chain of hexes that starts at the pad and never crosses itself.
   const plan = pace(b, rival ? b.level : Math.max(0, known)), types: BuildingType[] = ['pad', ...plan.map(x => x.type)]; let fights = 0, ways = 0;
   const used = new Set<string>(), rooms: RoomSpec[] = [];
@@ -60,7 +61,7 @@ export function baseSpec(b: NpcBase, rival = false): RaidSpec {
     }
     used.add(key(q, s));
     const own = plan[i - 1], mood = own?.mood, loot = roomLoot(type, b.level); if (mood) for (const k of Object.keys(loot) as (keyof Cost)[]) loot[k] = mood === 'yard' ? 0 : loot[k]! / 2; // a yard has no chest
-    rooms.push({ type, q, r: s, links: i ? [{ side: (dir + 3) % 6, to: i - 1 }] : [], waves: !i ? [] : mood ? own.waves : mix(crowd(own.waves), known, i === arena, dice), loot, ...(!mood && type !== 'hq' && i && fights++ % 2 === 0 ? { goal: 'overload' as const } : {}), ...(mood ? { mood } : {}), ...(mood === 'maze' ? { path: pathOf(Math.max(0, known) + ways++ * 5) } : {}) });
+    rooms.push({ type, q, r: s, links: i ? [{ side: (dir + 3) % 6, to: i - 1 }] : [], waves: !i ? [] : mood ? own.waves : mix(crowd(own.waves), known, i === arena, dice), loot, ...(!mood && type !== 'hq' && i && fights++ % 2 === 0 ? { goal: 'overload' as const } : {}), ...(mood ? { mood } : {}), ...(mood === 'maze' ? { path: pathOf(roll ? Math.floor(r() * 12) : Math.max(0, known) + ways++ * 5) } : {}) });
   });
   const boss = rival ? rivalBoss(b.name) : isBossBase(b.name) ? BOSSES[b.faction] : CHAMPIONS[b.name], waves = rooms[rooms.length - 1].waves, last = waves[waves.length - 1];
   // the boss takes the place of half of the last crowd
