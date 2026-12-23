@@ -109,7 +109,7 @@ async function share() {
 }
 const ACT: Record<string, (arg: string) => void> = {
   new: () => { if (started && !confirm('Start over? Your current base will be lost.')) return; s = newGame(Date.now()); base = null; applySettings(); attack(baseSpec(NPC_BASES[0])); }, continue: home, home,
-  open: a => { base?.stopPlacing(); chosen = null; open = a; view.pick = view.item = view.tab = ''; view.look = 0; }, item: a => { view.item = a; }, tab: a => { view.tab = a; view.item = ''; }, visit: a => { const b = at(a); open = ''; chosen = b.id; base!.look(b); }, close: () => { open = ''; }, deselect: () => { chosen = null; },
+  open: a => { base?.stopPlacing(); chosen = null; open = a; atlas?.whole(); view.pick = view.item = view.tab = ''; view.look = 0; }, item: a => { view.item = a; }, tab: a => { view.tab = a; view.item = ''; }, visit: a => { const b = at(a); open = ''; chosen = b.id; base!.look(b); }, close: () => { open = ''; }, deselect: () => { chosen = null; },
   collect: a => take(at(a)), upgrade: a => begin(startUpgrade(s, at(a), Date.now()), 'Upgrade'), move: a => { const b = at(a); chosen = null; base!.place(b.type, b.level, b.id, b.rot); base!.settle(); }, place: a => { open = ''; chosen = null; base!.place(a as BuildingType, 1); base!.settle(); }, drop, rotate: () => base!.rotateGhost(1), unplace: () => base!.stopPlacing(),
   'guard+': a => { const [i, r] = a.split(':'), b = at(i); done(setGuards(s, b, r as GuardRole, (b.guards[r as GuardRole] ?? 0) + 1)); }, 'guard-': a => { const [i, r] = a.split(':'), b = at(i); done(setGuards(s, b, r as GuardRole, (b.guards[r as GuardRole] ?? 0) - 1)); },
   speed: a => { const had = s.res.gold, no = speedUp(s, a as JobKind, Date.now()); done(no, no ? '' : `${had - s.res.gold} gold spent`); finishJobs(); }, produce: a => begin(produce(s, a, Date.now()), 'Production'), research: a => begin(research(s, a, Date.now()), 'Research'), skill: a => begin(researchSkill(s, a as SkillId, Date.now()), 'Research'), grow: a => begin(researchMutant(s, a as GuardRole, Date.now()), 'Growth'),
@@ -158,8 +158,20 @@ function region(dt: number) {
   for (const e of modal.querySelectorAll<HTMLElement>('.pin')) { const q = atlas.spot(e.dataset.pin!); e.style.transform = `translate(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px) translate(-50%, -50%)`; }
 }
 function frame(dt: number) { if (picturesLate() && screen !== 'raid') draw();  pipe.close(screen === 'title' || (screen === 'base' && staged())); if (screen === 'title') stage!.frame(dt); else if (screen === 'base') { sound.space('open'); if (open === 'loadout') wardrobe(dt); else if (open === 'map') region(dt); else { base!.frame(dt, Date.now()); placeSigns(); } follow(); } else if (screen === 'leave') { leaving?.update(dt); leaving?.render(dt); } else if (raid) { if (!paused && screen === 'raid') { raid.update(dt); input.endFrame(); } raid.render(dt); } if ((slowT += dt) > 0.25) { slowT = 0; if (screen === 'base') { finishJobs(); draw(); } } }
+/* ---------- region map: wheel or two fingers zoom, dragging moves ---------- */
+let swept = 0; const onMap = (e: Event) => screen === 'base' && open === 'map' && !(e.target as HTMLElement).closest('.poster, .x');
+modal.addEventListener('wheel', e => { if (!onMap(e)) return; e.preventDefault(); /* or a trackpad would enlarge the whole page */ const by = Math.max(-120, Math.min(120, e.deltaMode ? e.deltaY * 30 : e.deltaY)); atlas?.zoomAt(e.clientX, e.clientY, Math.exp(-by * (e.ctrlKey ? 0.01 : 0.0022))); }, { passive: false });
+modal.addEventListener('pointerdown', e => { if (!onMap(e)) return; if (!fingers.size) swept = 0; fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size === 2) pinch = apart(); });
+addEventListener('pointermove', e => {
+  const f = fingers.get(e.pointerId); if (!f || open !== 'map' || !atlas) return; const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY; swept += Math.abs(dx) + Math.abs(dy); if (swept <= TAP) return;
+  atlas.pan(dx / fingers.size, dy / fingers.size); if (fingers.size === 2) { const [a, b] = fingers.values(), d = apart(); atlas.zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, d / Math.max(1, pinch), true); pinch = d; }
+});
+for (const t of ['pointerup', 'pointercancel'] as const) addEventListener(t, e => { fingers.delete(e.pointerId); });
+/** Letting go after a drag is not a tap on whatever lies under the finger. */
+modal.addEventListener('click', e => { if (open === 'map' && swept > TAP) { swept = 0; if (onMap(e)) e.stopPropagation(); } }, true);
+
 /** Another window in front, or a still screen, needs no new pictures: a few seconds later the game stops drawing and goes quiet, and carries on where it was. */
-let stirred = performance.now(), handled = stirred; for (const t of ['resize', 'pointerdown', 'pointerup', 'keydown']) addEventListener(t, () => { stirred = handled = performance.now(); });
+let stirred = performance.now(), handled = stirred; for (const t of ['resize', 'pointerdown', 'pointerup', 'keydown', 'wheel']) addEventListener(t, () => { stirred = handled = performance.now(); }, { passive: true });
 if (!touch) addEventListener('blur', () => { if (raid && !paused) pause(true); });
 function asleep(n: number) { const away = !document.hasFocus(); if (!away && !paused && screen !== 'report') stirred = n; const still = n - stirred > 3000; sound.rest(still && away); return still; }
 /** A phone pays for every frame in heat: 30 a second where nothing is going on, or everywhere if the player wants it cool. */

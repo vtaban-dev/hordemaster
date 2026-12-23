@@ -3,9 +3,9 @@ import { touch } from '../mobile';
 import { GUARD_ROLES, type BuildingType, type Role } from '../rules/data';
 import { stored, terrainOf, type Building, type GameState } from '../rules/economy';
 import { autoRotate, DIRS, fits, gatesOf, key, links } from '../rules/layout';
-import { rng } from '../rules/rng';
 import { buildingMesh } from './buildings';
 import { figureHeight, REST, Rig } from './characters';
+import { boat, cloud, island } from './coast';
 import { Fx } from './fx';
 import { env, inkMaterial } from './ink';
 import { Kit } from './kit';
@@ -17,13 +17,16 @@ const SP = 11, HEX = SP / Math.sqrt(3), H = Math.PI / 2;
 export const hexAt = (q: number, r: number) => ({ x: SP * (q + r / 2), z: SP * r * Math.sqrt(3) / 2 });
 const WHITE = '#c3cde0', STEEL = '#76829d', YELLOW = '#ffb000';
 
+/** The white rim that sets a building off from the grass. */
+function plinth() { const k = new Kit(); k.tube([[-0.1, 4.95, 4.95], [0.08, 4.95, 4.95], [0.14, 4.88, 4.88]], { color: '#f6f8fd', gloss: 0.3, rot: [0, Math.PI / 6, 0] }, 6, false); const m = new THREE.Mesh(k.build(), inkMaterial(true)); m.receiveShadow = true; return m; }
+
 interface View { b: Building; sign: string; group: THREE.Group; ready: THREE.Mesh | null; guards: Rig[] }
-/** The home base: hex plateaus in a red canyon, seen from above. */
+/** The home base: an island in a bright sea, seen from above. */
 export class BaseScene {
-  readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 1, 600); private views = new Map<number, View>(); private fx = new Fx(); private terrain: Set<string>; private tiles = new THREE.Group(); private grid = new THREE.Group(); private target = new THREE.Vector3(); private want = new THREE.Vector3(); private zoom = 46; private wantZoom = 46; private hover: string | null = null; private ghost: { type: BuildingType; level: number; rot: number; id: number; mesh: THREE.Mesh; gates: THREE.Group } | null = null; private time = 0; private bridges = new THREE.Group(); private bridgeSign = ''; private ray = new THREE.Raycaster(); private smoke = 0; focusX = 0;
+  readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 1, 600); private views = new Map<number, View>(); private fx = new Fx(); private terrain: Set<string>; private tiles = new THREE.Group(); private boat!: THREE.Mesh; private grid = new THREE.Group(); private target = new THREE.Vector3(); private want = new THREE.Vector3(); private zoom = 46; private wantZoom = 46; private hover: string | null = null; private ghost: { type: BuildingType; level: number; rot: number; id: number; mesh: THREE.Mesh; gates: THREE.Group } | null = null; private time = 0; private bridges = new THREE.Group(); private bridgeSign = ''; private ray = new THREE.Raycaster(); private smoke = 0; focusX = 0;
   constructor(private s: GameState, private pipe: Pipeline) {
-    this.terrain = terrainOf(s); const sun = new THREE.DirectionalLight('#fff0d8', 3.1); sun.position.set(-32, 46, 26); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 48, bottom: -48, near: 5, far: 140 }); sun.shadow.normalBias = 0.12;
-    this.scene.add(sun, new THREE.HemisphereLight('#a8c4ff', '#c8683a', 1.35), this.tiles, this.grid, this.bridges, this.fx.group); this.landscape(); this.showAll();
+    this.terrain = terrainOf(s); const sun = new THREE.DirectionalLight('#fff4dc', 2.7); sun.position.set(-32, 46, 26); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 56, bottom: -56, near: 5, far: 170 }); sun.shadow.normalBias = 0.12;
+    this.scene.add(sun, new THREE.HemisphereLight('#e6f2ff', '#bcd8f0', 2.25), this.tiles, this.grid, this.bridges, this.fx.group); this.landscape(); this.showAll();
   }
   /** Starts with the whole base in the picture, between the bars at the top and the bottom. */
   private showAll() {
@@ -32,10 +35,8 @@ export class BaseScene {
     this.target.set((x0 + x1) / 2, 0, (z0 + z1) / 2 + this.zoom * (touch ? 0.05 : 0.035)); this.want.copy(this.target);
   }
   private landscape() {
-    const k = new Kit(), r = rng(this.s.seed); k.cyl(260, 1, { color: '#8f4527', at: [0, -9, 0] }, 40);
-    for (const id of this.terrain) { const [q, s] = id.split(',').map(Number), p = hexAt(q, s); k.tube([[-9, HEX * 1.18, HEX * 1.18], [-4, HEX * 0.98, HEX * 0.98], [-1.2, HEX * 1.02, HEX * 1.02], [-0.45, HEX * 0.97, HEX * 0.97]], { color: ['#b85a32', '#a84f2c', '#c46a3c'][Math.floor(r() * 3)], at: [p.x, 0, p.z], rot: [0, Math.PI / 6, 0] }, 6, false); k.tube([[-0.55, HEX * 0.99, HEX * 0.99], [-0.12, HEX * 0.99, HEX * 0.99], [-0.02, HEX * 0.965, HEX * 0.965]], { color: ['#d9824a', '#e08d52', '#cf7844'][Math.floor(r() * 3)], gloss: 0.15, at: [p.x, 0, p.z], rot: [0, Math.PI / 6, 0] }, 6, false); if (r() < 0.6) for (let i = 0; i < 3; i++) { const a = r() * 6.28, R = 4.6 + r(); k.geo(new THREE.IcosahedronGeometry(0.2 + r() * 0.35, 0), { color: '#a85a34', at: [p.x + Math.cos(a) * R, 0, p.z + Math.sin(a) * R] }, true); } }
-    for (let i = 0; i < 46; i++) { const a = i * 2.4 + r(), R = 58 + r() * 90, h = 8 + r() * 26, w = 6 + r() * 11; k.tube([[-9, w * 1.4, w * 1.3], [h * 0.3 - 4, w, w * 0.9], [h * 0.45 - 4, w * 1.08, w], [h * 0.9 - 4, w * 0.8, w * 0.75], [h - 4, w * 0.68, w * 0.6]], { color: ['#c4683a', '#a8522e', '#d98a4e'][i % 3], at: [Math.cos(a) * R, 0, Math.sin(a) * R], rot: [0, i, 0] }, 9, false); }
-    const m = new THREE.Mesh(k.build(), inkMaterial(true, 0.05)); m.receiveShadow = m.castShadow = true; this.tiles.add(m);
+    const { land, sea } = island(this.s.seed, [...this.terrain].map(id => { const [q, r] = id.split(',').map(Number); return hexAt(q, r); }), SP), put = (g: THREE.BufferGeometry, cast = true) => { const m = new THREE.Mesh(g, inkMaterial(true, 0.05)); m.receiveShadow = true; m.castShadow = cast; this.tiles.add(m); return m; };
+    put(land); put(sea, false); this.boat = put(boat()); for (const [i, [x, z]] of [[-62, -20], [58, -34], [66, 24], [-50, 46]].entries()) { const m = put(cloud(i + 5)); m.position.set(x, 12, z); m.scale.setScalar(1.3); }
   }
 
   /** Rebuilds only what changed. */
@@ -43,7 +44,7 @@ export class BaseScene {
     const seen = new Set<number>();
     for (const b of this.s.buildings) {
       seen.add(b.id); const sign = `${b.level}|${b.q},${b.r}|${JSON.stringify(b.guards)}`; let v = this.views.get(b.id);
-      if (!v || v.sign !== sign) { if (v) this.drop(v); const p = hexAt(b.q, b.r), group = new THREE.Group(); group.position.set(p.x, 0, p.z); group.add(buildingMesh(b.type, b.level)); const guards: Rig[] = []; for (const role of GUARD_ROLES) for (let i = 0; i < Math.min(2, b.guards[role] ?? 0); i++) { const g = new Rig(role as Role), a = guards.length * 0.55 + 0.6, k = 1.25 / figureHeight(role as Role) * 1.35; g.setWeapon(role === 'Sniper' ? 'LightRifle_Mk1' : 'BalancedSMG_Mk1'); g.root.position.set(Math.cos(a) * 4.5, 0, Math.sin(a) * 4.5); g.root.rotation.y = -a + H; g.root.scale.setScalar(k); group.add(g.root); guards.push(g); } this.scene.add(group); v = { b, sign, group, ready: null, guards }; this.views.set(b.id, v); }
+      if (!v || v.sign !== sign) { if (v) this.drop(v); const p = hexAt(b.q, b.r), group = new THREE.Group(); group.position.set(p.x, 0, p.z); group.add(buildingMesh(b.type, b.level), plinth()); const guards: Rig[] = []; for (const role of GUARD_ROLES) for (let i = 0; i < Math.min(2, b.guards[role] ?? 0); i++) { const g = new Rig(role as Role), a = guards.length * 0.55 + 0.6, k = 1.25 / figureHeight(role as Role) * 1.35; g.setWeapon(role === 'Sniper' ? 'LightRifle_Mk1' : 'BalancedSMG_Mk1'); g.root.position.set(Math.cos(a) * 4.5, 0.12, Math.sin(a) * 4.5); g.root.rotation.y = -a + H; g.root.scale.setScalar(k); group.add(g.root); guards.push(g); } this.scene.add(group); v = { b, sign, group, ready: null, guards }; this.views.set(b.id, v); }
       const have = stored(b, now) >= 20; if (have !== !!v.ready) { if (v.ready) { v.group.remove(v.ready); v.ready = null; } else { const k = new Kit(); k.geo(new THREE.OctahedronGeometry(0.75), { color: THEMES[b.type].accent, glow: 1.5 }, true); v.ready = new THREE.Mesh(k.build(), inkMaterial(false)); v.group.add(v.ready); } }
       if (v.ready) { v.ready.position.y = 8.3 + Math.sin(this.time * 2.5 + b.id) * 0.25; v.ready.rotation.y = this.time * 1.6; } for (const g of v.guards) g.update({ ...REST, dt }); v.group.visible = this.ghost?.id !== b.id;
       const up = this.s.jobs.build?.target === String(b.id); if (up && Math.random() < 0.12) { const p = hexAt(b.q, b.r), a = Math.random() * 6.28; this.fx.spark(new THREE.Vector3(p.x + Math.cos(a) * 2.6, 1.5 + Math.random() * 3, p.z + Math.sin(a) * 2.6), '#ffd23c'); }
@@ -93,7 +94,8 @@ export class BaseScene {
   frame(dt: number, now: number) {
     this.time += dt; this.sync(dt, now); const k = 1 - Math.exp(-dt * 7); this.target.lerp(this.want, k); this.zoom += (this.wantZoom - this.zoom) * k; const c = this.camera, off = this.focusX * this.zoom * 0.27; c.position.set(this.target.x + off, this.zoom * 0.87, this.target.z + this.zoom * 0.52); c.lookAt(this.target.x + off, 0, this.target.z);
     if ((this.smoke -= dt) < 0) { this.smoke = 0.5; for (const b of this.s.buildings) if (b.type === 'forge' || b.type === 'chem') { const p = hexAt(b.q, b.r); this.fx.add({ at: { x: p.x, y: 6.3, z: p.z - 1 }, vel: { x: 0.5 + Math.random() * 0.5, y: 1.7, z: Math.random() - 0.5 }, size: 0.3, end: 1.0, life: 2, sprite: 'puff', color: b.type === 'forge' ? '#d8a88a' : '#b8e8a8', spin: 0.4 }); } }
-    this.fx.update(dt); env.uEnvAccent.value.set('#ff9a3c'); env.uEnvLamp.value.set('#fff0d0'); env.uEnvSky.value.set('#7fb0ff'); env.uEnvGround.value.set('#b8602e'); const u = this.pipe.look.uniforms; u.uFog.value.set('#f0a878'); u.uFogNear.value = 55; u.uFogFar.value = 210; u.uFine.value = 0; u.uAiry.value = 0; u.uFogMax.value = 0.9; u.uSkyTop.value.set('#5a7fd4'); u.uSkyLow.value.set('#ffc890'); this.pipe.render(this.scene, c, dt);
+    { const a = this.time * 0.05; this.boat.position.set(Math.cos(a) * 54, Math.sin(this.time * 2) * 0.08, Math.sin(a) * 54); this.boat.rotation.y = -a - H; }
+    this.fx.update(dt); env.uEnvAccent.value.set('#ff9a3c'); env.uEnvLamp.value.set('#fff0d0'); env.uEnvSky.value.set('#b8dcff'); env.uEnvGround.value.set('#9cc4e0'); const u = this.pipe.look.uniforms; u.uFog.value.set('#a8e0fa'); u.uFogNear.value = 80; u.uFogFar.value = 230; u.uFine.value = 0; u.uAiry.value = 1; u.uFogMax.value = 0.75; u.uSkyTop.value.set('#5a7fd4'); u.uSkyLow.value.set('#ffc890'); this.pipe.render(this.scene, c, dt);
   }
   resize() { this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); }
 }

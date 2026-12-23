@@ -282,7 +282,7 @@ export class Pipeline {
     r.clear();
     r.render(scene, camera);
     const u = this.look.uniforms, cam = camera as THREE.PerspectiveCamera, deep = this.quality === 'high' && this.rich && !output && cam.isPerspectiveCamera;
-    if (cam.isPerspectiveCamera) { const t = Math.tan(cam.fov * Math.PI / 360); u.uTan.value.set(t * cam.aspect, t); u.uCam.value.setFromMatrix4(cam.matrixWorld); }
+    if (cam.isPerspectiveCamera) { const e = cam.projectionMatrix.elements; u.uTan.value.set(1 / e[0], 1 / e[5]); u.uCam.value.setFromMatrix4(cam.matrixWorld); }
     u.uDepthful.value = deep ? 1 : 0; if (deep) u.tDepthful.value = this.depthful.render(r, this.target.textures[0], this.target.textures[1], u.uTan.value);
     u.tBloom.value = this.bloom.render(r, this.target.textures[0], this.target.width, this.target.height);
     u.tColor.value = this.target.textures[0]; u.tInfo.value = this.target.textures[1];

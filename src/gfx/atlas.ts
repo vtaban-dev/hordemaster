@@ -65,10 +65,18 @@ export class Atlas {
       if (x1 - x0 < right - side * 2 && y1 - y0 < H - top - foot) { this.ox = (x0 + x1) / 2 - right / 2; this.oy = (y0 + y1) / 2 - (top + (H - foot - top) / 2); break; }
     }
   }
+  /** The part of the whole map that is in the picture: `k` times as large, its corner at x, y. `wish` is where it is heading. */
+  private view = { k: 1, x: 0, y: 0 }; private wish = { k: 1, x: 0, y: 0 }; private room = 1;
+  whole() { this.view = { k: 1, x: 0, y: 0 }; this.wish = { ...this.view }; }
+  /** Makes everything `by` times larger around a point of the screen, up to three times the whole map. */
+  zoomAt(px: number, py: number, by: number, now = false) { const w = this.wish, k = clamp(w.k * by, 1, 3); w.x += px / w.k - px / k; w.y += py / w.k - py / k; w.k = k; this.keep(now); }
+  pan(dx: number, dy: number) { this.wish.x -= dx / this.wish.k; this.wish.y -= dy / this.wish.k; this.keep(true); }
+  /** Never past the edge of the whole map. */
+  private keep(now: boolean) { const w = this.wish; w.x = clamp(w.x, 0, this.room * (1 - 1 / w.k)); w.y = clamp(w.y, 0, innerHeight * (1 - 1 / w.k)); if (now) Object.assign(this.view, w); }
   /** `right` is where the poster begins, `top` where the title ends. */
   frame(dt: number, right: number, top: number) {
     this.fit(right, top); this.t += dt; const c = this.cam, p = PLACE.get(this.picked)!, g = this.ship.group, k = 1 - Math.exp(-dt * 4);
-    this.lean.set(p.x * 0.07, 0, p.z * 0.07); this.mid.lerp(this.lean, k); c.position.copy(DOWN).multiplyScalar(this.d * 0.985).add(this.mid); c.lookAt(this.mid); c.setViewOffset(innerWidth, innerHeight, this.ox, this.oy, innerWidth, innerHeight); c.updateMatrixWorld();
+    this.lean.set(p.x * 0.07, 0, p.z * 0.07); this.mid.lerp(this.lean, k); c.position.copy(DOWN).multiplyScalar(this.d * 0.985).add(this.mid); c.lookAt(this.mid); { this.room = right; const w = this.view, to = this.wish, q = 1 - Math.exp(-dt * 14); w.k += (to.k - w.k) * q; w.x += (to.x - w.x) * q; w.y += (to.y - w.y) * q; c.setViewOffset(innerWidth, innerHeight, this.ox + w.x, this.oy + w.y, innerWidth / w.k, innerHeight / w.k); } c.updateMatrixWorld();
     this.fly = Math.min(1, this.fly + dt / clamp(this.from.distanceTo(this.to) / 34, 0.7, 1.6)); const u = ease(0, 1, this.fly), dx = this.to.x - this.from.x, dz = this.to.z - this.from.z, go = Math.hypot(dx, dz) > 2 && this.fly < 0.85, want = go ? Math.atan2(dz, -dx) : this.yaw, turn = Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw)); this.yaw += turn * (1 - Math.exp(-dt * 6));
     this.ship.hover(this.v.lerpVectors(this.from, this.to, u).setY(this.v.y + Math.sin(u * Math.PI) * 4 + Math.sin(this.t * 1.7) * 0.4), this.yaw, clamp(turn, -0.6, 0.6), this.t); g.scale.setScalar(0.5);
     for (const [i, m] of this.clouds.entries()) m.position.x = m.userData.x + Math.sin(this.t * 0.05 + i * 2) * 5;
