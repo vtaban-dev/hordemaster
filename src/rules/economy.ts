@@ -5,7 +5,7 @@ import {
 } from './data';
 import { gearOf, MAX_PART_LEVEL, PART_NAME, PART_SLOTS, partCost, partName, partScrap, partUpgrade, rollPart, type ArmorPart, type Look, type PartSlot } from './armor';
 import { fits, makeTerrain, type Placed } from './layout';
-import { makeWeapon, type WeaponItem } from './loot';
+import { makeWeapon, power, type WeaponItem } from './loot';
 import { rivalBases } from './raidspec';
 import { rng } from './rng';
 import { nightGold, PRIZE_WAVE, rowAfter, type NightLog } from './night';
@@ -75,6 +75,8 @@ export const partBag = (s: GameState) => T.armor.bag + (levelOfType(s, 'armory')
 export const maxHealth = (s: GameState) => Math.round(healthAt(playerLevel(s)) * (1 + gear(s).healthBonus));
 export const maxStamina = (s: GameState) => Math.round(staminaAt(playerLevel(s)) * (1 + gear(s).staminaBonus));
 export const weaponSlots = (s: GameState) => gear(s).weaponSlots;
+/** Guns in the racks, on no slot, that beat the one in this slot, the best first. An empty slot is beaten by all of them. */
+export function betterGuns(s: GameState, slot: number) { const on = s.weapons.find(w => w.uid === s.equipped[slot]), than = on ? power(on) : 0; return s.weapons.filter(w => !s.equipped.includes(w.uid) && power(w) > than).sort((x, y) => power(y) - power(x)); }
 export const bagSize = (s: GameState) => 8 + (levelOfType(s, 'armory') ? BUILDINGS.armory[levelOfType(s, 'armory') - 1].weaponSlots : 0);
 export const seconds = (dataSeconds: number) => Math.max(1, dataSeconds * T.economy.timeScale);
 export const terrainOf = (s: GameState) => makeTerrain(s.seed, newGame(0, s.seed).buildings);

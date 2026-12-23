@@ -90,7 +90,7 @@ export class Raid {
     this.rig = new Rig('hero', lookOf(s)); this.arms = new Arms(lookOf(s)); this.suit = gear(s); this.level = playerLevel(s); if (spec.night) { this.night = new NightShift(this, spec.night); this.lives = 0; } if (s.taught && !atHome(spec)) this.coach = new Coach(s.taught); const hp = maxHealth(s), sta = maxStamina(s);
     this.owner = factionOf(spec); this.rooms = spec.rooms.map((r, i) => ({ room: buildRoom(r, i, spec.seed, this.owner), state: r.waves.length || r.mood ? 'idle' : 'clear', wave: 0, queue: [], next: 0, looted: false, seen: i === 0, props: [], stash: [] as (Find | null)[], done: !r.goal, overload: -1, help: 9 }));
     for (const r of this.rooms) r.stash = r.room.stash.map(() => { const x = Math.random(); return x < 0.5 ? 'res' : x < 0.85 ? 'ammo' : 'gold'; }); this.hideParts();
-    for (const r of this.rooms) r.props = r.room.props.map(x => new Prop(x, r.room, x.kind === 'cooler' ? mutant('Grunt', Math.min(5, spec.level)).health * 14 : 1));
+    for (const r of this.rooms) r.props = r.room.props.map(x => new Prop(x, r.room, mutant('Grunt', Math.min(5, spec.level)).health * (x.kind === 'cooler' ? 14 : 1.4)));
     const extra: Solid[] = [];
     spec.rooms.forEach((r, i) => r.links.forEach(l => { if (l.to > i) { const d = buildDoor(this.rooms[i].room, this.rooms[l.to].room, l.side); this.doors.push(d.door); extra.push(...d.solids); this.scene.add(d.door.group); } })); this.doorSolids = extra;
     for (const r of this.rooms) this.scene.add(r.room.group);
@@ -376,9 +376,9 @@ export class Raid {
     mesh.scale.setScalar(1.15); mesh.position.y = 0.95; const tall = 2.2 + item.rarity * 0.9, beam = new THREE.Mesh(new THREE.CylinderGeometry(0.12 + item.rarity * 0.05, 0.3, tall, 12, 1, true), beamMaterial(color)); beam.position.y = tall / 2; group.add(mesh, beam); group.position.set(pos.x, 0, pos.z); this.scene.add(group); this.drops.push({ item, x: pos.x, z: pos.z, group, beam, age: 0 }); this.hear(item.rarity > 1 ? 'rare' : 'loot', pos.x, pos.z);
   }
 
-  /** A lit barrel, a hit cooler: everything breakable takes damage here. */
-  private strike(q: Prop, damage: number) {
-    if (q.dead) return; q.hurtAt = this.time; if (q.kind === 'barrel') { q.fuse = q.fuse < 0 ? 0.45 : 0; this.hear('ping', q.at.x, q.at.z); return; }
+  /** Everything breakable takes damage here. A barrel burns higher with every hit and never goes up without that warning, except in a blast. */
+  private strike(q: Prop, damage: number, blast = false) {
+    if (q.dead) return; q.hurtAt = this.time; if (q.kind === 'barrel') { if (blast) q.fuse = q.fuse < 0 ? 0.1 : q.fuse; else { if (q.hp === q.maxHp) this.hear('fire', q.at.x, q.at.z); q.hp -= Math.min(damage, q.maxHp * 0.3); this.hud.mark(q.hp > 0 ? 'hit' : 'kill'); } this.hear('ping', q.at.x, q.at.z); return; }
     q.hp -= damage; this.hud.number(new THREE.Vector3(q.at.x, 2.7, q.at.z), Math.max(1, Math.round(damage)), false); this.hud.mark(q.hp > 0 ? 'hit' : 'kill'); if (q.hp > 0) { this.hear('ping', q.at.x, q.at.z); return; }
     q.break(); for (let i = 0; i < 2; i++) this.orb(q.at.x, 1, q.at.z, 'ammo', 0.5, true); const r = this.room, n = this.props.filter(x => x.kind === 'cooler' && !x.dead).length, job = this.job; this.fx.explode(q.at, 1.6, q.glow); this.fx.shell(q.at, 0.4, 3, 0.5, q.glow, 2); this.debris.burst(q.at, 8, ['#dfe5f2', q.glow, '#2a2f46'], 5); this.shake(0.5); this.hold(0.07); this.hear('boom', q.at.x, q.at.z);
     if (n) this.hud.toast(n === 1 ? `One ${job.part} left` : `${n} ${job.part}s left`, 'good'); else { r.overload = BLAST.countdown; r.queue.length = 0; this.hud.banner('Overload', `Get away from the ${job.core}`); this.telegraph(r.room.x, r.room.z, BLAST.furnace, BLAST.countdown); sound.play('alarm'); }
@@ -389,10 +389,17 @@ export class Raid {
     for (const q of this.props) if (q !== skip && !q.dead && Math.hypot(q.at.x - at.x, q.at.z - at.z) < r) { if (q.kind === 'barrel') q.fuse = q.fuse < 0 ? 0.1 + Math.random() * 0.12 : q.fuse; else this.strike(q, q.maxHp * 0.4); }
     const p = this.player, d = Math.hypot(p.x - at.x, p.z - at.z); if (d < r * 0.85) this.hurtPlayer(p.maxHp * harm * (1 - d / r * 0.5), this.spec.level * 10, at.x, at.z);
   }
+  /** A lick of fire after the first hit, a blaze with black smoke just before the end. */
+  private flames(q: Prop, heat: number, dt: number) {
+    const big = q.kind === 'cooler', wide = big ? 0.5 : 0.3, tall = big ? 2 : 1.15, rnd = () => (Math.random() - 0.5) * 2;
+    for (let n = (10 + heat * 70) * dt; n > Math.random(); n--) { const low = Math.random() < heat * 0.6, a = Math.random() * 6.28, r = low ? q.r * 0.95 : wide * heat; this.fx.add({ at: { x: q.at.x + Math.cos(a) * r, y: low ? 0.3 + Math.random() * tall : tall + 0.1, z: q.at.z + Math.sin(a) * r }, vel: { x: rnd() * 0.25, y: 1.1 + heat * 2.8, z: rnd() * 0.25 }, size: (0.12 + heat * heat * 0.52) * (big ? 1.3 : 1), end: 0.03, life: 0.3 + heat * 0.35, sprite: 'puff', color: Math.random() < 0.35 ? '#ffd23c' : heat > 0.6 && Math.random() < 0.5 ? '#ff4a1a' : '#ff8a1f', glow: 1.8 }); }
+    if (heat > 0.45 && Math.random() < heat * 14 * dt) this.fx.add({ at: { x: q.at.x + rnd() * 0.2, y: tall + 0.6 + heat, z: q.at.z + rnd() * 0.2 }, vel: { x: rnd() * 0.3, y: 1.8, z: rnd() * 0.3 }, size: 0.25, end: 0.8, life: 1, sprite: 'puff', color: '#2a2430' });
+  }
   private updateProps(dt: number) {
     const r = this.room, c = r.room, { blast } = this.job;
     for (const q of r.props) {
-      if (q.dead || q.fuse < 0) continue; q.fuse -= dt; this.fx.add({ at: { x: q.at.x, y: 1.25, z: q.at.z }, vel: { x: Math.random() - 0.5, y: 3, z: Math.random() - 0.5 }, size: 0.22, end: 0.05, life: 0.3, sprite: 'puff', color: '#ff8a1f', glow: 2 }); if (q.fuse > 0) continue;
+      if (q.dead) continue; const heat = q.heat; if (!heat) continue; this.flames(q, heat, dt); if (q.kind !== 'barrel') continue;
+      let up: boolean; if (q.fuse >= 0) up = (q.fuse -= dt) <= 0; else up = (q.hp -= q.maxHp * dt / 8) <= 0; if (!up) continue; // left alone it burns up slowly
       q.break(); this.fx.explode(q.at, 3.4, '#ff6a1a'); this.fx.shell(q.at, 0.5, BLAST.barrel, 0.4, '#ffb04a', 2.2); this.debris.burst(q.at, 9, ['#e8202a', '#ffd23c', '#3a2a30'], 7); this.shake(0.7); this.hold(0.06); this.hear('boom', q.at.x, q.at.z); this.flash.position.set(q.at.x, 1.6, q.at.z); this.flash.intensity = 120; this.wreck(q.at, BLAST.barrel, 1.5, q);
     }
     if (r.overload < 0) return; const was = Math.ceil(r.overload); r.overload -= dt; this.shakeK = Math.max(this.shakeK, 0.25 + (1 - r.overload / BLAST.countdown) * 0.35); if (Math.ceil(r.overload) < was && r.overload > 0) sound.play('tick');
@@ -470,7 +477,7 @@ export class Raid {
     if ((i.pressed.has('KeyR') || lull || (g.ammo === 0 && p.burst === 0)) && p.reload <= 0 && g.ammo < w.magazine && g.reserve > 0 && p.dodge <= 0) { p.reload = 1; p.burst = 0; this.topUp = !!lull; if (g.item.power === 'toss' && !g.thrown) this.toss(); else sound.play('reload'); }
     if (p.reload > 0) { p.reload -= hands / w.reload * (1 + 0.65 * this.has('hands')); if (p.reload <= 0) { const n = Math.min(w.magazine - g.ammo, g.reserve); g.ammo += n; g.reserve -= n; p.reload = 0; if (g.thrown) { g.thrown = false; this.draw(); } sound.play('loaded'); } }
     p.cool -= hands; p.burstT -= hands; const trig = i.clicked.has(0) || ready || (i.buttons.has(0) && (w.auto || p.cool < -0.12));
-    if (touch && trig && !g.ammo && !g.reserve) { const n = this.slots.findIndex(x => x && (x.ammo || x.reserve)); if (n >= 0) { pick(n); return; } } // a dry gun hands over to the next one
+    if (trig && !g.ammo && !g.reserve) { const n = this.slots.findIndex(x => x && (x.ammo || x.reserve)); if (n >= 0) { pick(n); return; } } // a dry gun hands over to the next one
     // every gun dry in a locked room would be the end of the raid: the ship sends more
     if (this.slots.every(s => !s || !s.ammo && !s.reserve) && !this.orbs.some(o => o.res === 'ammo' && o.home)) { for (let n = 0; n < 3; n++) this.orb(p.x, 6, p.z, 'ammo', 0.5, true); this.hud.toast('Ammo from the ship', 'good'); }
     if (trig && p.dodge <= 0 && !p.burst) this.butt();
@@ -499,11 +506,16 @@ export class Raid {
     for (const e of this.enemies) { if (e.dead) continue; const b = rayCapsule(o, d, e.x, e.z, 0, e.top, e.radius), a = raySphere(o, d, e.headAt(h), 0.21 * e.scale), t = Math.min(a, b); if (t < dist) { dist = t; best = e; head = a <= b + 0.25; } }
     return { e: best, dist, head };
   }
-  /** What the crosshair is on. Starts beside the player so nothing behind the hero is hit. */
-  private aimPoint() { const d = this.camera.getWorldDirection(new THREE.Vector3()), o = this.camera.position.clone().addScaledVector(d, this.camDist + 0.2), wall = rayWorld(o, d, 120, this.solids), h = this.hitEnemy(o, d, wall); return { at: o.addScaledVector(d, h.dist), e: h.e, head: h.head }; }
+  /** What the crosshair is on. Starts beside the player, at the spot the camera turns around, so nothing behind the hero is hit; that spot is never inside a wall. */
+  private aimPoint() { const d = this.camera.getWorldDirection(new THREE.Vector3()), from = this.camera.position.clone().addScaledVector(d, this.camDist), wall = rayWorld(from, d, 120, this.solids), h = this.hitEnemy(from, d, wall); return { at: from.clone().addScaledVector(d, h.dist), e: h.e, head: h.head, from, d }; }
+  /** Where a bullet starts and heads. From the hero's shoulder, unless a crate or a corner stands in the way of what the crosshair sees freely: then from beside the hero, straight along the crosshair. */
+  private barrel() {
+    const o = this.eye(), a = this.aimPoint(), to = a.at.clone().sub(o), far = to.length(); to.divideScalar(far || 1);
+    return rayWorld(o, to, far, this.solids) < far - 0.3 || (!a.e && to.dot(a.d) < 0.85) ? { o: a.from, to: a.d } : { o, to };
+  }
 
   private fire() {
-    const p = this.player, g = this.gun, w = g.w, o = this.eye(), to = this.aimPoint().at.sub(o).normalize(), close = this.hands !== this.rig, muzzle = this.hands.muzzleWorld(new THREE.Vector3()); g.ammo--;
+    const p = this.player, g = this.gun, w = g.w, { o, to } = this.barrel(), close = this.hands !== this.rig, muzzle = this.hands.muzzleWorld(new THREE.Vector3()); g.ammo--;
     const move = Math.min(1, Math.hypot(p.vx, p.vz) / 6), spread = ((1 - w.accuracy) * P.spreadScale * (w.pellets > 1 ? 1.5 : 1) + this.bloom * 0.02) * (1 - p.aim * 0.55) * (1 + move * 0.4) * (1 - p.crouch * 0.2), rage = p.rage > 0, sum = new Map<Enemy, { d: number; head: boolean }>(), hits = new Map<Prop, number>(), power = g.item.power;
     const mul = (1 + this.suit.gunDamage) * (1 + 0.3 * this.has('heavy')) * (this.has('fury') && p.hp < p.maxHp * 0.4 ? 1.7 : 1) * (rage ? 2 + SKILLS.rage[(this.s.skills.rage ?? 1) - 1].value / 100 : 1);
     for (let n = 0; n < w.pellets; n++) {
@@ -522,7 +534,7 @@ export class Raid {
     if (!d) { if (!e.dead) { this.hear('ping', e.x, e.z); if (this.time - this.blockedAt > 0.7) { this.blockedAt = this.time; this.hud.number(new THREE.Vector3(e.x, e.height + 0.15, e.z), 'Blocked', false); } } return; }
     this.hud.number(new THREE.Vector3(e.x, e.height + 0.15, e.z), Math.max(1, Math.round(d)), head); this.hud.mark(e.dead ? 'kill' : head ? 'head' : 'hit'); if (!e.dead) sound.play(head ? 'head' : 'hit'); }
   private blockedAt = -9;
-  blast(at: THREE.Vector3, r: number, damage: number, skip: Enemy | null = null) { noise(this, at.x, at.z, T.patrol.blast); for (const q of this.props) if (!q.dead && Math.hypot(q.at.x - at.x, q.at.z - at.z) < r + q.r) this.strike(q, damage); for (const e of this.enemies) { if (e.dead || e === skip) continue; const dx = e.x - at.x, dz = e.z - at.z, d = Math.hypot(dx, dz) - e.radius; if (d < r) this.report(e, e.hurt(damage * (1 - Math.max(0, d) / r * 0.5), { x: dx, z: dz }, false, true), false); } }
+  blast(at: THREE.Vector3, r: number, damage: number, skip: Enemy | null = null) { noise(this, at.x, at.z, T.patrol.blast); for (const q of this.props) if (!q.dead && Math.hypot(q.at.x - at.x, q.at.z - at.z) < r + q.r) this.strike(q, damage, true); for (const e of this.enemies) { if (e.dead || e === skip) continue; const dx = e.x - at.x, dz = e.z - at.z, d = Math.hypot(dx, dz) - e.radius; if (d < r) this.report(e, e.hurt(damage * (1 - Math.max(0, d) / r * 0.5), { x: dx, z: dz }, false, true), false); } }
 
   private useSkill(id: SkillId) {
     const k = this.skills.find(x => x.id === id), p = this.player; if (!k) { sound.play('no'); return; }

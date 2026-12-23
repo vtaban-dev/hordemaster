@@ -11,6 +11,8 @@ const WINDOW = 1.5, SLOW = 0.7, FINE = 0.83, PATIENCE = 8, LONGEST = 120;
 export class Pace {
   step = 0; /** Seconds a frame took lately. */ mean = 1 / 60; private time = 0; private frames = 0; private good = 0; private wait = PATIENCE; private rose = false; private from = -1; private hold = 0; private skip = 1; private goal = 60;
   reset(step = 0) { this.step = step; this.time = this.frames = this.good = this.hold = 0; this.wait = PATIENCE; this.rose = false; this.from = -1; this.skip = 1; }
+  /** What comes next is slow for a reason of its own and says nothing about the machine. */
+  excuse() { this.skip = Math.max(this.skip, 0.3); this.time = this.frames = 0; }
   /** One frame took `dt` seconds, where `goal` frames a second are asked for. True when the step changed. */
   frame(dt: number, goal = 60): boolean {
     if (goal !== this.goal) { this.goal = goal; this.time = this.frames = 0; }

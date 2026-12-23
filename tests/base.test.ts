@@ -1,3 +1,5 @@
+import { makeWeapon, power } from '../src/rules/loot';
+import { rng } from '../src/rules/rng';
 import { guide, learn } from '../src/ui/guide';
 import { expect, test } from 'vitest';
 import { BUILDINGS, MUTANTS, NPC_BASES, QUESTS, SKILLS, TECHS, WEAPONS, ARMORS, type BuildingType, type GuardRole, type SkillId } from '../src/rules/data';
@@ -89,3 +91,14 @@ test('the base lessons show each kind of quest once', () => {
   for (; s.quest < QUESTS.length; s.quest++) { const q = QUESTS[s.quest], first = !kinds.has(q.type); s.cleared = {}; s.buildings = s.buildings.filter(b => q.type !== 'build' || b.type !== q.target); if (eco.questDone(s)) continue; expect(guide(s).length > 0, q.name).toBe(first); learn(s); kinds.add(q.type); }
   expect(kinds.size).toBeGreaterThan(6);
 });
+
+test('a slot is called beatable only by a spare gun that shows a higher number', () => {
+  const s = eco.newGame(0), gun = (alias: string, damage = 0) => { const w = { uid: s.nextId++, alias, rarity: 0, mods: { damage } }; s.weapons.push(w); return w; };
+  s.weapons = []; const [a, b] = [...WEAPONS].sort((x, y) => power({ uid: 0, alias: x.alias, rarity: 0, mods: {} }) - power({ uid: 0, alias: y.alias, rarity: 0, mods: {} })).filter((_, i) => i === 3 || i === 9).map(w => w.alias);
+  const weak = gun(a), strong = gun(b); s.equipped = [strong.uid, weak.uid, null, null];
+  expect(eco.betterGuns(s, 0)).toEqual([]); expect(eco.betterGuns(s, 1)).toEqual([]); // the better one is worn already
+  gun(a, 0.0001); expect(eco.betterGuns(s, 1)).toEqual([]); // the same number on both cards
+  const spare = gun(b); expect(eco.betterGuns(s, 1)).toEqual([spare]); expect(eco.betterGuns(s, 0)).toEqual([]);
+  s.equipped[1] = spare.uid; expect(eco.betterGuns(s, 1)).toEqual([]);
+});
+test('a gun from the workshop is never weaker than its card', () => { for (const w of WEAPONS) for (let i = 1; i < 30; i++) expect(power(makeWeapon(rng(i), i, w.alias, 1))).toBeGreaterThanOrEqual(power({ uid: 0, alias: w.alias, rarity: 1, mods: {} })); });

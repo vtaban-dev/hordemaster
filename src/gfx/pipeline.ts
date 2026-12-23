@@ -292,7 +292,7 @@ export class Pipeline {
 
   /** Renders a small transparent picture of one object, in the same ink: drawn at twice the size of the result and shrunk, so every edge is smooth. `sharp` is pixels of the result per unit. */
   picture(scene: THREE.Scene, camera: THREE.Camera, w: number, h: number, sharp = 2): string {
-    const old = this.target, u = this.look.uniforms, keep = { line: u.uLine.value, fog: u.uFogMax.value };
+    this.pace.excuse(); const old = this.target, u = this.look.uniforms, keep = { line: u.uLine.value, fog: u.uFogMax.value };
     const k = sharp * 2;
     this.target = this.makeTarget(w * k, h * k);
     const out = new THREE.WebGLRenderTarget(w * k, h * k);

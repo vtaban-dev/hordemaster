@@ -21,7 +21,7 @@ import { icon } from './ui/icons';
 import { touchControls } from './ui/touch';
 import { guide, learn } from './ui/guide';
 import { buildingPanel, dock, nightCard, panel, pickOf, questCard, report, rivals, settingsBody, signs, spots, topbar } from './ui/panels';
-import { usePictures } from './ui/pictures';
+import { inTurn, picturesLate, usePictures } from './ui/pictures';
 
 /** The test site shares its origin with the real one, so it keeps its own save. */
 const STAGING = location.pathname.includes('-staging'), SAVE = `hordemaster-save${STAGING ? '-staging' : ''}`, canvas = document.getElementById('view') as HTMLCanvasElement, ui = document.getElementById('ui')!;
@@ -40,7 +40,8 @@ const put = (e: HTMLElement, html: string) => { if (e.dataset.html === html) ret
 let screen: 'title' | 'base' | 'leave' | 'raid' | 'report' = 'title', stage: Stage | null = null, base: BaseScene | null = null, leaving: Departure | null = null, raid: Raid | null = null, open = '', chosen: number | null = null, paused = false, overlay = ''; const view = { slot: 0, pick: '', part: 'chest' as PartSlot | '', /** The thing in the racks that is being looked at. */ look: 0, /** The chosen thing and shelf of a menu. */ item: '', tab: '' }; let locker: Locker | null = null, atlas: Atlas | null = null; /** Menus with a scene of their own instead of the base behind them. */ const staged = () => open === 'loadout' || open === 'map';
 let noteT = 0; const say = (text: string, bad = false) => { note.textContent = text; note.className = `note on${bad ? ' bad' : ''}`; clearTimeout(noteT); noteT = window.setTimeout(() => note.className = 'note', 2600); };
 
-function draw() {
+function draw() { inTurn(markup); }
+function markup() {
   const now = Date.now(), home = screen === 'base', bar = home && !staged(); for (const e of [top, quest, nav]) e.hidden = !bar; if (bar) { put(top, topbar(s)); put(quest, questCard(s)); put(nav, dock(s)); if (touch && base!.placing) nav.hidden = true; }
   put(shift, home && !open && !base!.placing && chosen === null ? nightCard(s, now) : '');
   put(plates, home && !open ? signs(s) : '');
@@ -156,7 +157,7 @@ function region(dt: number) {
   const box = modal.querySelector('.poster')?.getBoundingClientRect(), head = modal.querySelector('.atlas header')?.getBoundingClientRect(); atlas ??= new Atlas(pipe); atlas.set(spots(s), pickOf(s, view.pick)); atlas.frame(dt, box?.left ?? innerWidth, head?.bottom ?? 0);
   for (const e of modal.querySelectorAll<HTMLElement>('.pin')) { const q = atlas.spot(e.dataset.pin!); e.style.transform = `translate(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px) translate(-50%, -50%)`; }
 }
-function frame(dt: number) { pipe.close(screen === 'title' || (screen === 'base' && staged())); if (screen === 'title') stage!.frame(dt); else if (screen === 'base') { sound.space('open'); if (open === 'loadout') wardrobe(dt); else if (open === 'map') region(dt); else { base!.frame(dt, Date.now()); placeSigns(); } follow(); } else if (screen === 'leave') { leaving?.update(dt); leaving?.render(dt); } else if (raid) { if (!paused && screen === 'raid') { raid.update(dt); input.endFrame(); } raid.render(dt); } if ((slowT += dt) > 0.25) { slowT = 0; if (screen === 'base') { finishJobs(); draw(); } } }
+function frame(dt: number) { if (picturesLate() && screen !== 'raid') draw();  pipe.close(screen === 'title' || (screen === 'base' && staged())); if (screen === 'title') stage!.frame(dt); else if (screen === 'base') { sound.space('open'); if (open === 'loadout') wardrobe(dt); else if (open === 'map') region(dt); else { base!.frame(dt, Date.now()); placeSigns(); } follow(); } else if (screen === 'leave') { leaving?.update(dt); leaving?.render(dt); } else if (raid) { if (!paused && screen === 'raid') { raid.update(dt); input.endFrame(); } raid.render(dt); } if ((slowT += dt) > 0.25) { slowT = 0; if (screen === 'base') { finishJobs(); draw(); } } }
 /** Another window in front, or a still screen, needs no new pictures: a few seconds later the game stops drawing and goes quiet, and carries on where it was. */
 let stirred = performance.now(), handled = stirred; for (const t of ['resize', 'pointerdown', 'pointerup', 'keydown']) addEventListener(t, () => { stirred = handled = performance.now(); });
 if (!touch) addEventListener('blur', () => { if (raid && !paused) pause(true); });

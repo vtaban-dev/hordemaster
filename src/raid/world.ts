@@ -3,6 +3,14 @@ export interface Solid {
   x: number; z: number; y0: number; y1: number;
   /** box: half sizes and rotation; cylinder: hx is the radius and `round` is set */
   hx: number; hz: number; cos: number; sin: number; round: boolean; off: boolean;
+  /** What stops a bullet or a look, for a round thing that is not as wide all the way up as it is at the floor. */ rings?: Ring[];
+}
+interface Ring { y0: number; y1: number; r: number }
+/** The outline of a round machine from the floor up, [height, radius], as a stack of thin discs. */
+export function outline(...line: [y: number, r: number][]): Ring[] {
+  const out: Ring[] = [];
+  for (let i = 1; i < line.length; i++) { const [y0, r0] = line[i - 1], [y1, r1] = line[i], n = r0 === r1 ? 1 : Math.ceil((y1 - y0) / 0.2); for (let k = 0; k < n; k++) { const r = r0 + (r1 - r0) * (k + 0.5) / n; if (r > 0) out.push({ y0: y0 + (y1 - y0) * k / n, y1: y0 + (y1 - y0) * (k + 1) / n, r }); } }
+  return out;
 }
 export const boxSolid = (x: number, z: number, rot: number, hx: number, hz: number, y1: number, y0 = 0): Solid =>
   ({ x, z, y0, y1, hx, hz, cos: Math.cos(rot), sin: Math.sin(rot), round: false, off: false });
@@ -51,12 +59,19 @@ export function pushOut(p: { x: number; z: number }, r: number, solids: Solid[],
   }
 }
 
+const rayRing = (o: Vec, d: Vec, at: { x: number; z: number }, { y0, y1, r }: Ring, max: number) => {
+  let t0 = 0, t1 = max; const x = o.x - at.x, z = o.z - at.z, a = d.x * d.x + d.z * d.z, b = x * d.x + z * d.z, c = x * x + z * z - r * r;
+  if (Math.abs(d.y) < 1e-7) { if (o.y < y0 || o.y > y1) return max; } else { const p = (y0 - o.y) / d.y, q = (y1 - o.y) / d.y; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); }
+  if (a < 1e-9) return c > 0 || t0 > t1 ? max : t0; const q = b * b - a * c; if (q < 0) return max; const w = Math.sqrt(q);
+  t0 = Math.max(t0, (-b - w) / a); return t0 <= Math.min(t1, (-b + w) / a) ? t0 : max;
+};
 /** Distance along a ray to the first solid or the floor, or `max`. */
 export function rayWorld(o: Vec, d: Vec, max: number, solids: Solid[], floor = true): number {
   let best = max;
   if (floor && d.y < -1e-4) best = Math.min(best, -o.y / d.y);
   for (const s of solids) {
     if (s.off) continue;
+    if (s.rings) { const x = o.x - s.x, z = o.z - s.z, a = d.x * d.x + d.z * d.z, b = x * d.x + z * d.z; if (x * x + z * z - (a > 1e-9 ? b * b / a : 0) > 16) continue; for (const q of s.rings) best = rayRing(o, d, s, q, best); continue; }
     const [ox, oz] = toLocal(s, o.x - s.x, o.z - s.z), [dx, dz] = toLocal(s, d.x, d.z);
     let t0 = 0, t1 = best;
     const slab = (p: number, v: number, lo: number, hi: number) => {

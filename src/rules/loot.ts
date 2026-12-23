@@ -63,6 +63,8 @@ export function dps(item: WeaponItem) {
   // Shotgun accuracy in the sheet is 10% on purpose; count half the pellets instead.
   return s.damage * s.pellets * s.burst * s.rate * (s.pellets > 1 ? 0.5 : s.accuracy);
 }
+/** The number on the card. Guns are compared by it, so that one is never called better than another with the same number. */
+export const power = (item: WeaponItem) => Math.floor(dps(item));
 export function itemName(item: WeaponItem) {
   if (item.power) return POWERS[item.power].name;
   const top = MODS.filter(m => m !== 'damage' && item.mods[m]).sort((a, b) => item.mods[b]! - item.mods[a]!)[0];

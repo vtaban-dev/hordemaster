@@ -35,12 +35,13 @@ export const jobOf = (type: BuildingType) => JOBS[type] ?? JOBS.forge!;
 /** Something in a room that can be shot to pieces: a fuel barrel, or one of the parts that keep the big machine from blowing. */
 export class Prop {
   readonly kind: PropSpot['kind']; readonly at: THREE.Vector3; readonly r: number; readonly top: number; readonly solid: Solid;
-  hp: number; hurtAt = -9; dead = false; /** Seconds until a lit barrel goes up, or -1. */ fuse = -1; private node: THREE.Mesh; readonly glow: string;
+  hp: number; hurtAt = -9; dead = false; /** Seconds until a barrel caught in a blast goes up, or -1. */ fuse = -1; private node: THREE.Mesh; readonly glow: string;
   constructor(spot: PropSpot, private room: Room, readonly maxHp: number) {
     this.glow = jobOf(room.spec.type).glow; this.kind = spot.kind; this.solid = spot.solid; this.hp = maxHp; const big = spot.kind === 'cooler'; this.r = big ? 0.8 : 0.46; this.top = big ? 2.6 : 1.3; this.at = new THREE.Vector3(spot.solid.x, big ? 1.3 : 0.7, spot.solid.z);
     this.node = mesh(big ? model(`cooler${this.glow}`, k => cooler(k, true, this.glow)) : model('barrel', barrel)); this.node.position.set(this.at.x - room.x, 0, this.at.z - room.z); this.node.rotation.y = big ? Math.atan2(this.node.position.x, this.node.position.z) : spot.solid.x * 3; room.group.add(this.node);
   }
   hit(o: Vec, d: Vec) { return this.dead ? Infinity : rayCapsule(o, d, this.at.x, this.at.z, 0, this.top, this.r); }
+  /** How close it is to blowing, 0 to 1. */ get heat() { return this.dead ? 0 : this.fuse >= 0 ? 1 : 1 - Math.max(0, this.hp) / this.maxHp; }
   break() { this.dead = true; this.fuse = -1; if (this.kind === 'cooler') { this.node.geometry = model('wreck', k => cooler(k, false, this.glow)); this.solid.y1 = 1.2; } else { this.room.group.remove(this.node); this.solid.off = true; } }
 }
 /** The machine after the blast: bent, black, with a few seams still glowing. */
