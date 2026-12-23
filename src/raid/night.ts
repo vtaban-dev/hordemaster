@@ -51,7 +51,7 @@ export class NightShift {
   }
   private burn(e: Enemy, share: number) { this.raid.report(e, e.hurt(e.maxHp * share * (e.role === 'Boss' ? 0.09 : 1) / (1 - e.dr), { x: 0, z: 0 }, false, true), false); }
   private gun(m: Machine, dt: number, on: boolean) {
-    const r = this.raid, from = new THREE.Vector3(m.x, 2.6, m.z), h = m.head, seen = (e: Enemy) => !e.dead && Math.hypot(e.x - m.x, e.z - m.z) < 26 && sees(from, { x: e.x, y: e.height * 0.7, z: e.z }, r.solids); this.recoil = Math.max(0, this.recoil - dt * 5);
+    const r = this.raid, from = new THREE.Vector3(m.x, 2.6, m.z), h = m.head, seen = (e: Enemy) => !e.dead && !e.away && Math.hypot(e.x - m.x, e.z - m.z) < 26 && sees(from, { x: e.x, y: e.height * 0.7, z: e.z }, r.solids); this.recoil = Math.max(0, this.recoil - dt * 5);
     if (!on) { h.rotation.x = THREE.MathUtils.damp(h.rotation.x, 0.35, 4, dt); return; }
     if (!this.aim || !seen(this.aim)) this.aim = r.enemies.filter(seen).sort((a, b) => Math.hypot(a.x - m.x, a.z - m.z) - Math.hypot(b.x - m.x, b.z - m.z))[0] ?? null; if (!this.aim) return;
     const e = this.aim, to = new THREE.Vector3(e.x, e.height * 0.65, e.z).sub(from), want = Math.atan2(to.x, to.z) - m.group.rotation.y - h.rotation.y, off = Math.atan2(Math.sin(want), Math.cos(want)); h.rotation.y += off * (1 - Math.exp(-dt * 10)); h.rotation.x = -Math.atan2(to.y, Math.hypot(to.x, to.z));

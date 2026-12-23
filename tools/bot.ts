@@ -25,7 +25,7 @@ export class Bot {
   step(dt: number) {
     const { raid, input } = this, p = raid.player; if (raid.choice) { raid.pickBoost(Math.floor(Math.random() * raid.choice.cards.length)); return; } input.down.clear(); input.buttons.clear(); if (raid.state !== 'play') { this.path = []; return; }
     const h = this.hand, k = Math.exp(-dt * 2.2), s = Math.sqrt(1 - k * k) * h.shake; this.nx = this.nx * k + gauss() * s; this.ny = this.ny * k + gauss() * s; this.since += dt; this.strafeT -= dt; this.repath -= dt; this.press -= dt;
-    const eye = { x: p.x, y: 1.5, z: p.z }, foes = raid.enemies.filter(e => !e.dead), seen = foes.filter(e => sees(eye, { x: e.x, y: e.height * 0.6, z: e.z }, raid.solids)), near = (e: { x: number; z: number }) => Math.hypot(e.x - p.x, e.z - p.z);
+    const eye = { x: p.x, y: 1.5, z: p.z }, foes = raid.enemies.filter(e => !e.dead && !e.away), seen = foes.filter(e => sees(eye, { x: e.x, y: e.height * 0.6, z: e.z }, raid.solids)), near = (e: { x: number; z: number }) => Math.hypot(e.x - p.x, e.z - p.z);
     seen.sort((a, b) => near(a) - near(b)); if (!this.target || this.target.dead || !seen.includes(this.target)) { const t = seen[0] ?? null; if (t !== this.target) this.since = 0; this.target = t; }
     const t = this.target; if (this.strafeT < 0) { this.strafe = -this.strafe; this.strafeT = 0.6 + Math.random() * 1.2; }
     let go: { x: number; z: number } | null = null;

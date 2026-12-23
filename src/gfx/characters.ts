@@ -650,6 +650,8 @@ export class Rig {
     this.hold.visible = f.t < 0.25;
   }
   get fallTime() { return this.fall?.t ?? 0; }
+  /** Gets up again: the fall played backwards. True once on both feet. */
+  rise(dt: number) { const f = this.fall; if (!f) return true; f.vel.set(0, 0, 0); f.t = Math.min(f.t, 1) - dt * 3; if (f.t > 0) return false; this.stand(); return true; }
   stand() { this.fall = null; this.head.visible = true; this.hold.visible = true; this.body.rotation.set(0, 0, 0); this.body.position.y = 0; this.hips.rotation.set(0, 0, 0); this.root.position.y = 0; this.yawWas = null; }
   dispose() { this.mat.dispose(); }
 }

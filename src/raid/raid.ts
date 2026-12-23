@@ -175,7 +175,7 @@ export class Raid {
     if (this.stock) { const r = this.room, all = r.room.spec.waves.length; return { id: 'defend', verb: 'Defend', text: `Hold off wave ${r.wave} of ${all}`, count: `${this.alive + r.queue.length} left`, how: 'Keep them away from your stock', at: r.wave - 1, of: all }; }
     if (this.match) return this.match.sudden ? { id: 'sudden', verb: '', text: 'The next kill wins', count: '', how: '', at: 0, of: 1 } : { id: 'match', verb: '', text: this.spec.faction, count: '', how: 'Blue fights on your side', at: 0, of: 1 };
     if (this.night) { const r = this.room, n = this.night, calm = n.calm; return { id: calm ? 'calm' : 'night', verb: '', text: calm ? `Wave ${r.wave} is coming` : `Wave ${r.wave}`, count: calm ? `${Math.ceil(r.next)} s` : `${this.left} left`, how: calm && r.wave > 1 ? 'Spend your scrap at the machines' : n.night.rule.text, at: 0, of: 1 }; }
-    const r = this.room, { part, core } = this.job, parts = r.props.filter(x => x.kind === 'cooler'), up = parts.filter(x => !x.dead).length, boss = this.enemies.find(e => e.role === 'Boss' && !e.dead);
+    const r = this.room, { part, core } = this.job, parts = r.props.filter(x => x.kind === 'cooler'), up = parts.filter(x => !x.dead).length, boss = this.enemies.find(e => e.role === 'Boss' && !e.dead && !e.feigns), down = this.enemies.some(e => e.feigns);
     const crew = r.room.spec.mood ? this.alive : 0; if (crew) { // doors open, somebody about: fight, sneak or walk on
       const verb = r.looted ? 'Enter' : 'Open', count = `${crew} left`; return this.hot ? { id: 'seen', verb, text: 'They have seen you', count, how: 'Fight, or run for the marked door', at: 0, of: 1 } : r.alarm > 0 ? { id: 'alarm', verb, text: 'Alarm! They are looking for you', count, how: 'Stay out of sight until it stops', at: 0, of: 1 } : { id: 'sneak', verb, text: r.room.spec.mood === 'yard' ? 'Cross the yard' : 'They have not seen you', count, how: touch ? this.s.settings.autoFire ? 'Walk up behind one: the takedown is silent and automatic' : 'Walk up behind one and press fire: it is silent' : 'Crouch and take them down from behind, or slip past', at: 0, of: 1 };
     }
@@ -184,7 +184,7 @@ export class Raid {
     const say: Record<string, Omit<Step, 'at' | 'of'>> = {
       shoot: { id: 'shoot', verb: 'Shoot', text: `Shoot the ${part}s`, count: `${parts.length - up}/${parts.length}`, how: 'Follow the yellow markers' },
       run: { id: 'run', verb: '', text: `Get away from the ${core}`, count: String(Math.max(0, Math.ceil(r.overload))), how: 'It is about to blow' },
-      clear: { id: 'clear', verb: '', text: boss ? `Beat ${this.boss.name.replace(/^The /, 'the ')}` : 'Clear the mutants', count: boss ? '' : `${this.left} left`, how: boss ? '' : 'The doors open when they are gone' },
+      clear: { id: 'clear', verb: '', text: boss ? `Beat ${boss.name.replace(/^The /, 'the ')}` : down ? 'Boss down' : 'Clear the mutants', count: boss || down ? '' : `${this.left} left`, how: boss || down ? '' : 'The doors open when they are gone' },
       chest: { id: 'chest', verb: 'Open', text: 'Walk to the chest', count: '', how: 'It opens when you get there' },
       door: { id: 'door', verb: 'Enter', text: this.cur ? 'Go to the next room' : 'Break into the base', count: `${done}/${rooms} rooms`, how: 'Walk up to the marked door' },
       haul: { id: 'haul', verb: 'Hack', text: 'Open the vault', count: '', how: 'Walk up to the computer to finish the raid' },
@@ -235,6 +235,11 @@ export class Raid {
   shake(k: number) { this.shakeK = Math.min(1.4, this.shakeK + k); }
   hear(name: Sfx, x: number, z: number) { const p = this.player, dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz) || 1; sound.play(name, d, (dx * -Math.cos(p.yaw) + dz * Math.sin(p.yaw)) / d); }
   push(p: { x: number; z: number; feet?: number }, r: number) { pushOut(p, r, this.solids, p.feet); }
+  /** The shell of a boss breaks, and the one who was in it jumps out. */
+  crackOpen(e: Enemy) {
+    const at = { x: e.x, z: e.z }, mid = { x: e.x, y: 0.7, z: e.z }; this.push(at, 0.6); const x = new Enemy(this, 'Boss', e.level, e.room, e.room.spawns[0], false, e).place(at.x, at.z, Math.atan2(this.player.x - at.x, this.player.z - at.z)); this.enemies.push(x);
+    this.debris.burst(mid, 26, [...PLATES.Boss, e.def!.color], 7); this.fx.shell(mid, 0.4, 5, 0.5, e.def!.color, 2.4); this.fx.blood(new THREE.Vector3(mid.x, mid.y, mid.z), new THREE.Vector3(0, 0.6, 0), 14, '#5fe07a'); this.shake(0.9); this.hear('crack', e.x, e.z); this.hear('roar', e.x, e.z); this.hud.banner(x.name, `Was inside ${e.name} all along`);
+  }
   /** The two halves of a Two-for-One go on alone. */
   split(e: Enemy) { for (const s of [-1, 1]) { const at = { x: e.x + Math.cos(e.yaw) * s * 0.7, z: e.z - Math.sin(e.yaw) * s * 0.7 }; this.push(at, 0.4); this.enemies.push(new Enemy(this, 'Imp', e.level, e.room, e.room.spawns[0]).place(at.x, at.z, e.yaw)); } this.hear('spawn', e.x, e.z); }
   /** A Short Fuse goes off: bad for everybody around, other mutants first. */
@@ -366,7 +371,7 @@ export class Raid {
   }
   private freezeAll(r: number, seconds: number, damage: number) {
     const p = this.player, at = { x: p.x, y: 1, z: p.z }; sound.play('frost'); this.shake(0.3); this.fx.shell(at, 0.5, r, 0.7, '#5fd4ff', 2.2); for (let i = 0; i < 26; i++) { const a = i / 26 * 6.28; this.fx.add({ at, vel: { x: Math.cos(a) * 13, y: 1, z: Math.sin(a) * 13 }, drag: 1.2, g: 3, size: 0.16, end: 0.03, life: 0.8, sprite: 'shard', color: '#bff0ff', glow: 1.5, spin: 5 }); }
-    for (const e of this.enemies) if (!e.dead && Math.hypot(e.x - p.x, e.z - p.z) < r) { e.freeze = seconds * (e.role === 'Boss' ? 0.4 : 1); if (damage) this.report(e, e.hurt(damage, { x: 0, z: 0 }, false, true), false); }
+    for (const e of this.enemies) if (!e.dead && !e.away && Math.hypot(e.x - p.x, e.z - p.z) < r) { e.freeze = seconds * (e.role === 'Boss' ? 0.4 : 1); if (damage) this.report(e, e.hurt(damage, { x: 0, z: 0 }, false, true), false); }
   }
   /** How close to death it feels, 0 to 1. A kill or a heal brings the colour back for a moment. */
   dying = 0; private relief = 0; private pulse = 0;
@@ -413,7 +418,7 @@ export class Raid {
   }
   /** A blast that does not care whose side anybody is on: `share` is the part of a mutant's health it takes. */
   private wreck(at: THREE.Vector3, r: number, share: number, skip: Prop | null, harm = 0.6) {
-    noise(this, at.x, at.z, T.patrol.blast); for (const e of this.enemies) { if (e.dead) continue; const dx = e.x - at.x, dz = e.z - at.z, d = Math.hypot(dx, dz); if (d > r + e.radius) continue; const l = Math.max(0.2, d), k = e.role === 'Boss' ? 0.12 : 1; this.report(e, e.hurt(e.maxHp * share * k * (1 - d / r * 0.4) / (1 - e.dr), { x: dx / l * 2.4, z: dz / l * 2.4 }, false, true), false); if (!e.dead) { e.burn = 2.5; e.burnDps = e.maxHp * 0.12 * k; } }
+    noise(this, at.x, at.z, T.patrol.blast); for (const e of this.enemies) { if (e.dead || e.away) continue; const dx = e.x - at.x, dz = e.z - at.z, d = Math.hypot(dx, dz); if (d > r + e.radius) continue; const l = Math.max(0.2, d), k = e.role === 'Boss' ? 0.12 : 1; this.report(e, e.hurt(e.maxHp * share * k * (1 - d / r * 0.4) / (1 - e.dr), { x: dx / l * 2.4, z: dz / l * 2.4 }, false, true), false); if (!e.dead) { e.burn = 2.5; e.burnDps = e.maxHp * 0.12 * k; } }
     for (const q of this.props) if (q !== skip && !q.dead && Math.hypot(q.at.x - at.x, q.at.z - at.z) < r) { if (q.kind === 'barrel') q.fuse = q.fuse < 0 ? 0.1 + Math.random() * 0.12 : q.fuse; else this.strike(q, q.maxHp * 0.4); }
     const p = this.player, d = Math.hypot(p.x - at.x, p.z - at.z); if (d < r * 0.85) this.hurtPlayer(p.maxHp * harm * (1 - d / r * 0.5), this.spec.level * 10, at.x, at.z);
   }
@@ -470,7 +475,7 @@ export class Raid {
   /** Thumbs are less exact than a mouse. While firing or aiming, the view leans towards the mutant next to the crosshair, and swipes slow down over it. Returns that slowdown. */
   private assist(dt: number) {
     const p = this.player, i = this.input, held = i.buttons.has(0) || i.buttons.has(2), auto = !!this.s.settings.autoFire, help = this.s.settings.aimAssist ?? true, o = this.camera.position, to = new THREE.Vector3(); let best = held || auto ? 0.24 : 0.12, yaw = 0, pitch = 0, on = false, found: unknown = null;
-    const marks = [...this.enemies.filter(e => !e.dead).map(e => ({ of: e as object, x: e.x, y: e.top * 0.78, z: e.z, r: 0.6, up: e.top * 0.42, down: e.top * 0.7 })), ...this.props.filter(q => !q.dead && q.kind === 'cooler').map(q => ({ of: q as object, x: q.at.x, y: q.at.y, z: q.at.z, r: 1.2, up: 0.8, down: 0.8 }))];
+    const marks = [...this.enemies.filter(e => !e.dead && !e.away).map(e => ({ of: e as object, x: e.x, y: e.top * 0.78, z: e.z, r: 0.6, up: e.top * 0.42, down: e.top * 0.7 })), ...this.props.filter(q => !q.dead && q.kind === 'cooler').map(q => ({ of: q as object, x: q.at.x, y: q.at.y, z: q.at.z, r: 1.2, up: 0.8, down: 0.8 }))];
     for (const e of marks) {
       to.set(e.x - o.x, e.y - o.y, e.z - o.z); const d = to.length(), turn = Math.atan2(to.x, to.z) - p.yaw, a = Math.atan2(Math.sin(turn), Math.cos(turn)), b = Math.atan2(to.y, Math.hypot(to.x, to.z)) - p.pitch, wide = Math.atan(e.r * 0.7 / d), over = b < 0 ? Math.max(0, -b - Math.atan(e.up / d)) : Math.max(0, b - Math.atan(e.down / d)), miss = Math.hypot(Math.max(0, Math.abs(a) - wide), over), off = miss * (e.of === this.mark ? 0.6 : 1); // what the crosshair is on keeps it, however near something else runs past
       if (d > 45 || off > best || (off === best && e.of !== this.mark) || Math.cos(turn) < 0) continue; const dir = to.divideScalar(d), from = o.clone().addScaledVector(dir, this.camDist + 0.2); if (rayWorld(from, dir, d - this.camDist, this.solids) < d - this.camDist - e.r) continue; best = off; yaw = a; pitch = b; on = miss === 0; found = e.of;
@@ -528,12 +533,12 @@ export class Raid {
   private propAt(o: THREE.Vector3, d: THREE.Vector3, max: number) { let best: Prop | null = null, t = max; for (const q of this.props) { const x = q.hit(o, d); if (x < t) { t = x; best = q; } } return best && { q: best, t }; }
   /** Where a bouncing bullet goes from here: the nearest mutant it can reach. */
   private bounce(from: THREE.Vector3, skip: Enemy | null) {
-    let best: Enemy | null = null, near = 16, at = from; for (const e of this.enemies) { if (e.dead || e === skip) continue; const to = new THREE.Vector3(e.x, e.top * 0.7, e.z), d = to.clone().sub(from), l = d.length(); if (l < near && rayWorld(from, d.divideScalar(l), l, this.solids) >= l - 0.05) { near = l; best = e; at = to; } } return best && { e: best, at };
+    let best: Enemy | null = null, near = 16, at = from; for (const e of this.enemies) { if (e.dead || e.away || e === skip) continue; const to = new THREE.Vector3(e.x, e.top * 0.7, e.z), d = to.clone().sub(from), l = d.length(); if (l < near && rayWorld(from, d.divideScalar(l), l, this.solids) >= l - 0.05) { near = l; best = e; at = to; } } return best && { e: best, at };
   }
   private eye() { const p = this.player; if (this.first > 0.9) return this.camera.position.clone(); return new THREE.Vector3(p.x - Math.cos(p.yaw) * 0.3, p.feet + THREE.MathUtils.lerp(1.52 - p.crouch * 0.52, 0.42 + p.lift, p.lay), p.z + Math.sin(p.yaw) * 0.3); }
   private hitEnemy(o: THREE.Vector3, d: THREE.Vector3, max: number) {
     let best: Enemy | null = null, dist = max, head = false; const h = new THREE.Vector3();
-    for (const e of this.enemies) { if (e.dead) continue; const b = rayCapsule(o, d, e.x, e.z, 0, e.top, e.radius), a = raySphere(o, d, e.headAt(h), 0.21 * e.scale), t = Math.min(a, b); if (t < dist) { dist = t; best = e; head = a <= b + 0.25; } }
+    for (const e of this.enemies) { if (e.dead || e.away) continue; const b = rayCapsule(o, d, e.x, e.z, 0, e.top, e.radius), a = raySphere(o, d, e.headAt(h), 0.21 * e.scale), t = Math.min(a, b); if (t < dist) { dist = t; best = e; head = a <= b + 0.25; } }
     return { e: best, dist, head };
   }
   /** What the crosshair is on. Starts beside the player, at the spot the camera turns around, so nothing behind the hero is hit; that spot is never inside a wall. */
@@ -566,7 +571,7 @@ export class Raid {
     if (!d) { if (!e.dead) { this.hear('ping', e.x, e.z); if (this.time - this.blockedAt > 0.7) { this.blockedAt = this.time; this.hud.number(new THREE.Vector3(e.x, e.height + 0.15, e.z), 'Blocked', false); } } return; }
     this.hud.number(new THREE.Vector3(e.x, e.height + 0.15, e.z), Math.max(1, Math.round(d)), head); this.hud.mark(e.dead ? 'kill' : head ? 'head' : 'hit'); if (!e.dead) sound.play(head ? 'head' : 'hit'); }
   private blockedAt = -9;
-  blast(at: THREE.Vector3, r: number, damage: number, skip: Enemy | null = null) { noise(this, at.x, at.z, T.patrol.blast); for (const q of this.props) if (!q.dead && Math.hypot(q.at.x - at.x, q.at.z - at.z) < r + q.r) this.strike(q, damage, true); for (const e of this.enemies) { if (e.dead || e === skip) continue; const dx = e.x - at.x, dz = e.z - at.z, d = Math.hypot(dx, dz) - e.radius; if (d < r) this.report(e, e.hurt(damage * (1 - Math.max(0, d) / r * 0.5), { x: dx, z: dz }, false, true), false); } }
+  blast(at: THREE.Vector3, r: number, damage: number, skip: Enemy | null = null) { noise(this, at.x, at.z, T.patrol.blast); for (const q of this.props) if (!q.dead && Math.hypot(q.at.x - at.x, q.at.z - at.z) < r + q.r) this.strike(q, damage, true); for (const e of this.enemies) { if (e.dead || e.away || e === skip) continue; const dx = e.x - at.x, dz = e.z - at.z, d = Math.hypot(dx, dz) - e.radius; if (d < r) this.report(e, e.hurt(damage * (1 - Math.max(0, d) / r * 0.5), { x: dx, z: dz }, false, true), false); } }
 
   private useSkill(id: SkillId) {
     const k = this.skills.find(x => x.id === id), p = this.player; if (!k) { sound.play('no'); return; }
@@ -592,7 +597,7 @@ export class Raid {
   private updateGadgets(dt: number) {
     if (this.shield && !this.shield.update(dt)) { this.scene.remove(this.shield.group); this.shield = null; }
     this.mines = this.mines.filter(m => {
-      let on = m.update(dt); if (m.armed && this.enemies.some(e => !e.dead && Math.hypot(e.x - m.at.x, e.z - m.at.z) < S.mineTrigger + e.radius)) on = false;
+      let on = m.update(dt); if (m.armed && this.enemies.some(e => !e.dead && !e.away && Math.hypot(e.x - m.at.x, e.z - m.at.z) < S.mineTrigger + e.radius)) on = false;
       if (!on) { this.scene.remove(m.mesh); this.fx.explode(m.at, 2); this.shake(0.35); this.hear('boom', m.at.x, m.at.z); this.blast(m.at, S.mineRadius, m.damage); } return on;
     });
   }

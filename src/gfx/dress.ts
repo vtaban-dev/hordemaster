@@ -146,11 +146,11 @@ const bolt = (k: Kit, x: number, z: number) => k.cyl(0.032, 0.012, { color: '#39
 export function scrawl(k: Kit, t: Look, rand: Rng, hang: Hang) {
   for (const s of [-1, 1]) { const m = Math.floor(rand() * 4), x = s * 7.12, y = 2.3; k.box(0.5, 0.74, 0.02, { color: m % 2 ? '#f0e2bc' : '#ffcf5a', gloss: 0.05, at: [x, y, 0.6], rot: [0, 0, (rand() - 0.5) * 0.16] }, 0.005); hang(poster(0.46, m % 2 ? '#a8261e' : '#1d2136', m), x, y, 0.63); }
 }
-/** A walkway over a wall with rails, brackets, a ladder and forgotten cargo. */
+/** A walkway over a wall with rails, brackets and forgotten cargo. No way up: nobody gets there, so nothing may look as if they could. */
 export function gantry(k: Kit, t: Look, rand: Rng) {
   const y = 5.55, w = 12.6; k.box(w, 0.14, 1.5, { color: '#39415f', panel: 1, gloss: 0.8, at: [0, y, 1.15] }, 0.04); for (const z of [0.42, 1.9]) k.box(w, 0.26, 0.12, { color: t.paint, at: [0, y, z] }, 0.03);
   for (let i = 0; i <= 8; i++) { const x = -w / 2 + 0.1 + i * (w - 0.2) / 8; k.pipe([x, y, 1.86], [x, y + 1.05, 1.86], 0.045, { color: GREY, gloss: 1 }); if (i % 2 === 0) { k.pipe([x, y - 0.05, 1.8], [x, y - 1.15, 0.3], 0.07, { color: t.trim }); k.box(0.3, 0.4, 0.2, { color: t.trim, at: [x, y - 1.15, 0.28] }, 0.05); } }
-  for (const h of [0.55, 1.05]) k.pipe([-w / 2, y + h, 1.86], [w / 2, y + h, 1.86], 0.05, { color: h > 1 ? t.paint : GREY, gloss: 1 }); const lx = pick(rand, [-1, 1]) * 4.05; for (const s of [-1, 1]) k.pipe([lx + s * 0.25, 0.1, 1.98], [lx + s * 0.25, y + 1, 1.98], 0.045, { color: t.paint, gloss: 1 }); for (let i = 0; i < 15; i++) k.pipe([lx - 0.25, 0.4 + i * 0.36, 1.98], [lx + 0.25, 0.4 + i * 0.36, 1.98], 0.03, { color: GREY });
+  for (const h of [0.55, 1.05]) k.pipe([-w / 2, y + h, 1.86], [w / 2, y + h, 1.86], 0.05, { color: h > 1 ? t.paint : GREY, gloss: 1 }); const lx = pick(rand, [-1, 1]) * 4.05;
   k.push([-lx * 0.7, y + 0.07, 1.05]); clutter(k, t, rand); k.pop(); barrel(k, -lx * 0.2, 1, t.paint, y + 0.07); for (let i = 0; i < 3; i++) k.box(0.5, 0.06, 0.05, { color: t.light, glow: 1.5, at: [-4 + i * 4, y - 0.12, 1.2] }, 0.01); cable(k, [-w / 2, y, 1.95], [-w / 6, y, 1.95], 0.7, 0.04, RUBBER); cable(k, [w / 6, y, 1.95], [w / 2, y, 1.95], 0.5, 0.04, RUBBER);
 }
 /** Crane hooks with cargo, over the lanes but out of reach. */
