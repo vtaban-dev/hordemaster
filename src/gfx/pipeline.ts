@@ -152,13 +152,13 @@ export class Pipeline {
         tColor: { value: null }, tBloom: { value: null }, tInfo: { value: null }, uPx: { value: new THREE.Vector2() }, uTime: { value: 0 },
         uFog: { value: new THREE.Color('#223') }, uFogNear: { value: 20 }, uFogFar: { value: 90 }, uFogMax: { value: 0.8 },
         uSkyTop: { value: new THREE.Color('#1b2a55') }, uSkyLow: { value: new THREE.Color('#7fa0c8') },
-        /** 1 thins the ink on far figures; 0 keeps it bold on the models of the base and the map. */ uFine: { value: 1 }, /** 1 is a bright day over the map: soft coloured ink, light shadows, no dark corners. */ uAiry: { value: 0 }, uHurt: { value: 0 }, uFrost: { value: 0 }, uRage: { value: 0 }, uGrey: { value: 0 }, /** Near death, 0 to 1, and the heartbeat on top of it. */ uDying: { value: 0 }, uBeat: { value: 0 }, uLine: { value: 1.1 }, uClear: { value: 0 },
+        /** 1 thins the ink on far figures; 0 keeps it bold on the models of the base and the map. */ uFine: { value: 1 }, /** 1 is a bright day over the map: soft coloured ink, light shadows, no dark corners. */ uAiry: { value: 0 }, uHurt: { value: 0 }, uFrost: { value: 0 }, /** The lights are out, 0 to 1, but for the one over this spot, seen from the camera. */ uDark: { value: 0 }, uSpot: { value: new THREE.Vector3() }, uRage: { value: 0 }, uGrey: { value: 0 }, /** Near death, 0 to 1, and the heartbeat on top of it. */ uDying: { value: 0 }, uBeat: { value: 0 }, uLine: { value: 1.1 }, uClear: { value: 0 },
         tDepthful: { value: null }, uDepthful: { value: 1 }, uTan: { value: new THREE.Vector2(1, 1) }, uCam: { value: new THREE.Matrix3() }, uSun: { value: new THREE.Vector3(0.62, 0.34, 0.7).normalize() },
       },
       vertexShader: QUAD_VS,
       fragmentShader: `
-        uniform sampler2D tColor, tInfo, tBloom, tDepthful; uniform float uDepthful; uniform vec2 uTan; uniform mat3 uCam; uniform vec3 uSun; uniform vec2 uPx; uniform float uTime, uFogNear, uFogFar, uFogMax, uHurt, uFrost, uRage, uGrey, uDying, uBeat, uLine, uClear, uFine, uAiry;
-        uniform vec3 uFog, uSkyTop, uSkyLow; varying vec2 vUv;
+        uniform sampler2D tColor, tInfo, tBloom, tDepthful; uniform float uDepthful; uniform vec2 uTan; uniform mat3 uCam; uniform vec3 uSun; uniform vec2 uPx; uniform float uTime, uFogNear, uFogFar, uFogMax, uHurt, uFrost, uDark, uRage, uGrey, uDying, uBeat, uLine, uClear, uFine, uAiry;
+        uniform vec3 uFog, uSkyTop, uSkyLow, uSpot; varying vec2 vUv;
         float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
@@ -206,7 +206,11 @@ export class Pipeline {
           }
           col = mix(col, mix(vec3(0.012, 0.010, 0.022), col * 0.3, max(small * 0.75, uAiry)), edge * (1.0 - smoothstep(60.0, 160.0, near) * 0.6));
           if (g.w > 0.01) { vec3 d = normalize(uCam * vec3((vUv * 2.0 - 1.0) * uTan, -1.0)); vec3 fog = uFog + vec3(1.0, 0.55, 0.25) * pow(max(0.0, dot(d, uSun)), 5.0) * 0.35 * step(100.0, uFogFar); col = mix(col, fog, smoothstep(uFogNear, uFogFar, g.w) * uFogMax); }
-          col += texture2D(tBloom, vUv).rgb * 0.55;
+          if (uDark > 0.0) { // one lamp over the boss, a little sight right around the hero, and whatever glows by itself
+            vec3 at = uCam * vec3((vUv * 2.0 - 1.0) * uTan, -1.0) * g.w; float pool = g.w > 0.01 ? smoothstep(4.2, 1.4, length(at.xz - uSpot.xz)) : 0.0, own = g.w > 0.01 ? 0.3 * exp(-max(0.0, g.w - 2.5) * 0.3) : 0.0, glow = smoothstep(0.9, 2.0, max(c.r, max(c.g, c.b)));
+            col *= mix(vec3(1.0), max(vec3(1.15, 1.0, 0.78) * pool, vec3(max(max(own, glow * 0.8), 0.035))), uDark);
+          }
+          col += texture2D(tBloom, vUv).rgb * 0.55 * (1.0 - 0.5 * uDark);
           // grade
           col = 1.0 - exp(-col * 1.7);
           float l = dot(col, vec3(0.3, 0.59, 0.11));

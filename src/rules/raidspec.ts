@@ -42,6 +42,8 @@ function mix(waves: WaveUnit[][], known: number, first: boolean, r: () => number
   return waves.map((w, n) => {
     const grunt = w.find(u => u.role === 'Grunt'); if (!grunt || !kinds.length) return w;
     const picks = kinds.filter((_, i) => first && !n && i === kinds.length - 1 || r() < 0.42).slice(-2).slice(0, grunt.count - 1);
+    // behind a Doorman somebody patches him up, and it is a question whom to shoot first
+    if (known > 5 && picks.includes('Shield') && !w.some(u => u.role === 'Support') && grunt.count > picks.length + 1) return [...w.map(u => u === grunt ? { ...u, count: u.count - picks.length - 1 } : u), ...picks.map((role): WaveUnit => ({ role, level: grunt.level, count: 1 })), { role: 'Support', level: Math.max(1, grunt.level - 1), count: 1 }];
     return [...w.map(u => u === grunt ? { ...u, count: u.count - picks.length } : u), ...picks.map((role): WaveUnit => ({ role, level: grunt.level, count: 1 }))];
   });
 }
@@ -64,7 +66,7 @@ export function baseSpec(b: NpcBase, rival = false, roll = 0): RaidSpec {
     const own = plan[i - 1], mood = own?.mood, loot = roomLoot(type, b.level); if (mood) for (const k of Object.keys(loot) as (keyof Cost)[]) loot[k] = mood === 'yard' ? 0 : loot[k]! / 2; // a yard has no chest
     rooms.push({ type, q, r: s, links: i ? [{ side: (dir + 3) % 6, to: i - 1 }] : [], waves: !i ? [] : mood ? own.waves : mix(crowd(own.waves), known, i === arena, dice), loot, ...(!mood && type !== 'hq' && i && fights++ % 2 === 0 ? { goal: 'overload' as const } : {}), ...(mood ? { mood } : {}), ...(mood === 'maze' ? { path: pathOf(roll ? Math.floor(r() * 12) : Math.max(0, known) + ways++ * 5) } : {}) });
   });
-  const boss = rival ? rivalBoss(b.name) : isBossBase(b.name) ? BOSSES[b.faction] : CHAMPIONS[b.name], waves = rooms[rooms.length - 1].waves, last = waves[waves.length - 1];
+  const boss = rival ? rivalBoss(b.name, b.level) : isBossBase(b.name) ? BOSSES[b.faction] : CHAMPIONS[b.name], waves = rooms[rooms.length - 1].waves, last = waves[waves.length - 1];
   // the boss takes the place of half of the last crowd
   if (boss?.champ && last) waves[waves.length - 1] = [{ role: 'Boss', level: Math.max(...last.map(u => u.level)), count: 1 }, ...last.map(u => ({ ...u, count: Math.floor(u.count / 2) })).filter(u => u.count)];
   return { name: b.name, faction: b.faction, level: b.level, rooms, seed, drill: false, rival, ...(boss ? { boss } : {}) };

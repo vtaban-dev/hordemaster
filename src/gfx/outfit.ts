@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Champion } from '../rules/bosses';
+import { inkMaterial } from './ink';
 import { Kit } from './kit';
 
 const STEEL = '#8b97b4', INK = '#1a2034', GOLD = '#ffc02e', H = Math.PI / 2, ring = (n: number, f: (a: number, i: number) => void) => { for (let i = 0; i < n; i++) f(i / n * Math.PI * 2, i); };
@@ -40,4 +41,14 @@ export function dye(g: THREE.BufferGeometry, hue: number) {
   const key = g.uuid + hue; let out = dyed.get(key); if (out) return out;
   out = g.clone(); const a = out.attributes.color as THREE.BufferAttribute; for (let i = 0; i < a.count; i++) { C.fromBufferAttribute(a, i).getHSL(hsl); C.setHSL((hsl.h + hue + 1) % 1, hsl.s, hsl.l); a.setXYZ(i, C.r, C.g, C.b); }
   dyed.set(key, out); return out;
+}
+
+/** The reactor every boss carries on the back: a round housing with two shutters, and a core that shows when they are open. */
+export function reactor(chest: THREE.Mesh) {
+  chest.geometry.computeBoundingBox(); const b = chest.geometry.boundingBox!, r = Math.min(0.2, (b.max.x - b.min.x) * 0.3), k = new Kit(), q = new Kit(), lid = new Kit();
+  k.geo(new THREE.TorusGeometry(r, r * 0.24, 8, 24), { color: '#3a4258', gloss: 0.9 }, true); k.cyl(r * 0.98, 0.05, { color: '#141826', at: [0, 0, 0.03], rot: [Math.PI / 2, 0, 0] }, 24); for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + 0.5; k.box(r * 0.3, r * 0.2, r * 0.3, { color: '#d98a3a', gloss: 0.9, at: [Math.cos(a) * r * 1.12, Math.sin(a) * r * 1.12, -0.01], rot: [0, 0, a] }, 0.008); }
+  q.geo(new THREE.SphereGeometry(r * 0.72, 18, 12), { color: '#ff8a1f', glow: 3 }, true); lid.geo(new THREE.CylinderGeometry(r * 0.95, r * 0.95, 0.035, 18, 1, false, 0, Math.PI).rotateX(Math.PI / 2), { color: '#8792b0', gloss: 0.9 }, true);
+  const g = new THREE.Group(), glow = new THREE.Mesh(q.build(), inkMaterial(false)), a = new THREE.Mesh(lid.build(), chest.material as THREE.Material), c = new THREE.Mesh(a.geometry, a.material); c.rotation.z = Math.PI; a.position.z = c.position.z = -0.03; glow.visible = false;
+  g.add(new THREE.Mesh(k.build(), chest.material as THREE.Material), glow, a, c); g.position.set(0, THREE.MathUtils.lerp(b.min.y, b.max.y, 0.55), b.min.z - 0.02); chest.add(g); let at = 0;
+  return { glow, open(on: boolean, dt: number, t: number) { at += ((on ? 1 : 0) - at) * (1 - Math.exp(-dt * 14)); glow.visible = at > 0.05; glow.scale.setScalar(at * (1.25 + Math.sin(t * 11) * 0.12)); a.position.x = r * 1.25 * at; c.position.x = -r * 1.25 * at; } };
 }

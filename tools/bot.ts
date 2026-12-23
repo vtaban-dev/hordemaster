@@ -42,7 +42,7 @@ export class Bot {
     }
     if (this.spot && raid.time - this.last0 > 9) this.spot = null; // nobody hides for ever
     if (this.spot) { if ((p.reload <= 0 && p.hp > p.maxHp * 0.6) || near(this.spot) < 0.8) this.spot = p.hp < p.maxHp * 0.5 && raid.time - this.last0 < 6 ? this.spot : null; else { go = this.walk(this.spot); } } else this.last0 = raid.time;
-    if (!go) go = this.errand(foes);
+    if (!go) go = this.errand(foes); go = this.tricks(go, foes, near);
     const q = seen.length ? undefined : this.cooler(); if (q && !go) { const c = raid.camera.position, dir = raid.camera.getWorldDirection(new THREE.Vector3()), dx = q.at.x - c.x, dz = q.at.z - c.z, wy = turn(Math.atan2(dir.x, dir.z), Math.atan2(dx, dz)); this.look(wy, Math.atan2(1.3 - c.y, Math.hypot(dx, dz)) - Math.asin(dir.y), dt); if (Math.abs(wy) < 0.08) input.buttons.add(0); }
     if (go) this.steer(go, !!t, dt);
     // a shot that is about to hit: sometimes seen in time
@@ -50,6 +50,18 @@ export class Bot {
     // guns: dry means the next one
     if (!raid.gun.ammo && !raid.gun.reserve) this.key('NextGun');
     if (raid.near && this.press < 0) { this.press = 0.5; const worst = Math.min(...raid.slots.filter(x => x).map(x => dps(x!.item))); if (dps(raid.near.item) > worst) { const n = raid.slots.findIndex(x => x && dps(x.item) === worst); if (raid.slot === n || raid.slots.filter(x => x).length < raid.holsters) this.key(USE); else this.key('NextGun'); } }
+  }
+  /** The bigger tricks of the bosses, about as well as somebody who has seen them once or twice. */
+  private tricks(go: { x: number; z: number } | null, foes: Enemy[], near: (e: { x: number; z: number }) => number) {
+    const { raid, hand: h } = this, p = raid.player, w = raid.powers, boss = foes.find(e => e.role === 'Boss'); if (raid.victim && this.press < 0) { this.press = 0.6; this.key(USE); }
+    const dazed = foes.find(e => e.dazed > 0 && near(e) < 8); if (dazed) go = this.walk(dazed);
+    if (boss && w) {
+      const d = near(boss), ring = w.ring; if (ring && !this.judged.has(ring)) { const off = Math.hypot(p.x - ring.x, p.z - ring.z) - ring.r; if (off < 2.2) { this.judged.add(ring); if (Math.random() < h.dodge + 0.4) this.key('Space'); } }
+      if (w.lines.length) { const n = w.lines.length, a0 = Math.atan2(w.lines[0].b.x - w.lines[0].a.x, w.lines[0].b.z - w.lines[0].a.z), a = Math.atan2(p.x - boss.x, p.z - boss.z), g = Math.PI * 2 / n, to = a0 + (Math.floor((a - a0) / g) + 0.5) * g, r = Math.max(6, d); go = { x: boss.x + Math.sin(to) * r, z: boss.z + Math.cos(to) * r }; }
+      else if (w.dome && d > 3.4) go = this.walk(boss);
+    }
+    if (boss && boss.exposed > 0.6 && !w?.lines.length) go = this.walk({ x: boss.x - Math.sin(boss.yaw) * 4, z: boss.z - Math.cos(boss.yaw) * 4 });
+    const hot = w?.hot; if (hot && Math.hypot(p.x - hot.x, p.z - hot.z) > hot.r - 1) go = this.walk({ x: hot.x + (p.x - hot.x) * 0.5, z: hot.z + (p.z - hot.z) * 0.5 }); return go;
   }
   private cooler(): Prop | undefined { const p = this.raid.player; return this.raid.props.filter(q => q.kind === 'cooler' && !q.dead).sort((a, b) => Math.hypot(a.at.x - p.x, a.at.z - p.z) - Math.hypot(b.at.x - p.x, b.at.z - p.z))[0]; }
   private last0 = 0;

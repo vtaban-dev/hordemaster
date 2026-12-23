@@ -8,6 +8,8 @@ export const SFX = {
   fuse: [2, 0.48, 0.14], zap: [2, 0.62, 0.24],   boom: [4, 1.05, 0.27], slam: [3, 0.9, 0.24], throw: [3, 0.42, 0.07], dodge: [4, 0.42, 0.06], frost: [3, 0.72, 0.27], fire: [4, 0.72, 0.21], heal: [2, 0.42, 0.24], rage: [2, 0.8, 0.21], shield: [4, 0.62, 0.21],
   /* what bosses do: into the ground, out of it, from here to there at once, and a shell that breaks open */
   dig: [4, 0.8, 0.22], erupt: [3, 1, 0.27], warp: [4, 0.6, 0.27], crack: [4, 1, 0.24],
+  /* and the powers of the later ones: a wave of ice and the hero thawing out of it, twenty rockets at once, the power failing, the reactor on the back opening, and the blow that finishes a dazed mutant */
+  icewave: [2, 1, 0.27], thaw: [2, 1.1, 0.12], volley: [2, 1, 0.27], lights: [2, 1.5, 0.3], vent: [2, 0.6, 0.21], finish: [2, 0.95, 0.15],
   /* the ship and the doors */
   splash: [4, 0.6, 0.24], whoosh: [3, 0.7, 0.24], touchdown: [3, 0.95, 0.24], ramp: [2, 0.72, 0.21], rampup: [1, 0.72, 0.21], ignite: [2, 0.9, 0.27], gate: [3, 0.85, 0.3], lock: [3, 0.55, 0.21], door: [3, 0.52, 0.21], clank: [3, 0.36, 0.15], step: [4, 0.25, 0.08], alarm: [1, 0.34, 0.36], beam: [2, 0.6, 0.27],
   /* loot and menus */
