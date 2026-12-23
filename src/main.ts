@@ -84,15 +84,15 @@ function home() { raid?.dispose(); raid = null; convoy?.dispose(); convoy = null
 /** Every raid finds its base laid out anew. */
 const newMap = () => 1 + Math.floor(Math.random() * 1e9);
 function attack(spec: RaidSpec) {
-  void input.lock(); if (atHome(spec)) { land(spec); return; } const how = approach(spec); if (how === 'buggy') { drive(spec, how); return; }
+  void input.lock(); if (atHome(spec)) { land(spec); return; } const how = approach(spec); if (how === 'buggy' || how === 'boat') { drive(spec, how); return; }
   screen = 'leave'; overlay = ''; open = ''; stage?.dispose(); stage = null; started = true; save(); sound.playMusic('raid'); const w = s.weapons.find(x => s.equipped.includes(x.uid))!, d = leaving = new Departure(pipe, lookOf(s), w.alias, w.rarity);
   bars('Leaving base', `Next stop: ${spec.name}`); draw();
   d.onEnd = skipped => { d.onEnd = () => undefined; cine.className = 'cine out'; setTimeout(() => { d.dispose(); leaving = null; cine.hidden = true; if (how) { drive(spec, how); return; } land(spec); if (skipped) raid!.skip(); }, 460); };
 }
-/** Behind the gun, on the way to them. The buggy drives right up to the gate, the ship still has to land. */
+/** Behind the gun, on the way to them. The buggy and the boat go right up to the gate, the ship still has to land. */
 function drive(spec: RaidSpec, how: Approach) {
   screen = 'drive'; overlay = ''; open = ''; paused = false; stage?.dispose(); stage = null; started = true; save(); input.release(); input.active = true; const c = convoy = new Convoy(pipe, input, hud, s, spec, how); draw(); if (!input.captured) void input.lock();
-  c.onEnd = a => { cine.className = 'cine out'; cine.innerHTML = '<i></i>'; cine.hidden = false; setTimeout(() => { if (convoy !== c) return; c.dispose(); convoy = null; cine.hidden = true; land(spec); if (how === 'buggy') raid!.skip(); raid!.arrive(a); }, 460); };
+  c.onEnd = a => { cine.className = 'cine out'; cine.innerHTML = '<i></i>'; cine.hidden = false; setTimeout(() => { if (convoy !== c) return; c.dispose(); convoy = null; cine.hidden = true; land(spec); if (how !== 'gunship') raid!.skip(); raid!.arrive(a); }, 460); };
 }
 /** Letterbox for the scenes without controls. */
 function bars(name: string, sub: string) { cine.className = 'cine'; cine.innerHTML = `<i></i><h2>${name}</h2><p>${sub}</p><span>${touch ? 'Tap' : 'Any key'} to skip</span>`; cine.hidden = false; }

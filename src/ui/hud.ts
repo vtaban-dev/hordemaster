@@ -66,7 +66,7 @@ export class Hud {
   toast(t: string, kind: 'warn' | 'good', seconds = 2.4) { const e = this.$.toast; e.textContent = t; e.className = `toast on ${kind}`; this.toastT = seconds; }
   /** Film bars and nothing else on the screen. */
   /** Only the crosshair and, on a phone, the buttons of a gun on wheels (raid/convoy.ts). */
-  gunner(on: boolean) { this.el.hidden = !on; this.el.classList.remove('scoped', 'aiming', 'blind', 'hot'); this.el.classList.toggle('gunner', on); this.fade(false, 0.5); }
+  gunner(on: boolean) { this.el.hidden = !on; this.el.classList.remove('scoped', 'aiming', 'blind', 'hot', 'reloading'); this.el.classList.toggle('gunner', on); this.fade(false, 0.5); }
   finale(on: boolean) { this.el.classList.toggle('finale', on); }
   fight(on: boolean) { this.el.classList.toggle('fight', on); }
   fade(on: boolean, s: number) { const f = this.$.fade; f.style.transition = 'none'; f.style.opacity = on ? '0' : '1'; void f.offsetWidth; f.style.transition = `opacity ${s}s ease-in`; f.style.opacity = on ? '1' : '0'; }

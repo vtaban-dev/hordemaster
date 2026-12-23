@@ -5,12 +5,8 @@ import type { Faction } from './factions';
 import { inkMaterial } from './ink';
 import { Kit } from './kit';
 import { rampart, tower } from './outdoors';
-
-/** The road comes in stretches this long, and every one can be another kind of place. */
-const PERIOD = 160, K = Math.PI * 2 / PERIOD, STEP = 5, ROWS = PERIOD / STEP;
-/** Where the middle of the road is, that many metres down the canyon, and which way it points there. */
-export const roadAt = (z: number) => Math.sin(z * K) * 7 + Math.sin(z * K * 2 + 1) * 2.4;
-export const roadYaw = (z: number) => Math.atan(Math.cos(z * K) * 7 * K + Math.cos(z * K * 2 + 1) * 4.8 * K);
+import { chance, K, PERIOD, roadAt, roadYaw, ROWS, spot, STEP } from './road';
+import { seaRoute, seaStretch, type SeaPlace } from './sea';
 
 /** The kinds of places a road can lead through. */
 export type Place = 'canyon' | 'arch' | 'gorge' | 'works' | 'cave' | 'plain';
@@ -26,7 +22,6 @@ const PROFILES: Record<Place, Profile> = {
 };
 /** Rows it takes a place to become what it is: a gorge and a cave start at a cliff, open land spreads out slowly. */
 const ENTER: Record<Place, number> = { canyon: 1, arch: 1, gorge: 1, cave: 1, works: 4, plain: 5 };
-const chance = (i: number, j: number, s: number) => { const x = Math.sin((i % ROWS) * 127.1 + j * 311.7 + s * 74.7) * 43758.5; return x - Math.floor(x); };
 /** How much a row belongs to its place; at both ends every stretch is a canyon, so any two fit together. */
 const own = (row: number, place: Place) => THREE.MathUtils.smoothstep(Math.min(row, ROWS - row), 1, 1 + ENTER[place]);
 /** A point of the land: `row` along it, column `j` of the cross-section, side `s`. */
@@ -48,8 +43,7 @@ function stretch(f: Faction, place: Place) {
   // the road: a dark strip with worn edges and a broken line
   const strip = (from: number, to: number, y: number, color: string, on = (_: number) => true) => { const q: [number, number, number][][] = []; for (let i = 0; i < ROWS * 2; i++) if (on(i)) { const z = i * STEP / 2, y1 = z + STEP / 2, a = roadAt(z), b = roadAt(y1); q.push([[a + from, y, z], [b + from, y, y1], [a + to, y, z], [b + to, y, y1]]); } sheet(color, q, 0.2); };
   strip(-5, 5, 0.05, land.dune[1]); strip(-4, 4, 0.09, '#4a4650'); strip(-0.13, 0.13, 0.12, '#ffd23c', i => i % 4 < 2); strip(-3.8, -3.6, 0.12, '#e8e2d2'); strip(3.6, 3.8, 0.12, '#e8e2d2');
-  const spot = (z: number, out: number, y = 0): [number, number, number] => [roadAt(z) + out, y, z];
-  if (place !== 'gorge') for (let i = 0; i < 46; i++) { const z = r() * PERIOD, s = r() < 0.5 ? 1 : -1, out = s * (6.5 + r() * 8), size = 0.25 + r() * r() * 1.6; if (i % 3) k.geo(new THREE.IcosahedronGeometry(size, 0), { color: land.rock[i % 3], at: spot(z, out, size * 0.2), rot: [r() * 3, r() * 3, 0], scale: [1.3, 0.8, 1] }, true); else for (let j = 0; j < 6; j++) { const b = j * 1.05, l = 0.6 + r() * 0.7, [x, , pz] = spot(z, out); k.cone(0.08, l, { color: land.plant[j % 2], at: [x + Math.cos(b) * 0.3, l * 0.42, pz + Math.sin(b) * 0.3], rot: [Math.sin(b) * 0.6, 0, -Math.cos(b) * 0.6] }, 4); } }
+    if (place !== 'gorge') for (let i = 0; i < 46; i++) { const z = r() * PERIOD, s = r() < 0.5 ? 1 : -1, out = s * (6.5 + r() * 8), size = 0.25 + r() * r() * 1.6; if (i % 3) k.geo(new THREE.IcosahedronGeometry(size, 0), { color: land.rock[i % 3], at: spot(z, out, size * 0.2), rot: [r() * 3, r() * 3, 0], scale: [1.3, 0.8, 1] }, true); else for (let j = 0; j < 6; j++) { const b = j * 1.05, l = 0.6 + r() * 0.7, [x, , pz] = spot(z, out); k.cone(0.08, l, { color: land.plant[j % 2], at: [x + Math.cos(b) * 0.3, l * 0.42, pz + Math.sin(b) * 0.3], rot: [Math.sin(b) * 0.6, 0, -Math.cos(b) * 0.6] }, 4); } }
   // boulders and brush on the ledges
   if (rocky) for (let i = 0; i < 40; i++) { const z = r() * PERIOD, s = r() < 0.5 ? 1 : -1, high = i % 3 === 0, out = s * (high ? 29 + r() * 5 : 20 + r() * 3.5), y = high ? 17.8 : 8.6, size = 0.5 + r() * 1.5; if (i % 4) k.geo(new THREE.IcosahedronGeometry(size, 0), { color: land.rock[i % 3], at: spot(z, out, y + size * 0.2), rot: [r() * 3, r() * 3, 0], scale: [1.3, 0.9, 1] }, true); else for (let j = 0; j < 7; j++) { const b = j * 0.9, l = 1 + r() * 1.3, [x, , pz] = spot(z, out); k.cone(0.13, l, { color: land.plant[j % 2], at: [x + Math.cos(b) * 0.5, y + l * 0.4, pz + Math.sin(b) * 0.5], rot: [Math.sin(b) * 0.6, 0, -Math.cos(b) * 0.6] }, 4); } }
   // posts with lamps along the road, a pipeline on one side, poles with cables on the other
@@ -97,14 +91,19 @@ export function routeOf(n: number, count: number): Place[] {
 
 /** The way to a rival's base: one place after another, until the walls of that base close the road. */
 export class Canyon {
-  readonly group = new THREE.Group(); private pool = new Map<Place, THREE.Mesh[]>(); private route: Place[]; private horizon: THREE.Mesh; private leaves: THREE.Mesh[] = [];
-  constructor(private f: Faction, private end: number, n: number) {
+  readonly group = new THREE.Group(); private pool = new Map<Place | SeaPlace, THREE.Mesh[]>(); private route: (Place | SeaPlace)[]; private horizon: THREE.Mesh; private leaves: THREE.Mesh[] = [];
+  constructor(private f: Faction, private end: number, n: number, /** By water: another coast, and a harbour at the end of it. */ sea = false) {
     const mat = inkMaterial(true), put = (g: THREE.BufferGeometry, to: THREE.Object3D = this.group) => { const m = new THREE.Mesh(g, mat); m.receiveShadow = true; to.add(m); return m; };
-    this.route = routeOf(n, Math.floor(end / PERIOD) + 1); for (const p of new Set(this.route)) { const g = stretch(f, p); this.pool.set(p, [0, 1, 2].map(() => { const m = put(g); m.frustumCulled = false; return m; })); }
+    const count = Math.floor(end / PERIOD) + 1; this.route = sea ? seaRoute(n, count) : routeOf(n, count); for (const p of new Set(this.route)) { const g = sea ? seaStretch(f, p as SeaPlace) : stretch(f, p as Place); this.pool.set(p, [0, 1, 2].map(() => { const m = put(g); m.frustumCulled = false; return m; })); }
     const k = new Kit(); for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283, h = 44 + (i * 37 % 30); k.tube([[-4, 46, 32], [h * 0.55, 25, 16], [h, 5, 4]], { color: f.land.hill[i % 2], at: [Math.cos(a) * 250, 0, Math.sin(a) * 250], rot: [0, -a + Math.PI / 2, 0] }, 7, false); } this.horizon = put(k.build());
     // the end of the road
     const w = new Kit(), gate = new THREE.Group(), both = (fn: (s: number) => void) => { fn(1); fn(-1); };
     both(s => { rampart(w, s > 0 ? [40, 0] : [-7, 0], s > 0 ? [7, 0] : [-40, 0], 9, 1); w.box(3.4, 13, 4.4, { color: f.wall, panel: 1, at: [s * 7.4, 6.5, 0] }, 0.5, 0.85); w.box(3.7, 0.9, 4.7, { color: f.paint, at: [s * 7.4, 3, 0] }, 0.2); w.box(0.5, 2.6, 0.2, { color: f.accent, glow: 1.8, at: [s * 7.4, 8, -2.25] }, 0.08); }); tower(w, 23, 14, 1.1, 2); tower(w, -21, 16, 1.25, 1);
+    if (sea) { // the walls stand in the water; two piers with cranes follow the channel up to the way in
+      both(s => { w.box(34, 3, 3.4, { color: f.trim, panel: 1, at: [s * 24.5, -1.2, 0] }, 0.3); }); const q = new Kit(), wood = ['#8a6244', '#7a5539', '#966c4c'];
+      both(s => { for (let i = 0; i < 6; i++) { const z = end - 6 - i * 7; q.push([roadAt(z) + s * 14.5, 0, z], [0, roadYaw(z), 0]); for (let j = 0; j < 6; j++) q.box(5.6, 0.3, 1.1, { color: wood[(i + j) % 3], at: [0, 1.5, j * 1.18 - 2.95] }, 0.06); for (const o of [-2.4, 2.4]) { q.cyl(0.36, 5.2, { color: '#5a4032', at: [o, 0, 0] }, 8); if (o * s < 0) q.box(0.3, 0.3, 0.3, { color: '#ffc46a', glow: 2.2, at: [o, 2.8, 0] }, 0.08); } if (i % 2) q.box(2, 1.8, 2.8, { color: [f.paint, '#4a6a8e', '#8a4a32'][i % 3], panel: 1, at: [s * 1.2, 2.6, 0] }, 0.1);
+        if (i === (s > 0 ? 2 : 4)) { q.box(2.4, 1, 2.4, { color: '#262c42', at: [0, 2.1, 0] }, 0.2); q.pipe([0, 2, 0], [0, 15, 0], 0.6, { color: f.paint }, 0.45, 8); q.pipe([s * 5, 13, 0], [-s * 7, 17.5, 0], 0.42, { color: f.paint }, 0.28, 8); q.pipe([-s * 6.4, 17.2, 0], [-s * 6.4, 12.4, 0], 0.06, { color: '#1a1e2e' }, 0.06, 4); q.box(2, 1.8, 2, { color: '#4a6a8e', panel: 1, at: [-s * 6.4, 11.5, 0] }, 0.1); } q.pop(); } }); put(q.build());
+    }
     w.box(18.4, 3, 4, { color: f.trim, panel: 1, at: [0, 11.6, 0] }, 0.5); w.box(18.6, 0.4, 4.2, { color: f.paint, at: [0, 10.1, 0] }, 0.1); put(w.build(), gate).castShadow = true;
     const sign = label(f.sign, 1.7, '#fff4e0', 1.1); sign.position.set(0, 11.5, -2.1); sign.rotation.y = Math.PI; gate.add(sign);
     both(s => { const d = new Kit(); d.box(5.7, 10, 0.8, { color: f.wall, panel: 1, at: [0, 5, 0] }, 0.2); d.box(5.8, 1.1, 0.9, { color: f.paint, at: [0, 2.4, 0] }, 0.1); for (let i = 0; i < 4; i++) d.box(0.35, 1.2, 0.95, { color: f.trim, at: [-2.1 + i * 1.4, 2.4, 0], rot: [0, 0, 0.6] }, 0.05); const m = put(d.build(), gate); m.position.set(s * 2.9, 0, 0); this.leaves.push(m); });
@@ -112,13 +111,13 @@ export class Canyon {
   }
   /** Keeps the canyon around somebody `z` metres down the road. */
   update(z: number) {
-    const from = Math.floor((z - 70) / PERIOD), used = new Map<Place, number>(); for (let n = from; n < from + 4; n++) { const p = this.at(n), i = used.get(p) ?? 0; used.set(p, i + 1); const m = this.pool.get(p)![i]; if (m) m.position.z = n * PERIOD; }
+    const from = Math.floor((z - 70) / PERIOD), used = new Map<Place | SeaPlace, number>(); for (let n = from; n < from + 4; n++) { const p = this.at(n), i = used.get(p) ?? 0; used.set(p, i + 1); const m = this.pool.get(p)![i]; if (m) m.position.z = n * PERIOD; }
     for (const [p, list] of this.pool) list.forEach((m, i) => { m.visible = i < (used.get(p) ?? 0); });
     this.horizon.position.set(0, 0, z); const open = THREE.MathUtils.smoothstep(z, this.end - 95, this.end - 45); this.leaves.forEach((l, i) => { l.position.x = (i ? -1 : 1) * (2.9 + open * 5.4); });
   }
-  private at(n: number): Place { return this.route[THREE.MathUtils.clamp(n, 0, this.route.length - 1)]; }
+  private at(n: number): Place | SeaPlace { return this.route[THREE.MathUtils.clamp(n, 0, this.route.length - 1)]; }
   /** How high the land is beside the road, far enough from it for a lookout. */
-  ledge(z: number) { const n = Math.floor(z / PERIOD), row = (z - n * PERIOD) / STEP, p = this.at(n); return THREE.MathUtils.lerp(8.6, { canyon: 8.6, arch: 8.6, cave: 8.6, gorge: -31, works: 0.2, plain: 0.7 }[p], own(row, p)); }
+  ledge(z: number) { const n = Math.floor(z / PERIOD), row = (z - n * PERIOD) / STEP, p = this.at(n) as Place; return THREE.MathUtils.lerp(8.6, { canyon: 8.6, arch: 8.6, cave: 8.6, gorge: -31, works: 0.2, plain: 0.7 }[p], own(row, p)); }
   /** 1 is deep inside a cave. */
   dark(z: number) { const n = Math.floor(z / PERIOD), a = z - n * PERIOD; return this.at(n) === 'cave' ? THREE.MathUtils.smoothstep(Math.min(a, PERIOD - a), 4, 24) : 0; }
   get land() { return this.f.land; }

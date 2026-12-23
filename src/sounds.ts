@@ -7,12 +7,12 @@ export const SFX = {
   /* explosions and skills */
   fuse: [2, 0.48, 0.14], zap: [2, 0.62, 0.24],   boom: [4, 1.05, 0.27], slam: [3, 0.9, 0.24], throw: [3, 0.42, 0.07], dodge: [4, 0.42, 0.06], frost: [3, 0.72, 0.27], fire: [4, 0.72, 0.21], heal: [2, 0.42, 0.24], rage: [2, 0.8, 0.21], shield: [4, 0.62, 0.21],
   /* the ship and the doors */
-  whoosh: [3, 0.7, 0.24], touchdown: [3, 0.95, 0.24], ramp: [2, 0.72, 0.21], rampup: [1, 0.72, 0.21], ignite: [2, 0.9, 0.27], gate: [3, 0.85, 0.3], lock: [3, 0.55, 0.21], door: [3, 0.52, 0.21], clank: [3, 0.36, 0.15], step: [4, 0.25, 0.08], alarm: [1, 0.34, 0.36], beam: [2, 0.6, 0.27],
+  splash: [4, 0.6, 0.24], whoosh: [3, 0.7, 0.24], touchdown: [3, 0.95, 0.24], ramp: [2, 0.72, 0.21], rampup: [1, 0.72, 0.21], ignite: [2, 0.9, 0.27], gate: [3, 0.85, 0.3], lock: [3, 0.55, 0.21], door: [3, 0.52, 0.21], clank: [3, 0.36, 0.15], step: [4, 0.25, 0.08], alarm: [1, 0.34, 0.36], beam: [2, 0.6, 0.27],
   /* loot and menus */
   coin: [4, 0.16, 0.07], collect: [4, 0.34, 0.09], loot: [3, 0.4, 0.15], rare: [2, 0.55, 0.27], chest: [3, 0.6, 0.21], click: [2, 0.26, 0.02], ok: [2, 0.34, 0.07], no: [2, 0.36, 0.05], build: [3, 0.65, 0.15], tick: [1, 0.36, 0.06], level: [2, 0.72, 0.18], clear: [2, 0.7, 0.18], fail: [2, 0.65, 0.21],
 } satisfies Record<string, [takes: number, gain: number, wet: number]>;
 export type Sfx = keyof typeof SFX;
 
-/** Sounds that keep going, with the seconds after which they repeat. Each file has 0.1 s more at both ends, so no encoder gap falls inside the loop. The first two are the ship, then the buggy and the alarm; the last two are the music. */
-export const LOOPS = { rumble: 7, roar: 7, buggy: 8, siren: 8, wind: 13, room: 13, 'music-base': 60.46041, 'music-raid': 96 };
+/** Sounds that keep going, with the seconds after which they repeat. Each file has 0.1 s more at both ends, so no encoder gap falls inside the loop. The first two are the ship, then the buggy, the boat and the alarm; the last two are the music. */
+export const LOOPS = { rumble: 7, roar: 7, buggy: 8, boat: 7.8, siren: 8, wind: 13, room: 13, 'music-base': 60.46041, 'music-raid': 96 };
 export type Loop = keyof typeof LOOPS;

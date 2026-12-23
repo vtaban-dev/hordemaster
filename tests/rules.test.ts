@@ -83,7 +83,7 @@ test('a save survives a round trip and a broken save does not crash the game', (
 });
 
 test('the way in changes from base to base', () => {
-  expect(NPC_BASES.slice(0, 5).map(b => approach(baseSpec(b)))).toEqual([null, 'buggy', 'gunship', null, 'buggy']);
+  expect(NPC_BASES.slice(0, 5).map(b => approach(baseSpec(b)))).toEqual([null, 'buggy', 'gunship', 'boat', null]);
   expect(approach(playerSpec(eco.newGame(0)))).toBeNull();
 });
 test('the first guard is one step away at any time', () => {

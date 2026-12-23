@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { inkMaterial } from './ink';
-import { Kit } from './kit';
+import { Kit, type V3 } from './kit';
 
 const H = Math.PI / 2, DARK = '#262c42', STEEL = '#566080', GREY = '#8e99b8', RUBBER = '#1b1c26';
 export interface Coat { main: string; trim: string; light: string; hull: string }
@@ -91,3 +91,40 @@ export function turret(c: Coat) {
   for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; spin.pipe([Math.cos(a) * 0.105, Math.sin(a) * 0.105, 0.5], [Math.cos(a) * 0.105, Math.sin(a) * 0.105, 1.62], 0.036, { color: '#aab4cc', gloss: 1 }); } for (const q of [0.85, 1.5]) spin.cyl(0.165, 0.09, { color: q > 1 ? c.trim : DARK, gloss: 1, at: [0, 0, q], rot: [H, 0, 0] }, 12);
   const root = new THREE.Group(), turn = new THREE.Group(), tilt = new THREE.Group(), barrels = mesh(spin); root.add(mesh(ring), turn); turn.add(mesh(yoke), tilt); tilt.position.set(0, 1.2, z); tilt.add(mesh(gun), barrels); return { root, turn, tilt, barrels, tip: new THREE.Vector3(0, 0, 1.7) };
 }
+
+/* ---------- on the water ---------- */
+/** A hull from stern to bow: `w` half its width, `deck` how high it stands out of the water. */
+function hull(k: Kit, w: number, L: number, deck: number, color: string, keel: string) {
+  const ring = (z: number, a: number, up: number, low: number): V3[] => [[a * 0.45, low, z], [a * 0.86, 0.1, z], [a, up, z], [-a, up, z], [-a * 0.86, 0.1, z], [-a * 0.45, low, z]], at = (o: number, lift: number) => [ring(-L / 2, (w * 0.9 + o), deck + lift, -0.7), ring(-L * 0.2, w + o, deck + lift, -0.8), ring(L * 0.12, w * 0.96 + o, deck * 1.08 + lift, -0.7), ring(L * 0.34, w * 0.62 + o, deck * 1.22 + lift, -0.2), ring(L * 0.5, w * 0.1 + o, deck * 1.42 + lift, deck * 0.75)];
+  k.loft(at(0, 0), { color, panel: 1 }); k.loft(at(0.06, 0).map(r => r.map(([x, y, z]): V3 => [x, y > 0.5 ? y : Math.max(y, deck * 0.72 + (z / L + 0.5) * deck * 0.4), z])), { color: keel });
+}
+/** Two outboard motors at the stern. */
+const motors = (k: Kit, x: number, z: number, c: Coat) => both(s => { k.box(0.5, 0.75, 0.62, { color: c.main, panel: 0.7, at: [s * x, 1.4, z - 0.4] }, 0.14, 0.85); k.box(0.52, 0.12, 0.64, { color: c.trim, at: [s * x, 1.3, z - 0.4] }, 0.04); k.box(0.2, 1.3, 0.3, { color: DARK, at: [s * x, 0.5, z - 0.4] }, 0.05); });
+/** Something to stand the gun on, over a hull. The raiders' boats carry spikes and scrap plates. */
+export function gunboat(c: Coat, raider: boolean): Vehicle {
+  const k = new Kit(), tube = raider ? '#3a3038' : GREY; hull(k, 1.5, 7.4, 1.05, c.hull, c.main); k.box(2.3, 0.14, 4.2, { color: STEEL, panel: 1, at: [0, 1.1, -1.3] }, 0.04); k.box(1.9, 0.16, 1.7, { color: STEEL, panel: 1, at: [0, 1.38, -1.4] }, 0.05); k.box(1.8, 0.07, 0.12, { color: c.trim, at: [0, 1.47, -2.2] }, 0.02);
+  k.box(1.7, 0.55, 1.5, { color: c.main, panel: 1, at: [0, 1.42, 1.15], rot: [0.1, 0, 0] }, 0.18, [0.8, 0.86]); k.box(0.34, 0.1, 1.9, { color: c.trim, at: [0, 1.62, 1.6], rot: [0.02, 0, 0] }, 0.03); k.box(1.4, 0.46, 0.08, { color: '#ffb84a', glow: 0.7, at: [0, 1.86, 0.72], rot: [-0.55, 0, 0] }, 0.05); driver(k, 0, 1.2, -0.02, raider ? '#6fae4a' : '#8fc25c', raider ? '#7a4630' : c.trim); motors(k, 0.62, -3.6, c);
+  both(s => { k.pipe([s * 1.36, 1.1, 0.7], [s * 1.36, 1.72, 0.4], 0.05, { color: tube, gloss: 1 }); k.pipe([s * 1.36, 1.72, 0.4], [s * 1.36, 1.72, -3], 0.05, { color: tube, gloss: 1 }); for (const z of [-1.2, -3]) k.pipe([s * 1.36, 1.1, z], [s * 1.36, 1.72, z], 0.05, { color: tube, gloss: 1 }); k.box(0.12, 0.42, 2.4, { color: c.main, panel: 0.8, at: [s * 1.5, 1.2, -1.6] }, 0.05); k.cyl(0.12, 0.14, { color: c.light, glow: 2.2, at: [s * 0.5, 1.46, 2.5], rot: [H, 0, 0] }, 10); k.box(0.2, 0.1, 0.06, { color: '#ff3b2e', glow: 2.2, at: [s * 1.1, 1.24, -3.66] }, 0.02); });
+  if (raider) { for (let i = 0; i < 4; i++) both(s => k.cone(0.09, 0.6, { color: '#d8d2c4', gloss: 1, at: [s * (0.5 + i * 0.3), 1.42, 3.1 - i * 0.55], rot: [0.9, 0, s * -0.5] }, 6)); both(s => { k.box(0.1, 0.8, 1.4, { color: '#7a4630', panel: 1, at: [s * 1.62, 1.1, -0.4], rot: [0, 0, s * 0.14] }, 0.03); k.pipe([s * 0.9, 1.2, -3], [s * 0.9, 3.4, -3.3], 0.03, { color: DARK }); k.box(0.04, 0.5, 0.8, { color: c.trim, at: [s * 0.9, 3.1, -3.7], rot: [0.1, 0.1, 0] }, 0.01, [1, 0.6]); }); k.ball(0.26, { color: '#e6dcc0', at: [0, 1.6, 3.4] }, 10, 8); }
+  return assemble(k, [], 0, [0, 1.47, -1.3]);
+}
+/** A fire boat: a motor, a mad driver, and a load of dynamite. */
+export function fireboat(c: Coat): Vehicle {
+  const k = new Kit(); hull(k, 0.72, 3.8, 0.75, c.hull, c.main); k.box(0.9, 0.4, 1, { color: c.main, panel: 1, at: [0, 1, 0.75], rot: [0.2, 0, 0] }, 0.12, 0.8); driver(k, 0, 0.95, 0.1, '#b6d84a', '#e8302a'); motors(k, 0.3, -1.6, c); for (let i = -1; i < 2; i++) k.cone(0.1, 0.7, { color: '#d8d2c4', gloss: 1, at: [i * 0.24, 0.9, 2.05], rot: [H, 0, 0] }, 6);
+  for (let i = 0; i < 6; i++) k.cyl(0.17, 0.95, { color: '#e8302a', gloss: 1, at: [(i % 3 - 1) * 0.36, 1.1 + (i > 2 ? 0.34 : 0), -0.95], rot: [H, 0, 0] }, 9); k.box(1.2, 0.12, 0.16, { color: '#ffd23c', at: [0, 1.28, -0.95] }, 0.03); k.ball(0.18, { color: '#ff5a2a', glow: 2.6, at: [0, 1.72, -0.95] }, 8, 6); return assemble(k, [], 0, [0, 1.2, -0.6]);
+}
+/** The warship: a bridge, a rocket rack, and too much fuel at its stern. */
+export function warship(c: Coat): Vehicle {
+  const k = new Kit(); hull(k, 2.5, 13, 1.75, c.hull, c.main); k.box(3.9, 0.16, 8.4, { color: STEEL, panel: 1, at: [0, 1.82, -1.6] }, 0.05); k.box(3, 1.9, 2.4, { color: c.main, panel: 1, at: [0, 2.7, 2.3] }, 0.3, [0.82, 0.78]); k.box(2.2, 0.5, 0.2, { color: '#ffb84a', glow: 1.2, at: [0, 3.1, 3.36], rot: [-0.24, 0, 0] }, 0.08); k.box(2.2, 0.5, 1.7, { color: c.trim, panel: 0.6, at: [0, 3.8, 2.1] }, 0.12);
+  both(s => { k.box(0.22, 1.1, 6.4, { color: '#7a4630', panel: 1, at: [s * 2.3, 2.1, -2.2], rot: [0, 0, s * 0.1] }, 0.07); k.box(0.24, 0.26, 6, { color: c.trim, at: [s * 2.36, 2.3, -2.2], rot: [0, 0, s * 0.1] }, 0.05); for (let i = 0; i < 6; i++) k.cone(0.11, 0.6, { color: '#d8d2c4', at: [s * 2.7, 2, -5 + i * 1.1], rot: [0, 0, s * -H] }, 6); for (let i = 0; i < 3; i++) k.cone(0.16, 1, { color: '#d8d2c4', gloss: 1, at: [s * (0.5 + i * 0.5), 2.3, 6 - i * 0.9], rot: [1, 0, s * -0.4] }, 6);
+    k.cyl(0.68, 2.6, { color: '#c8342a', panel: 0.6, gloss: 1, at: [s * 0.76, 2.55, -3.9], rot: [H, 0, 0] }, 14); for (const z of [-4.8, -3.9, -3]) k.cyl(0.72, 0.16, { color: '#ffd23c', at: [s * 0.76, 2.55, z], rot: [H, 0, 0] }, 14); k.cyl(0.36, 0.1, { color: '#ff7a1e', glow: 2.2, at: [s * 0.76, 2.55, -5.24], rot: [H, 0, 0] }, 12); k.box(0.3, 0.3, 0.1, { color: '#ff3b2e', glow: 2.4, at: [s * 1.7, 1.5, -6.54] }, 0.04); });
+  k.push([0, 3.9, -0.6], [0.22, 0, 0]); k.box(2.2, 0.95, 1.7, { color: c.hull, panel: 1 }, 0.12); for (let x = -1; x < 2; x++) for (const y of [-0.22, 0.22]) { k.cyl(0.18, 0.2, { color: DARK, at: [x * 0.62, y, -0.86], rot: [H, 0, 0] }, 10); k.cyl(0.11, 0.24, { color: '#ff5a2a', glow: 1.6, at: [x * 0.62, y, -0.86], rot: [H, 0, 0] }, 8); } k.pop(); k.cyl(0.55, 1.5, { color: DARK, at: [0, 2.8, -0.6] }, 10);
+  k.pipe([0, 3.9, 1.8], [0, 7.6, 1.6], 0.07, { color: DARK }); k.box(0.05, 1.2, 2, { color: c.trim, at: [0, 6.8, 0.6], rot: [0.08, 0.1, 0] }, 0.01, [1, 0.7]); k.box(1.6, 0.1, 0.1, { color: DARK, at: [0, 5.6, 1.7] }, 0.02); return assemble(k, [], 0, [0, 1.92, -1.7]);
+}
+/** A sea mine: a spiked ball that floats half under. */
+export function seaMine(): Vehicle {
+  const k = new Kit(); k.cyl(1.5, 0.08, { color: '#f2fbff', at: [0, 0.16, 0] }, 9); k.ball(0.95, { color: '#3a3f56', panel: 0.7, at: [0, 0.35, 0] }, 14, 10); k.cyl(0.98, 0.2, { color: '#e8302a', at: [0, 0.42, 0] }, 16); for (let i = 0; i < 7; i++) { const a = i * 0.9; k.cone(0.12, 0.45, { color: '#c8c2b4', gloss: 1, at: [Math.cos(a) * 1.08, 0.62, Math.sin(a) * 1.08], rot: [Math.sin(a) * H * 0.8, 0, -Math.cos(a) * H * 0.8] }, 6); } k.cone(0.12, 0.45, { color: '#c8c2b4', at: [0.35, 1.4, 0], rot: [0, 0, -0.4] }, 6); k.ball(0.2, { color: '#ff3b2e', glow: 2.8, at: [0, 1.32, 0] }, 8, 6);
+  return assemble(k, [], 0, [0, 0, 0]);
+}
+/** What a lookout stands on out at sea. */
+export function raft(c: Coat) { const k = new Kit(); k.cyl(6.4, 0.08, { color: '#f2fbff', at: [0, 0.14, 0] }, 12); both(s => { for (const z of [-3, 0, 3]) k.cyl(0.62, 7.4, { color: s * z > 0 ? c.trim : '#c8342a', panel: 0.6, at: [s * 0, 0.05, z], rot: [0, 0, H] }, 12); }); k.box(7.6, 0.24, 8, { color: '#8a6244', panel: 1, at: [0, 0.62, 0] }, 0.06); return mesh(k); }

@@ -126,11 +126,11 @@ export function rivalBases(playerLevel: number, seed: number): NpcBase[] {
   });
 }
 
-/** How a raid gets to the gate when it has to fight its way there: on the back of a buggy or on the roof of the ship. */
-export type Approach = 'buggy' | 'gunship';
-/** The first base is a quiet landing. After that every third one is a drive and every third one a flight, and the rest are landings again, so it stays special. */
+/** How a raid gets to the gate when it has to fight its way there: on the back of a buggy, in the ship, or across the water in a gunboat. */
+export type Approach = 'buggy' | 'gunship' | 'boat';
 /** Where a base is on the road through the region; what the way there looks like depends on it. */
 export const placeOf = (s: RaidSpec) => s.rival ? s.level : NPC_BASES.findIndex(b => b.name === s.name);
+/** The first base is a quiet landing, then come a drive, a flight and a crossing, and it starts over. */
 export function approach(s: RaidSpec): Approach | null {
-  if (atHome(s)) return null; const at = placeOf(s); return at % 3 === 1 ? 'buggy' : at % 3 === 2 ? 'gunship' : null;
+  if (atHome(s)) return null; return ([null, 'buggy', 'gunship', 'boat'] as const)[placeOf(s) % 4] ?? null;
 }

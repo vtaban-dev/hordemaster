@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { touch } from '../mobile';
 
-type V3 = [number, number, number];
+export type V3 = [number, number, number];
 export interface Paint {
   color?: THREE.ColorRepresentation;
   /** 0 = lit surface, above 0 = glows (feeds bloom). */

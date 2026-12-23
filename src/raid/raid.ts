@@ -83,8 +83,9 @@ export class Raid {
 
   /** Powers taken in this raid, and the three on the table. While there is a choice the world stands still. */
   /** The daily room without a morning. */ night: NightShift | null = null; /** Two teams of four. */ match: TeamFight | null = null;
-  /** How much more a mutant takes than the tables say. */ get tough() { return this.night ? toughness(this.night.night, this.rooms[1].wave) : this.match ? R.match.tough : 1; }
-  get bite() { return this.night ? bite(this.rooms[1].wave) : this.match ? R.match.bite + R.match.bitePerLevel * this.level : 1; }
+  /** How much more a mutant takes than the tables say. */ get tough() { return this.night ? toughness(this.night.night, this.rooms[1].wave) : this.match ? R.match.tough : 1 + this.climb * R.climb.tough; }
+  get bite() { return this.night ? bite(this.rooms[1].wave) : this.match ? R.match.bite + R.match.bitePerLevel * this.level : 1 + this.climb * R.climb.bite; }
+  /** Bases further on fight harder than the tables say: how many levels past the easy ones this is. */ private get climb() { return Math.max(0, this.spec.level - R.climb.after); }
   /** Somebody who has not been through all the lessons yet has one. */ coach: Coach | null = null;
   readonly boosts: BoostId[] = []; choice: { cards: Boost[]; on: number; t: number; x: number } | null = null; private offerIn = -1; private grit = false; private spikeAt = -9;
   has(id: BoostId) { return count(this.boosts, id); }
@@ -176,7 +177,7 @@ export class Raid {
     if (this.night) { const r = this.room, n = this.night, calm = n.calm; return { id: calm ? 'calm' : 'night', verb: '', text: calm ? `Wave ${r.wave} is coming` : `Wave ${r.wave}`, count: calm ? `${Math.ceil(r.next)} s` : `${this.left} left`, how: calm && r.wave > 1 ? 'Spend your scrap at the machines' : n.night.rule.text, at: 0, of: 1 }; }
     const r = this.room, { part, core } = this.job, parts = r.props.filter(x => x.kind === 'cooler'), up = parts.filter(x => !x.dead).length, boss = this.enemies.find(e => e.role === 'Boss' && !e.dead);
     const crew = r.room.spec.mood ? this.alive : 0; if (crew) { // doors open, somebody about: fight, sneak or walk on
-      const verb = r.looted ? 'Enter' : 'Open', count = `${crew} left`; return this.hot ? { id: 'seen', verb, text: 'They have seen you', count, how: 'Fight, or run for the marked door', at: 0, of: 1 } : r.alarm > 0 ? { id: 'alarm', verb, text: 'Alarm! They are looking for you', count, how: 'Stay out of sight until it stops', at: 0, of: 1 } : { id: 'sneak', verb, text: r.room.spec.mood === 'yard' ? 'Cross the yard' : 'They have not seen you', count, how: touch ? 'Take them down from behind, or slip past' : 'Crouch and take them down from behind, or slip past', at: 0, of: 1 };
+      const verb = r.looted ? 'Enter' : 'Open', count = `${crew} left`; return this.hot ? { id: 'seen', verb, text: 'They have seen you', count, how: 'Fight, or run for the marked door', at: 0, of: 1 } : r.alarm > 0 ? { id: 'alarm', verb, text: 'Alarm! They are looking for you', count, how: 'Stay out of sight until it stops', at: 0, of: 1 } : { id: 'sneak', verb, text: r.room.spec.mood === 'yard' ? 'Cross the yard' : 'They have not seen you', count, how: touch ? this.s.settings.autoFire ? 'Walk up behind one: the takedown is silent and automatic' : 'Walk up behind one and press fire: it is silent' : 'Crouch and take them down from behind, or slip past', at: 0, of: 1 };
     }
     const last = !!r.room.haul, chest = !!r.room.chest && !!this.cur, plan = [...(parts.length ? ['shoot', 'run'] : []), ...(this.cur && !r.room.spec.mood ? ['clear'] : []), ...(chest ? ['chest'] : []), last ? 'haul' : 'door'];
     const now = r.state === 'fight' ? !r.done ? r.overload >= 0 ? 'run' : 'shoot' : 'clear' : r.state === 'clear' && this.cur && !r.looted ? 'chest' : last ? 'haul' : 'door', rooms = this.rooms.length - 1, done = this.rooms.slice(1).filter(x => x.state === 'clear').length;
@@ -284,6 +285,8 @@ export class Raid {
   /** One of a crew that knew nothing has noticed the hero. */
   spotted(e: Enemy) { this.hear('spawn', e.x, e.z); if (!this.hot) sound.play('alarm', 0, 0, 1, 0, 0.5); }
   /** Up close, from behind. */
+  /** In a guarded room where nobody has noticed anything yet. */
+  private get sneaking() { return !this.hot && this.enemies.some(e => !e.dead && e.watch && e.room === this.room.room); }
   private takeDown(e: Enemy) {
     const p = this.player, dx = e.x - p.x, dz = e.z - p.z, l = Math.hypot(dx, dz) || 1; p.yaw = Math.atan2(dx, dz); this.jab = 1; this.shake(0.25); this.hear('slam', e.x, e.z); e.takeDown({ x: dx / l * 0.5, z: dz / l * 0.5 });
   }
@@ -483,7 +486,7 @@ export class Raid {
     if (i.pressed.has('KeyC')) p.wantCrouch = !p.wantCrouch; if (i.pressed.has('ControlLeft')) this.held = p.wantCrouch = true; else if (this.held && !k.has('ControlLeft')) this.held = p.wantCrouch = false; // C switches, Ctrl holds
     if (i.pressed.has('Tab')) { this.nextView(); }
     if (i.pressed.has('Space') && !down && p.dodge <= 0.2) p.hop = 0.14;
-    const ready = touch && !!this.s.settings.autoFire && this.sure && !(this.mark instanceof Enemy && this.mark.watch); // a target in the crosshair ends a run and a top-up of the magazine, so the gun never sleeps; whoever has not seen the hero is left for the player to decide
+    const ready = touch && !!this.s.settings.autoFire && this.sure && (this.mark instanceof Enemy ? !this.mark.watch : !this.sneaking); // a target in the crosshair ends a run and a top-up of the magazine, so the gun never sleeps; it keeps quiet while nobody has seen the hero
     if (ready && this.topUp && g.ammo) p.reload = 0; if (p.reload <= 0) this.topUp = false;
     const aiming = i.buttons.has(2) && p.reload <= 0, sprint = !down && !ready && k.has('ShiftLeft') && mz > 0.3 && !aiming && !i.buttons.has(0) && p.reload <= 0; if (sprint) p.wantCrouch = false;
     p.dodgeCd -= dt; if (i.pressed.has('AltLeft') && p.dodgeCd <= 0 && !down && !p.air) { p.dodge = 1; p.dodgeCd = P.dodgeCooldown * (this.has('runner') ? 0.5 : 1); if (this.has('roll') && g.ammo < w.magazine && g.reserve > 0 && g.item.power !== 'toss') { const n = Math.min(w.magazine - g.ammo, g.reserve); g.ammo += n; g.reserve -= n; sound.play('loaded'); this.hud.weapon(); } const n = Math.hypot(wx, wz); p.ddx = moving ? wx / n : -s; p.ddz = moving ? wz / n : -c; p.roll = p.ddx * s + p.ddz * c > 0.3; p.wantCrouch = false; p.reload = 0; if (this.gun.thrown) this.draw(); sound.play('dodge'); }
@@ -498,6 +501,8 @@ export class Raid {
     const step = (i.wheel > 0 || i.pressed.has('NextGun') ? 1 : 0) - (i.wheel < 0 ? 1 : 0); for (let n = 0; n < 4; n++) if (i.pressed.has(`Digit${n + 1}`)) pick(n); if (step) for (let n = 1; n < 4; n++) { const at = (this.slot + step * n + 8) % 4; if (this.slots[at]) { pick(at); break; } }
     // reload and fire
     // a thumb has better things to do than reload: a lull tops the magazine up (not the gun that is thrown to reload)
+    // a thumb behind somebody's back means the quiet way: with auto fire by itself, without it on the fire button
+    if (touch && this.prey && this.jab <= 0 && p.dodge <= 0 && (this.s.settings.autoFire || i.clicked.has(0))) { this.takeDown(this.prey); this.prey = null; i.clicked.delete(0); p.cool = Math.max(p.cool, 0.5); }
     const lull = touch && !ready && p.cool < -1.4 && g.ammo < w.magazine * 0.7 && g.item.power !== 'toss';
     if ((i.pressed.has('KeyR') || lull || (g.ammo === 0 && p.burst === 0)) && p.reload <= 0 && g.ammo < w.magazine && g.reserve > 0 && p.dodge <= 0) { p.reload = 1; p.burst = 0; this.topUp = !!lull; if (g.item.power === 'toss' && !g.thrown) this.toss(); else sound.play('reload'); }
     if (p.reload > 0) { p.reload -= hands / w.reload * (1 + 0.65 * this.has('hands')); if (p.reload <= 0) { const n = Math.min(w.magazine - g.ammo, g.reserve); g.ammo += n; g.reserve -= n; p.reload = 0; if (g.thrown) { g.thrown = false; this.draw(); } sound.play('loaded'); } }
