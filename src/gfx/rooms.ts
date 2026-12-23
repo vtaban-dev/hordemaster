@@ -309,6 +309,7 @@ const MOOD: Record<Exclude<FactionId, 'home'>, { floor: string; light: string; f
   miners: { floor: '#474250', light: '#ffb884', fill: '#4a7cf4', fog: '#43203c' },
   mecha: { floor: '#3c485c', light: '#d4e6ff', fill: '#3a68e8', fog: '#10284e' },
   plasma: { floor: '#41386a', light: '#ffbfe8', fill: '#34b8c8', fog: '#34125c' },
+  house: { floor: '#4c3040', light: '#ffd8a0', fill: '#b83c78', fog: '#3a1028' },
   rival: { floor: '#443a42', light: '#ffb48c', fill: '#7a48d0', fog: '#3c1024' },
 };
 /** Lays a room out again until everything in it can be walked to: both ends of every gate, the places mutants come from, the chest and the haul. */

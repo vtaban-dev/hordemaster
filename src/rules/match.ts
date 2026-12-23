@@ -8,7 +8,7 @@ export interface Unit { role: GuardRole; level: number }
 export interface Match { look: LookId; us: Unit[]; them: Unit[] }
 export const MATCH = T.raid.match;
 /** The field is out in the open, so it takes a look that brings its own land. */
-const FIELDS = LOOK_IDS.filter(id => LOOKS[id].land), CLANS = ['Miners Guild', 'Mecha Corp', 'Plasma Labs'];
+const FIELDS = LOOK_IDS.filter(id => LOOKS[id].land), CLANS = ['Miners Guild', 'Mecha Corp', 'Plasma Labs', 'The House'];
 
 export function matchSpec(level: number, roll: number): RaidSpec {
   const r = rng(roll), unit = (role: GuardRole): Unit => ({ role, level: fitting(level, role) }), look = pick(r, FIELDS);

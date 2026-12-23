@@ -15,7 +15,7 @@ type Mode = 'climb' | 'fly' | 'warn' | 'dive' | 'down' | 'act';
 
 /** Something in the air. Hits, fire, frost and the end of it are those of every mutant; what is its own is how it gets about and what it does to whoever is below. */
 export class Flyer extends Enemy {
-  private state: Mode = 'climb'; private clock = 0; private readonly side = Math.random() < 0.5 ? -1 : 1; private around = Math.random() * 6.28; private vy = 0; private to = { x: 0, y: 0, z: 0 }; private wait = rnd(1, 2.5); private armed = true; private zapAt = -9; private landed = false; private spin = rnd(-7, 7); private readonly tall: Solid[];
+  private state: Mode = 'climb'; private clock = 0; private readonly side = Math.random() < 0.5 ? -1 : 1; private around = Math.random() * 6.28; private vy = 0; private to = { x: 0, y: 0, z: 0 }; private wait = rnd(1, 2.5); private armed = true; /** Dives left in this attack. */ private bites = 0; private zapAt = -9; private landed = false; private spin = rnd(-7, 7); private readonly tall: Solid[];
   constructor(raid: Raid, readonly kind: FlyRole, level: number, room: Room, spawn: Pick<Spawn, 'x' | 'z' | 'ox' | 'oz'>, public hold: Hold | null = null) {
     super(raid, kind, level, room, spawn); this.feet = 1.2; this.tall = room.solids.filter(s => s.y1 > 3.2); this.wings.root.position.y = this.feet;
   }
@@ -43,10 +43,10 @@ export class Flyer extends Enemy {
     if (this.freeze > 0) { w.beat = 0; this.vy -= 20 * dt; this.feet += this.vy * dt; if (this.feet <= 0.1) { this.feet = 0.1; this.hp = 0; this.die({ x: 0, z: 0 }, false); return; } this.show(dt); return; } // ice does not fly
     const p = raid.player, dx = p.x - this.x, dz = p.z - this.z, dist = Math.hypot(dx, dz), awake = p.alive && raid.state === 'play', K = F[this.kind], clear = awake && sees(this.eye, { x: p.x, y: p.feet + 1.2, z: p.z }, raid.solids); w.beat = 1; w.rage = 0;
     if (this.state === 'climb') { this.steer(this.room.x + (this.x - this.room.x) * 0.72, this.room.z + (this.z - this.room.z) * 0.72, K.high, K.speed, dt, false); if (this.feet > K.high - 0.6) this.state = 'fly'; }
-    else if (this.kind === 'Canary') this.canary(dt, dist, clear);
+    else if (this.kind === 'Canary' || this.kind === 'Shark') this.diver(dt, dist, clear);
     else if (this.kind === 'Intern') this.intern(dt, dx, dz, dist, clear);
     else this.jelly(dt, dist, clear);
-    if (!this.dead) { const want = this.state === 'dive' ? Math.atan2(this.vx, this.vz) : Math.hypot(this.vx, this.vz) > 2.5 && this.kind === 'Canary' && this.state !== 'warn' ? Math.atan2(this.vx, this.vz) : Math.atan2(dx, dz), off = Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw)); this.yaw += off * (1 - Math.exp(-dt * 8)); this.show(dt); }
+    if (!this.dead) { const want = this.state === 'dive' ? Math.atan2(this.vx, this.vz) : Math.hypot(this.vx, this.vz) > 2.5 && (this.kind === 'Canary' || this.kind === 'Shark') && this.state !== 'warn' ? Math.atan2(this.vx, this.vz) : Math.atan2(dx, dz), off = Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw)); this.yaw += off * (1 - Math.exp(-dt * 8)); this.show(dt); }
   }
   private show(dt: number) {
     const w = this.wings, r = w.root, s = Math.sin(this.yaw), c = Math.cos(this.yaw), ahead = this.vx * s + this.vz * c, aside = this.vx * c - this.vz * s; w.lean += ((this.state === 'dive' ? 0.75 : this.state === 'down' ? 0.9 : ahead * 0.045) - w.lean) * Math.min(1, dt * 9); w.bank += (-aside * 0.06 - w.bank) * Math.min(1, dt * 7); r.position.set(this.x, this.mid, this.z); r.rotation.y = this.yaw; w.update({ dt });
@@ -62,28 +62,28 @@ export class Flyer extends Enemy {
   private turn() { const { raid } = this; if (this.wait > 0 || raid.time < raid.skyAt) return false; raid.skyAt = raid.time + F.pause; return true; }
   private next(state: Mode) { this.state = state; this.clock = 0; }
 
-  /** Circles, screams, dives at where the hero stands, and lies there if the hero does not. */
-  private canary(dt: number, dist: number, clear: boolean) {
-    const { raid, wings: w } = this, p = raid.player, K = F.Canary;
+  /** Circles, screams, dives at where the hero stands, and lies there if the hero does not. A shark turns round once and tries again before that. */
+  private diver(dt: number, dist: number, clear: boolean) {
+    const { raid, wings: w } = this, p = raid.player, shark = this.kind === 'Shark', K = shark ? F.Shark : F.Canary;
     if (this.state === 'fly') {
       this.around += dt * this.side * K.speed / K.ring; this.steer(p.x + Math.sin(this.around) * K.ring, p.z + Math.cos(this.around) * K.ring, K.high, K.speed, dt);
-      if (clear && dist < 12 && this.turn()) { this.next('warn'); raid.hear('screech', this.x, this.z); }
+      if (clear && dist < 12 && this.turn()) { this.next('warn'); this.bites = shark ? 2 : 1; raid.hear(shark ? 'growl' : 'screech', this.x, this.z); }
     } else if (this.state === 'warn') {
-      w.rage = 1; w.beat = 1.7; this.rig.mat.fx.uFlashAmount.value = 0.25 + Math.sin(this.clock * 34) * 0.25; this.steer(this.x, this.z, K.high + 0.5, 1, dt);
-      if (this.clock >= K.warn) { this.to = { x: p.x + p.vx * 0.22, y: 0.35, z: p.z + p.vz * 0.22 }; raid.telegraph(this.to.x, this.to.z, K.hit, Math.hypot(this.to.x - this.x, this.to.z - this.z, this.feet) / K.dive); this.next('dive'); raid.hear('flutter', this.x, this.z); }
+      w.rage = 1; w.beat = 1.7; this.rig.mat.fx.uFlashAmount.value = 0.25 + Math.sin(this.clock * 34) * 0.25; this.steer(this.x, this.z, (this.bites === 1 && shark ? 1.6 : K.high) + 0.5, 1, dt);
+      if (this.clock >= (this.bites === 1 && shark ? F.Shark.again : K.warn)) { this.bites--; this.to = { x: p.x + p.vx * 0.22, y: 0.35, z: p.z + p.vz * 0.22 }; raid.telegraph(this.to.x, this.to.z, K.hit, Math.hypot(this.to.x - this.x, this.to.z - this.z, this.feet) / K.dive); this.next('dive'); raid.hear(shark ? 'whoosh' : 'flutter', this.x, this.z); }
     } else if (this.state === 'dive') {
       w.beat = 0; const d = new THREE.Vector3(this.to.x - this.x, this.to.y - this.mid, this.to.z - this.z), l = d.length(), step = K.dive * dt; d.divideScalar(l || 1); this.vx = d.x * K.dive; this.vz = d.z * K.dive;
       const dome = raid.shield, wall = rayWorld(this.eye, d, step + 0.3, raid.solids) < step + 0.3, stopped = !!dome && !dome.covers(this) && dome.covers({ x: this.x + d.x * (step + 0.4), z: this.z + d.z * (step + 0.4) }) && this.mid < dome.r;
       if (!stopped && !wall) { this.x += d.x * step; this.z += d.z * step; this.feet += d.y * step; } if (stopped) dome!.ripple(this.eye);
       if (p.dodge <= 0 && Math.hypot(p.x - this.x, p.feet + 0.9 - this.mid, p.z - this.z) < K.hit) { raid.hurtPlayer(this.power * K.blow, this.metaOf, this.x, this.z); raid.hear('slam', this.x, this.z); this.wait = rnd(2, 3.5); this.vx *= 0.3; this.vz *= 0.3; this.next('climb'); }
-      else if (stopped || wall || l <= step + 0.15) this.crash();
+      else if (stopped || wall || l <= step + 0.15) { if (this.bites > 0) { this.next('warn'); raid.hear('growl', this.x, this.z); raid.fx.add({ at: { x: this.x, y: 0.1, z: this.z }, size: 0.5, end: 1.5, life: 0.35, sprite: 'puff', color: '#cfc6b4' }); } else this.crash(); }
     } else { // head first in the floor
       w.beat = 0; this.vx *= Math.exp(-dt * 6); this.vz *= Math.exp(-dt * 6); this.feet += (0.02 - this.feet) * Math.min(1, dt * 14); this.dazed = K.dazed - this.clock; if (Math.random() < dt * 24) { const a = raid.time * 5 + Math.floor(Math.random() * 3) * 2.094; raid.fx.add({ at: { x: this.x + Math.cos(a) * 0.4, y: this.top + 0.15, z: this.z + Math.sin(a) * 0.4 }, size: 0.13, end: 0.05, life: 0.22, sprite: 'star', color: '#ffd23c', glow: 2 }); }
-      if (this.clock >= K.dazed) { this.dazed = 0; this.wait = rnd(1.5, 3); this.next('climb'); raid.hear('flutter', this.x, this.z); }
+      if (this.clock >= K.dazed) { this.dazed = 0; this.wait = rnd(1.5, 3); this.next('climb'); raid.hear(shark ? 'growl' : 'flutter', this.x, this.z); }
     }
   }
-  private crash() { const { raid } = this; this.next('down'); raid.hear('plop', this.x, this.z); this.feathers(6); raid.fx.add({ at: { x: this.x, y: 0.1, z: this.z }, size: 0.5, end: 1.5, life: 0.35, sprite: 'puff', color: '#cfc6b4' }); raid.tip('dazed bird', 'It missed. Hit it while it lies there'); }
-  private feathers(n: number) { for (let i = 0; i < n; i++) this.raid.fx.add({ at: { x: this.x, y: this.mid, z: this.z }, vel: { x: rnd(-2.4, 2.4), y: rnd(1, 3), z: rnd(-2.4, 2.4) }, drag: 2.4, g: 2.5, size: 0.11, end: 0.06, life: 1.1, sprite: 'shard', color: i % 2 ? '#ffd12e' : '#fff0a8', spin: 4 }); }
+  private crash() { const { raid } = this; this.next('down'); raid.hear('plop', this.x, this.z); this.feathers(6); raid.fx.add({ at: { x: this.x, y: 0.1, z: this.z }, size: 0.5, end: 1.5, life: 0.35, sprite: 'puff', color: '#cfc6b4' }); raid.tip(this.kind === 'Shark' ? 'dazed shark' : 'dazed bird', 'It missed. Hit it while it lies there'); }
+  private feathers(n: number) { for (let i = 0; i < n; i++) this.raid.fx.add({ at: { x: this.x, y: this.mid, z: this.z }, vel: { x: rnd(-2.4, 2.4), y: rnd(1, 3), z: rnd(-2.4, 2.4) }, drag: 2.4, g: 2.5, size: 0.11, end: 0.06, life: 1.1, sprite: 'shard', color: this.kind === 'Shark' ? (i % 2 ? '#8fa3c8' : '#ffc02e') : i % 2 ? '#ffd12e' : '#fff0a8', spin: 4 }); }
 
   /** Keeps away while it takes out the next bomb, then comes over the hero and lets go. */
   private intern(dt: number, dx: number, dz: number, dist: number, clear: boolean) {
@@ -115,7 +115,7 @@ export class Flyer extends Enemy {
     this.vy -= 17 * dt; this.feet += this.vy * dt; this.vx *= Math.exp(-dt * 0.8); this.vz *= Math.exp(-dt * 0.8); this.x += this.vx * dt; this.z += this.vz * dt; pushOut(this, 0.3, this.tall); this.yaw += this.spin * dt; w.bank += this.spin * 0.7 * dt; w.lean = 0.5; w.update({ dt }); r.position.set(this.x, this.mid, this.z); r.rotation.y = this.yaw;
     if (Math.random() < dt * 40) raid.fx.add({ at: { x: this.x, y: this.mid, z: this.z }, vel: { x: 0, y: 0.6, z: 0 }, size: 0.2, end: 0.55, life: 0.6, sprite: 'puff', color: this.kind === 'Jelly' ? '#8af4ff' : '#4c4650', glow: this.kind === 'Jelly' ? 1.6 : 1 }); if (this.feet > 0.06) return;
     this.landed = true; this.feet = 0.06; r.position.y = this.feet + this.height * 0.36; const at = new THREE.Vector3(this.x, 0.3, this.z);
-    if (this.kind === 'Canary' || this.kind === 'Jelly') { raid.hear('plop', this.x, this.z); if (this.kind === 'Canary') this.feathers(9); raid.fx.add({ at, size: 0.5, end: 1.5, life: 0.35, sprite: 'puff', color: '#cfc6b4' }); for (const e of raid.enemies) if (!e.dead && !e.away && !e.flies && Math.hypot(e.x - this.x, e.z - this.z) < F.land + e.radius) raid.report(e, e.hurt(e.maxHp * F.crush * (e.role === 'Boss' ? 0.05 : 1) / (1 - e.dr), { x: e.x - this.x, z: e.z - this.z }, false, true), false); }
+    if (this.kind === 'Canary' || this.kind === 'Shark' || this.kind === 'Jelly') { raid.hear('plop', this.x, this.z); if (this.kind !== 'Jelly') this.feathers(9); raid.fx.add({ at, size: 0.5, end: 1.5, life: 0.35, sprite: 'puff', color: '#cfc6b4' }); for (const e of raid.enemies) if (!e.dead && !e.away && !e.flies && Math.hypot(e.x - this.x, e.z - this.z) < F.land + e.radius) raid.report(e, e.hurt(e.maxHp * F.crush * (e.role === 'Boss' ? 0.05 : 1) / (1 - e.dr), { x: e.x - this.x, z: e.z - this.z }, false, true), false); }
     else { r.visible = false; raid.fx.explode(at, this.armed ? 2.2 : 1.4); raid.debris.burst(at, 8, ['#e8edf6', '#e8202e', '#39425e'], 5); raid.hear('boom', this.x, this.z); raid.shake(0.3); raid.wreck(at, this.armed ? F.Intern.blast : F.land, this.armed ? F.Intern.share : F.crush, null, F.Intern.own); }
   }
 }

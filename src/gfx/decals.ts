@@ -1,3 +1,4 @@
+import { SUIT } from './patterns';
 import * as THREE from 'three';
 import { INFO_OUT } from './ink';
 
@@ -76,6 +77,7 @@ const SIGNS: Record<string, (c: CanvasRenderingContext2D) => void> = {
   miners: c => { for (const s of [-1, 1]) { c.save(); c.scale(s, 1); c.rotate(Math.PI / 4); c.fillRect(-13, -150, 26, 320); c.beginPath(); c.moveTo(-130, -96); c.quadraticCurveTo(0, -196, 130, -96); c.quadraticCurveTo(0, -140, -130, -96); c.fill(); c.restore(); } },
   mecha: c => { c.beginPath(); for (let i = 0; i < 40; i++) { const a = (i + 0.5) / 40 * 6.283, r = i % 4 < 2 ? 168 : 130; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); c.fill(); c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.arc(0, 0, 92, 0, 7); c.fill(); c.globalCompositeOperation = 'source-over'; c.beginPath(); c.moveTo(-74, 0); c.quadraticCurveTo(0, -66, 74, 0); c.quadraticCurveTo(0, 66, -74, 0); c.fill(); c.globalCompositeOperation = 'destination-out'; c.fillRect(-9, -26, 18, 52); },
   plasma: c => { c.lineWidth = 15; for (let i = 0; i < 3; i++) { c.beginPath(); c.ellipse(0, 0, 176, 62, i * Math.PI / 3, 0, 7); c.stroke(); } c.beginPath(); c.arc(0, 0, 44, 0, 7); c.fill(); },
+  house: c => { for (const [i, [x, y]] of [[0, -84], [84, 0], [0, 84], [-84, 0]].entries()) { c.save(); c.translate(x, y); c.scale(1.28, 1.28); SUIT[[3, 0, 2, 1][i]](c); c.restore(); } },
   rival: c => { c.beginPath(); c.moveTo(-150, -110); c.lineTo(-78, -20); c.lineTo(0, -150); c.lineTo(78, -20); c.lineTo(150, -110); c.lineTo(120, 60); c.lineTo(-120, 60); c.closePath(); c.fill(); for (let i = -2; i <= 2; i++) { c.beginPath(); c.moveTo(i * 48 - 20, 78); c.lineTo(i * 48 + 20, 78); c.lineTo(i * 48, 160); c.fill(); } },
 };
 /** The sign a faction paints on its property. */

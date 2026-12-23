@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { rng, type Rng } from '../rules/rng';
 
 /** What a floor or a wall is laid with. Two colours and a size turn one drawing into many surfaces; which one goes where is in src/data/looks.json. */
-export type PatternName = 'tread' | 'corrugated' | 'cracks' | 'cobbles' | 'bricks' | 'checker' | 'planks' | 'shards' | 'stripes' | 'hexes' | 'embers' | 'herringbone' | 'scales' | 'waves' | 'tiles' | 'circuit' | 'grate' | 'chevrons';
+export type PatternName = 'tread' | 'corrugated' | 'cracks' | 'cobbles' | 'bricks' | 'checker' | 'planks' | 'shards' | 'stripes' | 'hexes' | 'embers' | 'herringbone' | 'scales' | 'waves' | 'tiles' | 'circuit' | 'grate' | 'chevrons' | 'bubbles' | 'suits' | 'diamonds' | 'fans';
 export interface Skin { pattern: PatternName; a: string; b: string; /** Metres until it repeats. */ size: number; gloss?: number }
 
 const S = 512;
@@ -27,6 +27,13 @@ function cells(c: C, r: Rng, n: number, round: number, tone: () => string, line:
   }
 }
 
+/** The four suits of a pack of cards, about 100 across, in one colour. */
+export const SUIT: ((c: C) => void)[] = [
+  c => { c.beginPath(); c.moveTo(0, 46); c.bezierCurveTo(-70, 0, -46, -52, 0, -20); c.bezierCurveTo(46, -52, 70, 0, 0, 46); c.fill(); },
+  c => { c.beginPath(); c.moveTo(0, -50); c.lineTo(38, 0); c.lineTo(0, 50); c.lineTo(-38, 0); c.closePath(); c.fill(); },
+  c => { for (const [x, y] of [[0, -24], [-24, 8], [24, 8]]) { c.beginPath(); c.arc(x, y, 22, 0, 7); c.fill(); } c.beginPath(); c.moveTo(-5, -6); c.lineTo(5, -6); c.lineTo(16, 48); c.lineTo(-16, 48); c.closePath(); c.fill(); },
+  c => { c.beginPath(); c.moveTo(0, -48); c.bezierCurveTo(64, 2, 40, 44, 4, 16); c.lineTo(16, 48); c.lineTo(-16, 48); c.lineTo(-4, 16); c.bezierCurveTo(-40, 44, -64, 2, 0, -48); c.fill(); },
+];
 const DRAW: Record<PatternName, (c: C, r: Rng) => void> = {
   tread: c => { c.fillStyle = ink(0); c.fillRect(0, 0, S, S); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) wrap(c, () => { c.translate(x * 64 + 32, y * 64 + 32); c.rotate((x + y) % 2 ? 0.785 : -0.785); c.fillStyle = ink(0.4, 0.5); c.beginPath(); c.ellipse(2, 4, 25, 8, 0, 0, 7); c.fill(); c.fillStyle = ink(1, 0.95); c.beginPath(); c.ellipse(0, 0, 24, 7, 0, 0, 7); c.fill(); }); c.fillStyle = LINE; c.fillRect(0, 0, S, 5); c.fillRect(0, 0, 5, S); },
   corrugated: c => { for (let x = 0; x < S; x++) { const k = Math.cos(x / S * Math.PI * 16); c.fillStyle = ink(0.5 + k * 0.5, 0.72 + k * 0.2); c.fillRect(x, 0, 1, S); } c.fillStyle = LINE; c.fillRect(0, 0, S, 7); for (let x = 0; x < 8; x++) { c.fillStyle = ink(1, 0.4); c.beginPath(); c.arc(x * 64 + 0.5, 24, 6, 0, 7); c.fill(); } },
@@ -46,6 +53,10 @@ const DRAW: Record<PatternName, (c: C, r: Rng) => void> = {
   circuit: (c, r) => { c.fillStyle = ink(0, 0.76); c.fillRect(0, 0, S, S); c.lineWidth = 7; c.lineCap = 'round'; for (let i = 0; i < 26; i++) { let x = Math.floor(r() * 16) * 32, y = Math.floor(r() * 16) * 32, d = Math.floor(r() * 4); const p: [number, number][] = [[x, y]]; for (let k = 0; k < 3; k++) { const l = (1 + Math.floor(r() * 3)) * 32; x += [l, 0, -l, 0][d]; y += [0, l, 0, -l][d]; p.push([x, y]); d = (d + (r() < 0.5 ? 1 : 3)) % 4; } const bright = r() < 0.3; wrap(c, () => { c.strokeStyle = bright ? ink(1, 0.95) : ink(0.3, 0.66); c.beginPath(); p.forEach(([u, v], k) => k ? c.lineTo(u, v) : c.moveTo(u, v)); c.stroke(); for (const [u, v] of [p[0], p[3]]) { c.fillStyle = bright ? ink(1, 0.95) : ink(0.3, 0.66); c.beginPath(); c.arc(u, v, 11, 0, 7); c.fill(); c.fillStyle = ink(0, 0.5); c.beginPath(); c.arc(u, v, 5, 0, 7); c.fill(); } }); } },
   grate: c => { c.fillStyle = ink(0, 0.8); c.fillRect(0, 0, S, S); for (let y = 0; y < 8; y++) for (let x = 0; x < 2; x++) { c.fillStyle = ink(1, 0.95); c.fillRect(x * 256 + 24, y * 64 + 14, 208, 40); c.fillStyle = ink(0, 0.3, 0.1); c.fillRect(x * 256 + 28, y * 64 + 14, 200, 34); } c.fillStyle = LINE; for (const v of [0, 256]) c.fillRect(v, 0, 5, S); },
   chevrons: c => { for (let i = -1; i < 5; i++) for (const o of [0, 256]) for (const f of [0, 1]) poly(c, [[o, i * 128 + f * 64], [o + 128, i * 128 + f * 64 + 128], [o + 256, i * 128 + f * 64], [o + 256, i * 128 + f * 64 + 64], [o + 128, i * 128 + f * 64 + 192], [o, i * 128 + f * 64 + 64]], ink(f, 0.8), 3); },
+  bubbles: (c, r) => { c.fillStyle = ink(0, 0.74, 0.8); c.fillRect(0, 0, S, S); for (let i = 0; i < 46; i++) { const x = r() * S, y = r() * S, u = i < 9 ? 44 + r() * 26 : 9 + r() * 20, m = 0.35 + r() * 0.65; wrap(c, () => { c.beginPath(); c.arc(x, y, u, 0, 7); c.fillStyle = ink(m, 0.8); c.fill(); c.lineWidth = 5; c.strokeStyle = LINE; c.stroke(); c.beginPath(); c.arc(x, y, u * 0.68, 3.5, 4.9); c.lineWidth = Math.max(3, u * 0.13); c.strokeStyle = ink(1, 1); c.stroke(); }); } },
+  suits: c => { for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { slab(c, x * 128, y * 128, 128, 128, (x + y) % 2 ? 0.12 : 0, 0.78, 0.8, 1); c.save(); c.translate(x * 128 + 64, y * 128 + 64); c.scale(0.86, 0.86); c.fillStyle = ink(1, 0.84); SUIT[(x + y * 2) % 4](c); c.restore(); } },
+  diamonds: c => { c.fillStyle = LINE; c.fillRect(0, 0, S, S); for (let y = 0; y <= 8; y++) for (let x = 0; x <= 4; x++) { const cx = x * 128 + (y % 2) * 64, cy = y * 64, m = y % 2; for (const [k, up] of [[0.95, 0.12], [0.86, 0]] as const) poly(c, [[cx, cy - 64 * k], [cx + 64 * k, cy], [cx, cy + 64 * k], [cx - 64 * k, cy]], ink(m, 0.8 + up), 0); c.fillStyle = ink(1 - m, 0.95); c.beginPath(); c.arc(cx, cy, 7, 0, 7); c.fill(); } },
+  fans: c => { const u = S / 4; for (let y = 5; y >= 0; y--) for (let x = -1; x <= 4; x++) { const cx = (x + (y & 1) / 2) * u, cy = y * u; for (const [k, m] of [[1, 1], [0.9, 0], [0.62, 1], [0.54, 0.12], [0.24, 1]] as const) { c.beginPath(); c.arc(cx, cy, u * 0.72 * k, Math.PI, 0); c.closePath(); c.fillStyle = ink(m, m > 0.5 ? 0.86 : 0.78); c.fill(); } } },
 };
 
 const made = new Map<PatternName, THREE.Texture>();

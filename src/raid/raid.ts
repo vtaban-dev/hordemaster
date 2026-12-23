@@ -24,7 +24,7 @@ import { BOSSES, type AirId, type BossDef } from '../rules/bosses';
 import { gear, lookOf, maxHealth, maxStamina, playerLevel, VIEWS, type GameState, type RaidResult, type View } from '../rules/economy';
 import { itemName, POWERS, prizes, rarityColor, rollWeapon, stats, type WeaponItem } from '../rules/loot';
 import { atHome, type RaidSpec } from '../rules/raidspec';
-import { bite, BOSS_FACTIONS, crowd, toughness } from '../rules/night';
+import { bite, NIGHT_BOSSES, crowd, toughness } from '../rules/night';
 import { Coach } from './coach';
 import { TeamFight } from './match';
 import { NightShift } from './night';
@@ -63,9 +63,9 @@ type Find = 'res' | 'ammo' | 'gold' | 'part';
 const PARTS = 3;
 export interface RoomState { room: Room; state: 'idle' | 'fight' | 'clear'; wave: number; queue: { role: Role; level: number }[]; next: number; looted: boolean; seen: boolean; props: Prop[]; /** What is in each small crate, null once it is open. */ stash: (Find | null)[]; /** The room's job is done, or it has none. */ done: boolean; /** Seconds until the machine blows, or -1. */ overload: number; /** Help the mutants can still call while the job is open. */ help: number; /** The red lamps of a room with a crew, and seconds until the alarm stops by itself. */ sirens: Sirens | null; alarm: number }
 
-const PLATES: Record<Role, string[]> = { Grunt: ['#5f7a4a', '#8792b0', '#3a4058'], Flusher: ['#a8323a', '#5c6474', '#2a2f3e'], Support: ['#dfe5f2', '#3f9a6a', '#4a5470'], Sniper: ['#8a6a3a', '#4a5470', '#c9b27a'], Shield: ['#e8591c', '#5c6882', '#77829c'], Bomber: ['#ffc21a', '#262a3a', '#d92f2a'], Splitter: ['#e8457a', '#6b5a8c', '#5fa3ab'], Imp: ['#e8457a', '#e8e2d2', '#6b5a8c'], Canary: ['#ffd12e', '#e8591c', '#fff0a8'], Intern: ['#e8edf6', '#e8202e', '#39425e'], Jelly: ['#3fe0f0', '#8a5cff', '#d8fbff'], Coil: ['#e08a3a', '#7d4dff', '#8b97b4'], Cage: ['#e8591c', '#8b97b4', '#1a2034'], Boss: ['#ff8a1f', '#5c6474', '#ffd23c'] };
+const PLATES: Record<Role, string[]> = { Grunt: ['#5f7a4a', '#8792b0', '#3a4058'], Flusher: ['#a8323a', '#5c6474', '#2a2f3e'], Support: ['#dfe5f2', '#3f9a6a', '#4a5470'], Sniper: ['#8a6a3a', '#4a5470', '#c9b27a'], Shield: ['#e8591c', '#5c6882', '#77829c'], Bomber: ['#ffc21a', '#262a3a', '#d92f2a'], Splitter: ['#e8457a', '#6b5a8c', '#5fa3ab'], Imp: ['#e8457a', '#e8e2d2', '#6b5a8c'], Tanker: ['#d8c53a', '#4f6f66', '#8dff4a'], Dealer: ['#8c1c38', '#f4ecdc', '#e8ac24'], Shark: ['#4f7fa8', '#eef4f8', '#c81e3a'], Canary: ['#ffd12e', '#e8591c', '#fff0a8'], Intern: ['#e8edf6', '#e8202e', '#39425e'], Jelly: ['#3fe0f0', '#8a5cff', '#d8fbff'], Coil: ['#e08a3a', '#7d4dff', '#8b97b4'], Cage: ['#e8591c', '#8b97b4', '#1a2034'], Boss: ['#ff8a1f', '#5c6474', '#ffd23c'] };
 /** What runs out of it, if anything does. */
-const BLOOD = (r: Role) => r === 'Intern' || r === 'Coil' || r === 'Cage' ? null : r === 'Jelly' ? '#5ff0ff' : r === 'Flusher' ? '#c9303c' : '#3dbb52';
+const BLOOD = (r: Role) => r === 'Intern' || r === 'Coil' || r === 'Cage' ? null : r === 'Jelly' ? '#5ff0ff' : r === 'Tanker' ? '#8dff4a' : r === 'Flusher' ? '#c9303c' : '#3dbb52';
 /** What the job in a room asks for. */
 /** The leap: seconds in the air in the world's own time, metres per second, metres up. How long it feels is the skill's duration. */
 const LEAP = { air: 0.8, speed: 7.6, up: 0.72 };
@@ -91,7 +91,7 @@ export class Raid {
   /** The daily room without a morning. */ night: NightShift | null = null; /** Two teams of four. */ match: TeamFight | null = null;
   /** How much more a mutant takes than the tables say. */ get tough() { return this.night ? toughness(this.night.night, this.rooms[1].wave) : this.match ? R.match.tough : 1 + this.climb * R.climb.tough; }
   get bite() { return this.night ? bite(this.rooms[1].wave) : this.match ? R.match.bite + R.match.bitePerLevel * this.level : 1 + this.climb * R.climb.bite; }
-  /** Bases further on fight harder than the tables say: how many levels past the easy ones this is. */ private get climb() { return Math.max(0, this.spec.level - R.climb.after); }
+  /** Bases further on fight harder than the tables say: how many levels past the easy ones this is. */ private get climb() { return Math.max(0, this.spec.level - R.climb.after) + (this.spec.alert ?? 0) * R.again.climb; }
   /** Somebody who has not been through all the lessons yet has one. */ coach: Coach | null = null;
   readonly boosts: BoostId[] = []; choice: { cards: Boost[]; on: number; t: number; x: number } | null = null; private offerIn = -1; private grit = false; private spikeAt = -9;
   has(id: BoostId) { return count(this.boosts, id); }
@@ -175,7 +175,7 @@ export class Raid {
   get scoped() { return this.player.aim > 0.8 && this.gun.w.cls === 'Rifle' && this.player.reload <= 0; }
   get props() { return this.room.props; }
   /** Who runs this faction. */
-  get boss(): BossDef { return this.night ? BOSSES[BOSS_FACTIONS[this.night.boss]] : this.spec.boss ?? BOSSES['Miners Guild']; }
+  get boss(): BossDef { return this.night ? BOSSES[NIGHT_BOSSES[this.night.boss]] : this.spec.boss ?? BOSSES['The Foreman']; }
   /** Everything this room asks for, in order, and which of it is up now: the top of the screen spells it out. */
   get step(): Step {
     if (this.stock) { const r = this.room, all = r.room.spec.waves.length; return { id: 'defend', verb: 'Defend', text: `Hold off wave ${r.wave} of ${all}`, count: `${this.alive + r.queue.length} left`, how: 'Keep them away from your stock', at: r.wave - 1, of: all }; }
@@ -266,6 +266,20 @@ export class Raid {
       this.shake(0.5 / (1 + Math.hypot(p.x - s.x, p.z - s.z) * 0.15)); if (Math.hypot(p.x - s.x, p.z - s.z) < s.r && p.dodge <= 0 && !this.shield?.covers(p)) this.hurtPlayer(s.damage, s.meta, s.x, s.z); return false;
     });
   }
+  /** A puddle that eats through boots. The same mutant's puddles never hurt its friends. */
+  spill(x: number, z: number, r: number, by: Enemy) {
+    if (by.guard) return; const K = T.mutants.tanker; this.spills.push({ x, z, r, t: K.life, puff: 0 }); this.fx.add({ at: { x, y: 0.05, z }, size: r * 0.5, end: r * 1.05, life: 0.35, sprite: 'splat', color: '#8dff4a', glow: 1.2, flat: true }); this.fx.add({ at: { x, y: 0.055, z }, size: r * 1.05, end: r * 0.95, life: K.life, sprite: 'splat', color: '#6fe02e', glow: 1.15, flat: true }); this.hear('spill', x, z);
+  }
+  private spills: { x: number; z: number; r: number; t: number; puff: number }[] = []; private soaked = 0;
+  private updateSpills(dt: number) {
+    if (!this.spills.length) return; const p = this.player, K = T.mutants.tanker; this.soaked -= dt;
+    this.spills = this.spills.filter(s => {
+      if ((s.puff -= dt) < 0) { s.puff = 0.16; const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * s.r * 0.8; this.fx.add({ at: { x: s.x + Math.cos(a) * r, y: 0.1, z: s.z + Math.sin(a) * r }, vel: { x: 0, y: 0.8, z: 0 }, size: 0.12, end: 0.02, life: 0.5, sprite: 'soft', color: '#c8ff7a', glow: 1.6 }); }
+      if (this.soaked <= 0 && p.alive && this.state === 'play' && p.dodge <= 0 && !p.air && p.feet < 0.3 && Math.hypot(p.x - s.x, p.z - s.z) < s.r * 0.85) { this.soaked = K.tick; this.hurtPlayer(p.maxHp * K.burn, this.spec.level * 10, s.x, s.z); } return (s.t -= dt) > 0;
+    });
+  }
+  /** Three sevens: ammo and gold, whether he likes it or not. */
+  payOut(x: number, z: number) { for (let i = 0; i < 3; i++) this.orb(x, 1.4, z, 'ammo', 0.4, true); this.debris.burst({ x, y: 1.6, z }, 22, ['#ffc02e', '#ffe27a', '#e8ac24'], 7); this.fx.shell({ x, y: 1.6, z }, 0.3, 3, 0.4, '#ffc02e', 2); }
   /* ---------- the bigger tricks of the bosses (raid/powers.ts) ---------- */
   powers: Powers | null = null; private dark = 0;
   /** Said once in the life of a player, the first time it matters. */
@@ -437,14 +451,14 @@ export class Raid {
     r.looted = true; const c = r.room.chest!, l = r.room.spec.loot; this.hear('chest', c.x, c.z); this.fx.add({ at: { x: c.x, y: 1, z: c.z }, size: 0.8, end: 1.8, life: 0.25, sprite: 'star', color: '#ffd23c', glow: 2 });
     for (const k of RES) if (l[k]) for (let i = 0; i < 9; i++) this.orb(c.x, 0.9, c.z, k, l[k]! / 9, true); for (let i = 0; i < 3; i++) this.orb(c.x, 0.9, c.z, 'ammo', 0.34, true);
     if (r.room.spec.goal) { const won = prizes(Math.random, [...this.s.weapons, ...this.found], this.level + Math.floor(this.spec.level / 3), this.spec.name === 'Miners 1'), a = Math.atan2(r.room.z - c.z, r.room.x - c.x); won.forEach((w, i) => { const b = a + (i - (won.length - 1) / 2) * 0.95; this.lay(w, c.x + Math.cos(b) * 2.5, c.z + Math.sin(b) * 2.5); }); return; }
-    if (!this.spec.drill && Math.random() < R.chestWeaponChance + (r.room.spec.type === 'hq' ? 0.65 : 0)) this.drop(c.x, c.z, r.room.spec.type === 'hq' ? 1 : 0);
+    if (!this.spec.drill && Math.random() < R.chestWeaponChance + (r.room.spec.type === 'hq' ? 0.65 : 0)) this.drop(c.x, c.z, r.room.spec.type === 'hq' ? 1 + (this.spec.alert ?? 0) : 0);
   }
   private partsFound = 0;
   /** The parts of one gun, spread over crates before the last room. */
   private hideParts() { const all = this.rooms.slice(1, -1).flatMap(r => r.stash.map((_, i) => ({ r, i }))); if (all.length > PARTS) for (let n = 0; n < PARTS; n++) { const { r, i } = all.splice(Math.floor(Math.random() * all.length), 1)[0]; r.stash[i] = 'part'; } }
   private openCrate(r: RoomState, i: number, f: Find) {
     const c = r.room.stash[i], kinds = RES.filter(k => k in r.room.spec.loot), res = kinds[Math.floor(Math.random() * kinds.length)] ?? 'metal', p = this.player; r.stash[i] = null; this.hear('chest', c.x, c.z); this.fx.add({ at: { x: c.x, y: 0.7, z: c.z }, size: 0.4, end: 1, life: 0.22, sprite: 'star', color: '#7dffe4', glow: 2 });
-    if (f === 'res') for (let n = 0; n < 4; n++) this.orb(c.x, 0.7, c.z, res, Math.round(R.lootPerRoomBase * R.lootLevelGrowth ** (this.spec.level - 1) * R.crateShare / 4), true);
+    if (f === 'res') for (let n = 0; n < 4; n++) this.orb(c.x, 0.7, c.z, res, Math.round((this.spec.worth ?? 0) * R.crateShare / 4), true);
     else if (f === 'ammo') for (let n = 0; n < 2; n++) this.orb(c.x, 0.7, c.z, 'ammo', 0.4, true);
     else if (f === 'gold') for (let n = 0; n < 2; n++) this.orb(c.x, 0.7, c.z, 'gold', 1, true);
     else if (++this.partsFound < PARTS) { sound.play('loot'); this.hud.toast(`Gun part ${this.partsFound} of ${PARTS}`, 'good'); }
@@ -743,7 +757,7 @@ export class Raid {
     this.updateRooms(dt); for (const e of this.bodies) if (this.vis.has(e.room.index)) e.update(dt); this.jab = Math.max(0, this.jab - dt * 3); const stays = (e: Enemy) => { if (e.dead && e.rig.fallTime > 8) { this.scene.remove(e.rig.root); e.rig.dispose(); return false; } return true; }; this.enemies = this.enemies.filter(stays); this.allies = this.allies.filter(stays);
     const s = Math.sin(p.yaw), c = Math.cos(p.yaw); if (p.alive) { this.rig.root.position.set(p.x, p.feet, p.z); const to = p.dodge > 0 && p.roll ? Math.atan2(p.ddx, p.ddz) - p.yaw : 0; this.twist = damp(this.twist, Math.atan2(Math.sin(to), Math.cos(to)), p.dodge > 0 ? 26 : 13, dt); this.rig.root.rotation.y = p.yaw + this.twist; }
     this.pose = { vx: p.dodge > 0 || p.lay > 0.5 ? 0 : p.vx * c - p.vz * s, vz: p.dodge > 0 || p.lay > 0.5 ? 0 : p.vx * s + p.vz * c, crouch: Math.max(p.crouch, p.land * 0.7) * (1 - p.lay), lay: p.lay, layX: p.ddx * c - p.ddz * s, layZ: p.ddx * s + p.ddz * c, lift: p.lift, pitch: -p.pitch, aim: Math.max(p.aim, this.input.buttons.has(0) ? 0.6 : 0), sprint: p.sprint, reload: p.reload > 0 ? p.reload : 0, roll: p.dodge > 0 && p.roll ? 1 - p.dodge : 0, dash: p.dodge > 0 && !p.roll ? 1 - p.dodge : 0, dashX: p.ddx * c - p.ddz * s, dashZ: p.ddx * s + p.ddz * c, throwing: p.throwing, strike: Math.sin(this.jab * Math.PI), jump: p.air ? 1 : 0, rise: p.vy, dt }; this.rig.update(this.pose);
-    this.updateGadgets(dt); this.night?.update(dt); this.match?.update(dt); this.updateProps(dt); this.debris.update(dt); this.updateShots(dt); this.updateStrikes(dt); this.updateLoot(dt); this.fx.update(dt); this.updateCamera(real); this.updateDying(real); this.updateLight(dt, this.time < 0.1); this.hud.update(real);
+    this.updateGadgets(dt); this.night?.update(dt); this.match?.update(dt); this.updateProps(dt); this.debris.update(dt); this.updateShots(dt); this.updateStrikes(dt); this.updateSpills(dt); this.updateLoot(dt); this.fx.update(dt); this.updateCamera(real); this.updateDying(real); this.updateLight(dt, this.time < 0.1); this.hud.update(real);
   }
   render(dt: number) { this.pipe.render(this.scene, this.camera, dt); }
 

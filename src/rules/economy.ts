@@ -5,11 +5,11 @@ import {
 } from './data';
 import { gearOf, MAX_PART_LEVEL, PART_NAME, PART_SLOTS, partCost, partName, partScrap, partUpgrade, rollPart, type ArmorPart, type Look, type PartSlot } from './armor';
 import { fits, makeTerrain, type Placed } from './layout';
-import { makeWeapon, power, stats, type WeaponItem } from './loot';
-import { rivalBases } from './raidspec';
+import { makeWeapon, power, rollWeapon, stats, type WeaponItem } from './loot';
+import { rivalBases, reachOf } from './raidspec';
 import { rng } from './rng';
 import { nightGold, PRIZE_WAVE, rowAfter, type NightLog } from './night';
-import { earned, starCount } from './stars';
+import { earned, goalCount } from './stars';
 
 export interface Building extends Placed { level: number; since: number; guards: Partial<Record<GuardRole, number>> }
 export type JobKind = 'build' | 'research' | 'workshop' | 'mutant';
@@ -27,7 +27,8 @@ export interface GameState {
   skills: Partial<Record<SkillId, number>>;
   techs: string[]; mutants: Partial<Record<GuardRole, number>>;
   jobs: Partial<Record<JobKind, Job>>;
-  quest: number; progress: number; cleared: Record<string, number>; rivalSeed: number; /** Lessons of the first raid already learned; bases from before there were any have none. */ taught?: string[]; /** Special mutants already met, so each is introduced once. */ met?: string[]; /** A horde master on the way to the player's base. */ revenge?: NpcBase; /** The last Night Shift that counted. */ night?: NightLog; /** Stars won, one bit each, by base. */ stars?: Record<string, number>;
+  /** What is gone from today's black market. */ market?: { day: number; sold: number[] };
+  quest: number; progress: number; cleared: Record<string, number>; rivalSeed: number; /** Lessons of the first raid already learned; bases from before there were any have none. */ taught?: string[]; /** Special mutants already met, so each is introduced once. */ met?: string[]; /** A horde master on the way to the player's base. */ revenge?: NpcBase; /** The last Night Shift that counted. */ night?: NightLog; /** Goals met in the bases of the road, a bit each. */ goals?: Record<string, number>;
   settings: { music: number; sfx: number; sensitivity: number; quality: 'high' | 'low'; /** Phones: pictures a second; 30 keeps it cool and saves the battery. */ frames?: 60 | 30; view?: View; /** Phones: pull the aim to the nearest mutant (on unless switched off), and shoot by itself when it is there. */ aimAssist?: boolean; autoFire?: boolean };
 }
 
@@ -37,7 +38,7 @@ export function newGame(now: number, seed = 20140925): GameState {
   return {
     v: 2, seed, nextId: 20, xp: 0, res: { ...T.economy.startResources },
     // pad -> forge -> HQ, with the workshop and the lab hanging off the sides
-    buildings: [b(1, 'pad', -1, 0, 0), b(2, 'forge', 0, 0, 1), b(3, 'hq', 0, 1, 0), b(4, 'workshop', -1, 1, 0), b(5, 'lab', 1, -1, 2)],
+    buildings: [b(1, 'pad', -1, 0, 0), { ...b(2, 'forge', 0, 0, 1), /* it has been running all night */ since: now - 36e5 }, b(3, 'hq', 0, 1, 0), b(4, 'workshop', -1, 1, 0), b(5, 'lab', 1, -1, 2)],
     weapons: [makeWeapon(r, 10, 'BalancedSMG_Mk1', 0), makeWeapon(r, 11, 'BalancedPistol_Mk1', 1)], equipped: [10, 11, null, null],
     ...suitUp(['BalancedProtection_Mk1'], 'BalancedProtection_Mk1', 12),
     skills: { heal: 1, grenade: 1, frost: 1, shield: 1, dive: 1 }, techs: ['Research_1', 'Research_A'], mutants: {}, jobs: {},
@@ -84,11 +85,11 @@ export const bagSize = (s: GameState) => 8 + (levelOfType(s, 'armory') ? BUILDIN
 export const seconds = (dataSeconds: number) => Math.max(1, dataSeconds * T.economy.timeScale);
 export const terrainOf = (s: GameState) => makeTerrain(s.seed, newGame(0, s.seed).buildings);
 
-const perMs = (b: Building) => BUILDINGS[b.type as 'forge'][b.level - 1].perHour * T.economy.productionScale / 3600 / 1000;
+const perMs = (b: Building) => BUILDINGS[b.type as 'forge'][b.level - 1].perHour / 3600 / 1000;
 export function stored(b: Building, now: number): number {
   const l = BUILDINGS[b.type as 'forge']?.[b.level - 1];
   if (!l?.perHour) return 0;
-  return Math.min(l.capacity, (l.perHour * T.economy.productionScale / 3600) * Math.max(0, now - b.since) / 1000);
+  return Math.min(l.capacity, l.perHour / 3600 * Math.max(0, now - b.since) / 1000);
 }
 
 export function missing(s: GameState, cost: Cost): string | null {
@@ -133,11 +134,12 @@ export function tick(s: GameState, now: number): Job[] {
   for (const j of done) { delete s.jobs[j.kind]; finish(s, j); }
   return done;
 }
-export const speedUpCost = (j: Job, now: number) => Math.max(1, Math.ceil((j.end - now) / 60000 * T.economy.goldPerMinute));
+/** A minute costs one gold, and the longer the wait, the less every further minute. */
+export const speedUpCost = (j: Job, now: number) => Math.max(1, Math.ceil(Math.max(0, (j.end - now) / 60000) ** T.economy.goldPower));
 /** What the gold at hand buys: `gold` to pay and the milliseconds it saves. Short of gold, it pays for part of the wait. */
 export function speedUpOffer(s: GameState, j: Job, now: number): { gold: number; saves: number; ends: boolean } {
   const full = speedUpCost(j, now), gold = Math.min(full, Math.floor(s.res.gold)), ends = gold >= full;
-  return { gold, ends, saves: ends ? Math.max(0, j.end - now) : gold / T.economy.goldPerMinute * 60000 };
+  return { gold, ends, saves: ends ? Math.max(0, j.end - now) : Math.min(Math.max(0, j.end - now), gold ** (1 / T.economy.goldPower) * 60000) };
 }
 export function speedUp(s: GameState, kind: JobKind, now: number): string | null {
   const j = s.jobs[kind];
@@ -297,6 +299,30 @@ export function scrap(s: GameState, uid: number): string | null {
   return null;
 }
 
+/* ---------- the black market ---------- */
+/** Three things for gold, other ones every day: two guns and a piece of armor, never worse than rare. It opens once the first big boss is out of the way. */
+export type Offer = { id: number; gold: number; sold: boolean; rarity: number } & ({ gun: WeaponItem } | { part: ArmorPart });
+export const marketOpen = (s: GameState) => !!s.cleared[T.economy.market.after];
+export function marketOf(s: GameState, day: number): Offer[] {
+  const { gold, odds } = T.economy.market, r = rng(s.seed * 31 + day * 7919), level = playerLevel(s), sold = s.market?.day === day ? s.market.sold : [];
+  return [0, 1, 2].map((id): Offer => {
+    const luck = r(), rarity = 2 + odds.filter(o => luck > o).length, dice = rng(Math.floor(r() * 2 ** 31)), more = { id, rarity, gold: gold[String(rarity) as '2'], sold: sold.includes(id) };
+    if (id < 2) { const { alias } = rollWeapon(dice, 0, level); return { ...more, gun: makeWeapon(dice, 0, alias, rarity) }; }
+    return { ...more, part: { ...rollPart(dice, 0, level), rarity } };
+  });
+}
+export function marketBlock(s: GameState, o: Offer): string | null {
+  if (o.sold) return 'Sold. New goods tomorrow';
+  if ('gun' in o ? s.weapons.length >= bagSize(s) : s.parts.length >= partBag(s)) return 'Your racks are full: scrap something';
+  return missing(s, { gold: o.gold });
+}
+export function buyOffer(s: GameState, day: number, id: number): string | null {
+  const o = marketOf(s, day)[id]; if (!marketOpen(s) || !o) return 'The market is closed';
+  const no = marketBlock(s, o); if (no) return no;
+  pay(s, { gold: o.gold }); s.market = { day, sold: [...(s.market?.day === day ? s.market.sold : []), id] };
+  if ('gun' in o) s.weapons.push({ ...o.gun, uid: s.nextId++ }); else s.parts.push({ ...o.part, uid: s.nextId++ });
+  return null;
+}
 /* ---------- guards ---------- */
 export const guardLoad = (b: Building) => GUARD_ROLES.reduce((a, r) => a + (b.guards[r] ?? 0) * mutant(r, 1).size, 0);
 export const defence = (s: GameState) => s.buildings.reduce((a, b) => a + guardLoad(b), 0);
@@ -311,13 +337,16 @@ export function setGuards(s: GameState, b: Building, role: GuardRole, count: num
 
 /* ---------- raids and quests ---------- */
 export interface RaidResult { name: string; win: boolean; drill: boolean; rival: boolean; xp: number; loot: Cost; weapons: WeaponItem[]; kills: number; headshots: number; /** Most kills in a row. */ streak: number; seconds: number; rooms: number; deaths: number; defend?: boolean; night?: { day: number; survived: number; wave: number }; /** Team Fight: the score. */ match?: { us: number; them: number } }
-export interface RaidOutcome { levelBefore: number; levelAfter: number; scrapped: number; parts: ArmorPart[]; /** The guns that fitted in the racks. */ guns: WeaponItem[]; /** What the attackers got away with. */ lost?: Cost; /** Stars of this base now, and the ones that are new. */ stars?: { now: number; fresh: number }; /** Night Shift: gold for the waves, nights in a row, a new best. */ night?: { gold: number; row: number; record: boolean } }
+export interface RaidOutcome { levelBefore: number; levelAfter: number; scrapped: number; parts: ArmorPart[]; /** The guns that fitted in the racks. */ guns: WeaponItem[]; /** What the attackers got away with. */ lost?: Cost; /** Stars of this base now, and whether one is new. */ stars?: { now: number; fresh: boolean }; /** Its goals met by now, and the new ones: a bit each. */ goals?: { now: number; fresh: number }; /** Night Shift: gold for the waves, nights in a row, a new best. */ night?: { gold: number; row: number; record: boolean } }
 /** The night counts from its first finished wave on: closing the page after that does not bring it back. */
 export function clockIn(s: GameState, day: number) { if (s.night?.day !== day) s.night = { day, wave: 0, kills: 0, row: rowAfter(s.night, day), best: s.night?.best ?? 0 }; }
 export const nightLeft = (s: GameState, day: number) => s.night?.day !== day;
-/** Gold for every new star. */
-export const STAR_GOLD = 25;
-export const starsOf = (s: GameState, name: string) => s.stars?.[name] ?? (s.cleared[name] ? 1 : 0);
+/** Gold for every goal met for the first time. */
+export const GOAL_GOLD = 25;
+/** One for every time the base was taken, up to three. */
+export const starsOf = (s: GameState, name: string) => Math.min(T.raid.again.loot.length, s.cleared[name] ?? 0);
+/** The goals of a base that were met, one bit each. Every new one pays gold. */
+export const goalsOf = (s: GameState, name: string) => s.goals?.[name] ?? 0;
 /** Attackers who win, or are paid off, take a share of everything but gold. */
 export function plunder(s: GameState): Cost { const out: Cost = {}; delete s.revenge; for (const k of RES) { const n = Math.floor(s.res[k] * T.raid.defend.plunder); if (n) { s.res[k] -= n; out[k] = n; } } return out; }
 export function applyRaid(s: GameState, r: RaidResult): RaidOutcome {
@@ -342,7 +371,7 @@ export function applyRaid(s: GameState, r: RaidResult): RaidOutcome {
       if (s.parts.length < partBag(s)) { s.parts.push(p); parts.push(p); } else { s.res.machinery += partScrap(p); scrapped++; }
     }
     // a beaten rival comes to visit, and so does somebody after every third base of the road
-    if (r.win && !r.defend && !s.revenge && (r.rival || (first && at % 3 === 2))) { const all = rivalBases(levelBefore, s.rivalSeed); s.revenge = all.find(b => b.name === r.name) ?? all[1]; }
+    if (r.win && !r.defend && !s.revenge && (r.rival || (first && at % 3 === 2))) { const all = rivalBases(levelBefore, s.rivalSeed, reachOf(s.cleared)); s.revenge = all.find(b => b.name === r.name) ?? all[1]; }
     if (r.win && r.rival) s.rivalSeed++;
   }
   if (r.night) {
@@ -353,13 +382,14 @@ export function applyRaid(s: GameState, r: RaidResult): RaidOutcome {
   }
   if (r.defend) { const lost = r.win ? undefined : plunder(s); delete s.revenge; return { levelBefore, levelAfter: playerLevel(s), scrapped, parts, guns, lost }; }
   if (r.match) return { levelBefore, levelAfter: playerLevel(s), scrapped, parts, guns };
-  let stars: RaidOutcome['stars'];
-  if (r.win && !r.rival && at >= 0) {
-    const had = starsOf(s, r.name), now = had | earned(r), fresh = now & ~had; (s.stars ??= {})[r.name] = now; stars = { now, fresh }; s.res.gold += starCount(fresh) * STAR_GOLD;
-    if (now === 7 && fresh) { const p = rollPart(rng(s.seed + s.nextId * 7919), s.nextId++, playerLevel(s), 2); if (s.parts.length < partBag(s)) { s.parts.push(p); parts.push(p); } else { s.res.machinery += partScrap(p); scrapped++; } }
-  }
+  let stars: RaidOutcome['stars'], goals: RaidOutcome['goals']; const before = starsOf(s, r.name);
   if (r.win) s.cleared[r.name] = (s.cleared[r.name] ?? 0) + 1;
-  return { levelBefore, levelAfter: playerLevel(s), scrapped, parts, guns, stars };
+  if (r.win && !r.rival && at >= 0) {
+    const had = goalsOf(s, r.name), now = had | earned(r), fresh = now & ~had, all = starsOf(s, r.name); (s.goals ??= {})[r.name] = now; goals = { now, fresh }; stars = { now: all, fresh: all > before }; s.res.gold += goalCount(fresh) * GOAL_GOLD;
+    // the third star comes with a piece of armor nobody throws away
+    if (stars.fresh && all === T.raid.again.loot.length) { const p = rollPart(rng(s.seed + s.nextId * 7919), s.nextId++, playerLevel(s), 2); if (s.parts.length < partBag(s)) { s.parts.push(p); parts.push(p); } else { s.res.machinery += partScrap(p); scrapped++; } }
+  }
+  return { levelBefore, levelAfter: playerLevel(s), scrapped, parts, guns, stars, goals };
 }
 
 export const questOf = (s: GameState) => QUESTS[s.quest] as Quest | undefined;

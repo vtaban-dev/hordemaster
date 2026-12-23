@@ -26,7 +26,7 @@ test('damage formula matches every row of the 2014 Attack Test sheet', () => {
 
 test('tables load', () => {
   expect(WEAPONS).toHaveLength(42);
-  expect(NPC_BASES).toHaveLength(14);
+  expect(NPC_BASES).toHaveLength(25);
   expect(NPC_BASES.every(b => b.rooms.at(-1)!.type === 'hq')).toBe(true);
   expect(Object.values(SKILLS).every(s => s.length === 5)).toBe(true);
   expect(BUILDINGS.hq).toHaveLength(10);

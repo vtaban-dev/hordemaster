@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type { FlyRole, Role } from '../rules/data';
 import { boot, both, H, hand, INK, kits, muscleArm, trousers, type Dims, type Parts } from './body';
 import { chairman, doorman, half, ohm, shortFuse, twoForOne } from './horde';
+import { dealer, jackpot, landlord, reels, roulette, tanker } from './house';
 import { inkMaterial, type InkMaterial } from './ink';
 import { Kit, thrifty } from './kit';
 import { weaponMesh, weaponModel } from './weapons';
@@ -344,7 +345,7 @@ function boss(): [Dims, Parts] {
   return [{ hip: 0.88, hipW: 0.17, legU: 0.4, legL: 0.48, chest: 0.13, shoulderW: 0.53, shoulderY: 0.53, armU: 0.34, armL: 0.38, neck: 0.68, scale: 1.7, hunch: 0.2, hold: [-0.1, 0.2, 0.4] }, p];
 }
 
-const BUILD: Record<Figure, () => [Dims, Parts]> = { hero: () => hero(), Grunt: grunt, Flusher: raider, Support: healer, Sniper: scout, Boss: boss, Shield: doorman, Bomber: shortFuse, Splitter: twoForOne, Imp: half, Chairman: chairman, Ohm: ohm };
+const BUILD: Record<Figure, () => [Dims, Parts]> = { hero: () => hero(), Grunt: grunt, Flusher: raider, Support: healer, Sniper: scout, Boss: boss, Shield: doorman, Bomber: shortFuse, Splitter: twoForOne, Imp: half, Tanker: tanker, Dealer: dealer, Chairman: chairman, Ohm: ohm, Roulette: roulette, Jackpot: jackpot, Landlord: landlord };
 type Geos = Record<string, THREE.BufferGeometry>;
 const cache = new Map<string, { d: Dims; g: Geos }>();
 /** Which meshes belong to which piece of armor. */
@@ -391,7 +392,9 @@ const GAIT: Record<Figure, Gait> = {
   Flusher: { bounce: 1.1, sway: 2, swing: 1.4, lift: 0.9, pace: 0.82, lean: 0.4 }, Support: { bounce: 0.7, sway: 0.8, swing: 0.7, lift: 0.85, pace: 1.14, lean: 1.2 },
   Sniper: { bounce: 0.45, sway: 0.6, swing: 0.6, lift: 1.35, pace: 0.92, lean: 2.6 }, Boss: { bounce: 1.2, sway: 1.8, swing: 1.3, lift: 1, pace: 0.8, lean: 1 },
   Shield: { bounce: 1, sway: 1.6, swing: 0.5, lift: 0.8, pace: 0.85, lean: 0.4 }, Bomber: { bounce: 1.5, sway: 1.8, swing: 1, lift: 1.3, pace: 1.2, lean: 1.4 }, Splitter: { bounce: 1.1, sway: 2.1, swing: 1.5, lift: 1, pace: 0.85, lean: 1.2 }, Imp: { bounce: 1.4, sway: 1.7, swing: 1.8, lift: 1.3, pace: 1.25, lean: 2.8 },
-  Chairman: { bounce: 1.1, sway: 1.1, swing: 0.6, lift: 1.2, pace: 0.72, lean: 0.3 }, Ohm: { bounce: 0, sway: 0.4, swing: 0.3, lift: 0, pace: 0.5, lean: 3 },
+  Chairman: { bounce: 1.1, sway: 1.1, swing: 0.6, lift: 1.2, pace: 0.72, lean: 0.3 }, Ohm: { bounce: 0, sway: 0.4, swing: 0.3, lift: 0, pace: 0.5, lean: 3 }, Roulette: { bounce: 0, sway: 0.5, swing: 0.4, lift: 0, pace: 0.5, lean: 2 },
+  Tanker: { bounce: 1.2, sway: 2.2, swing: 1.2, lift: 0.9, pace: 0.86, lean: 0.8 }, Dealer: { bounce: 0.7, sway: 0.9, swing: 1.1, lift: 1.1, pace: 1.06, lean: 1.4 },
+  Jackpot: { bounce: 1.3, sway: 2, swing: 0.7, lift: 1.1, pace: 0.8, lean: 0.2 }, Landlord: { bounce: 1.1, sway: 1.4, swing: 1, lift: 1, pace: 0.72, lean: 0.6 },
 };
 /** A hand on the gun, from where its fingers and its palm point: the right one from behind around the grip, the left one from below across the barrel. */
 const held = (fingers: [number, number, number], palm: [number, number, number]) => { const y = new THREE.Vector3(...fingers).normalize().negate(), z = new THREE.Vector3(...palm), x = new THREE.Vector3().crossVectors(y, z.addScaledVector(y, -z.dot(y)).normalize()); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); };
@@ -399,7 +402,9 @@ const GRIP = held([0.12, 0.3, 1], [1, 0, -0.1]), CRADLE = held([-0.85, 0.12, 0.5
 const smooth = (x: number) => { const t = THREE.MathUtils.clamp(x, 0, 1); return t * t * (3 - 2 * t); }, bump = (x: number, a: number, b: number, c: number, d: number) => smooth((x - a) / (b - a)) * (1 - smooth((x - c) / (d - c)));
 export const REST: Pose = { vx: 0, vz: 0, crouch: 0, pitch: 0, aim: 0, sprint: 0, reload: 0, roll: 0, throwing: 0, dt: 0 };
 
-const big = (k: Figure) => k === 'Boss' || k === 'Chairman' || k === 'Ohm';
+const big = (k: Figure) => ['Boss', 'Chairman', 'Ohm', 'Roulette', 'Jackpot', 'Landlord'].includes(k);
+/** Has no legs to speak of. */
+export const floats = (k: string) => k === 'Ohm' || k === 'Roulette';
 
 export class Rig {
   readonly root = new THREE.Group();
@@ -412,7 +417,8 @@ export class Rig {
   private readonly hold = new THREE.Group();
   private d: Dims;
   /** What a mutant carries in front of or above itself. `guard` 1 has it in place, 0 swung away. */
-  private readonly gear: THREE.Object3D | null = null; guard = 1; private guardNow = 1;
+  private readonly gear: THREE.Object3D | null = null; guard = 1; private guardNow = 1; /** How far the wheel has turned. */ private whirl = 0;
+  /** Jackpot: what stands in his three windows. */ readonly reels: ReturnType<typeof reels> | null = null;
   private weapon: THREE.Mesh | null = null;
   private fore = new THREE.Vector3();
   readonly muzzle = new THREE.Vector3(); private readonly top = new THREE.Vector3(); private own = false;
@@ -444,6 +450,7 @@ export class Rig {
       const hip = part(g.legU, this.hips, s * d.hipW, -0.04), knee = part(g.legL, hip, 0, -d.legU);
       this.legs.push({ hip, knee, foot: g.foot && part(g.foot, knee, 0, -d.ankle!) });
     }
+    if (kind === 'Jackpot') { this.reels = reels(); this.reels.set(3, 3, 3); this.chest.add(this.reels.mesh); }
     if (g.gear) this.gear = part(g.gear, this.body, ...d.gear!);
     // the hero's limbs are drawn for the left side
     if (kind === 'hero') for (const o of [this.arms[0].sh, this.arms[0].pad, this.legs[0].hip]) o.scale.x = -1;
@@ -474,7 +481,7 @@ export class Rig {
   }
   /** The hands stay where they are, on a gun that is not the hero's own. */
   lendHands() { if (this.weapon) this.weapon.visible = false; }
-  muzzleWorld(out: THREE.Vector3) { return this.weapon ? this.weapon.localToWorld(out.copy(this.muzzle)) : this.kind === 'Chairman' ? this.arms[0].el.localToWorld(out.set(0, -1.05, 0)) : this.chest.getWorldPosition(out); }
+  muzzleWorld(out: THREE.Vector3) { return this.weapon ? this.weapon.localToWorld(out.copy(this.muzzle)) : this.kind === 'Chairman' || this.kind === 'Landlord' ? this.arms[0].el.localToWorld(out.set(0, -1.05, 0)) : this.chest.getWorldPosition(out); }
   /** The highest point of the gun, its sight. */
   gunTop(out: THREE.Vector3) { return (this.weapon ?? this.hold).localToWorld(out.copy(this.top)); }
   recoil(k: number) { this.kick = Math.min(1.6, this.kick + k); }
@@ -577,6 +584,7 @@ export class Rig {
     if (this.gear) {
       this.guardNow = ease(this.guardNow, this.guard, 9); const [x, y, z] = d.gear!, off = 1 - this.guardNow;
       if (this.kind === 'Shield') { this.gear.position.set(x + off * 0.62, y + Math.sin(this.phase * 2) * 0.02 * k - p.crouch * 0.2, z - off * 0.4 + this.flinch * -0.05); this.gear.rotation.set(-0.05 - this.flinch * 0.06, off * 1.15, 0); }
+      else if (this.kind === 'Roulette') { this.whirl += dt * (0.7 + p.throwing * 11); this.gear.position.set(x, y + Math.sin(this.breathe) * 0.01, z); this.gear.rotation.set(this.hips.rotation.x * 0.8, this.whirl, this.hips.rotation.z * 0.8, 'ZXY'); }
       else { this.gear.position.set(x + Math.sin(this.phase) * 0.05 * k, y + Math.sin(this.phase * 2) * 0.05 * k - p.crouch * 0.3, z + go.y * 0.012); this.gear.rotation.set(Math.sin(this.phase) * 0.1 * k, 0, Math.sin(this.phase) * -0.16 * k); }
     }
     if (this.kind === 'Bomber') this.arms.forEach((a, i) => { a.sh.rotation.set(-2.75 - Math.sin(this.phase * 2) * 0.08 * k, 0, (i ? -1 : 1) * 0.02); a.el.rotation.set(-0.35, 0, 0); });
@@ -584,7 +592,16 @@ export class Rig {
     else if (this.kind === 'Chairman') {
       this.arms[0].sh.rotation.set(-0.35 - p.aim * 0.85 - p.pitch * 0.6 + this.kick * 0.05, 0, -0.16 * (1 - p.aim)); this.arms[0].el.rotation.set(-0.5 + p.aim * 0.22, 0, 0);
       this.arms[1].sh.rotation.set(-0.3 - Math.sin(this.phase) * 0.35 * k - p.throwing * 1.9, 0, 0.2); this.arms[1].el.rotation.set(-0.7, 0, 0);
-    } else if (this.kind === 'Ohm' || this.champ?.moves === 'spark') this.arms.forEach((a, i) => { a.sh.rotation.set(-0.55 + Math.sin(this.breathe * 1.3 + i * 2) * 0.12 - p.throwing * 1.9, 0, (i ? 1 : -1) * (0.5 + p.throwing * 0.35)); a.el.rotation.set(-0.95 + p.throwing * 0.7, 0, 0); });
+    } else if (this.kind === 'Dealer' && !this.weapon) { // one hand deals from the other
+      const deal = p.throwing; this.arms[0].sh.rotation.set(-0.7 - deal * 0.75 - Math.sin(this.phase) * 0.3 * k, 0, 0.35 - deal * 0.8); this.arms[0].el.rotation.set(-1.35 + deal * 1.1, 0, 0);
+      this.arms[1].sh.rotation.set(-0.62 + Math.sin(this.phase) * 0.12 * k, 0, 0.1); this.arms[1].el.rotation.set(-1.15, 0, 0);
+    } else if (this.kind === 'Jackpot') { // the lever goes down, and off they go
+      this.arms[0].sh.rotation.set(-2.2 + p.throwing * 1.6, 0, -0.5 + p.throwing * 0.2); this.arms[0].el.rotation.set(-0.35, 0, 0);
+      this.arms[1].sh.rotation.set(-0.35 - Math.sin(this.phase) * 0.35 * k - p.throwing * 0.7, 0, 0.32); this.arms[1].el.rotation.set(-0.6, 0, 0);
+    } else if (this.kind === 'Landlord') {
+      const at = p.aim * (1 - p.throwing); this.arms[0].sh.rotation.set(-0.4 - at * 0.8 - p.throwing * 2.1 - p.pitch * 0.6 * at + this.kick * 0.05, 0, -0.26 * (1 - at)); this.arms[0].el.rotation.set(-0.6 + at * 0.3 + p.throwing * 0.5, 0, 0);
+      this.arms[1].sh.rotation.set(-0.3 - Math.sin(this.phase) * 0.4 * k - p.throwing * 1.8, 0, 0.32); this.arms[1].el.rotation.set(-0.65, 0, 0);
+    } else if (this.kind === 'Ohm' || this.kind === 'Roulette' || this.champ?.moves === 'spark') this.arms.forEach((a, i) => { a.sh.rotation.set(-0.55 + Math.sin(this.breathe * 1.3 + i * 2) * 0.12 - p.throwing * 1.9, 0, (i ? 1 : -1) * (0.5 + p.throwing * 0.35)); a.el.rotation.set(-0.95 + p.throwing * 0.7, 0, 0); });
     else if (this.kind === 'Boss' || this.champ?.moves === 'smash') {
       this.arms[0].sh.rotation.set(-0.5 + p.throwing * -2.1 + Math.sin(this.phase) * 0.2 * k, 0, -0.35); this.arms[0].el.rotation.set(-0.7 + p.throwing * 0.6, this.phase * 0, 0);
       this.arms[1].sh.rotation.set(-0.3 - Math.sin(this.phase) * 0.4 * k - p.throwing * 1.8, 0, 0.35); this.arms[1].el.rotation.set(-0.6, 0, 0);
@@ -653,7 +670,7 @@ export class Rig {
   /** Gets up again: the fall played backwards. True once on both feet. */
   rise(dt: number) { const f = this.fall; if (!f) return true; f.vel.set(0, 0, 0); f.t = Math.min(f.t, 1) - dt * 3; if (f.t > 0) return false; this.stand(); return true; }
   stand() { this.fall = null; this.head.visible = true; this.hold.visible = true; this.body.rotation.set(0, 0, 0); this.body.position.y = 0; this.hips.rotation.set(0, 0, 0); this.root.position.y = 0; this.yawWas = null; }
-  dispose() { this.mat.dispose(); }
+  dispose() { this.mat.dispose(); this.reels?.dispose(); }
 }
 export const figureScale = (k: Figure) => figure(k).d.scale;
 export const figureHeight = (k: Figure) => { const d = figure(k).d; return (d.hip + d.chest + d.neck + 0.27) * d.scale; };

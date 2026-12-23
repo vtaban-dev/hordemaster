@@ -42,9 +42,9 @@ export const bite = (wave: number) => Math.min(1.8, 0.4 + wave * 0.05);
 export const crowd = (n: Night, wave: number) => Math.min(9, 3 + Math.floor(wave / 2) + (n.rule.id === 'swarm' ? 2 : 0));
 /** Health beyond what the tables of the mutants go up to. */
 export const toughness = (n: Night, wave: number) => (1 + Math.max(0, wave - 6) * 0.11) * (n.rule.id === 'swarm' ? 0.5 : 1);
-export const BOSS_FACTIONS = ['Miners Guild', 'Mecha Corp', 'Plasma Labs'];
+export const NIGHT_BOSSES = ['The Foreman', 'The Chairman', 'Professor Ohm'];
 
-export const SCRAP: Record<Role, number> = { Grunt: 8, Flusher: 14, Bomber: 12, Shield: 16, Support: 16, Splitter: 14, Sniper: 18, Imp: 3, Canary: 10, Intern: 12, Jelly: 14, Coil: 4, Cage: 4, Boss: 120 };
+export const SCRAP: Record<Role, number> = { Grunt: 8, Flusher: 14, Bomber: 12, Shield: 16, Support: 16, Splitter: 14, Tanker: 16, Dealer: 16, Sniper: 18, Imp: 3, Shark: 14, Canary: 10, Intern: 12, Jelly: 14, Coil: 4, Cage: 4, Boss: 120 };
 export const MACHINES: Record<MachineKind, { name: string; text: string; cost: number; more: number; seconds: number }> = {
   crate: { name: 'Lucky Crate', text: 'A gun. Most of the time', cost: 90, more: 20, seconds: 0 },
   power: { name: 'Power Machine', text: 'Pick one of three powers', cost: 120, more: 40, seconds: 0 },

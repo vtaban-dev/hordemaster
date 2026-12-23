@@ -1,4 +1,4 @@
-import { ARMOR_MARKS, ARMORS, armor, T } from './data';
+import { ARMOR_MARKS, ARMORS, armor, price, T } from './data';
 import { rollRarity } from './loot';
 import { pick, type Rng } from './rng';
 
@@ -35,7 +35,7 @@ export function gearOf(parts: ArmorPart[]): Gear {
 }
 
 const worth = (p: ArmorPart) => A.upgradeCost * A.share[p.slot] * Math.pow(armor(p.suit).meta / 10, A.upgradeMeta);
-export const partUpgrade = (p: ArmorPart) => ({ cost: Math.round(worth(p) * Math.pow(A.upgradeGrowth, p.level - 1)), time: A.upgradeTime * (armor(p.suit).meta / 10) * Math.pow(A.timeGrowth, p.level - 1), workshop: Math.max(1, p.level) });
+export const partUpgrade = (p: ArmorPart) => ({ cost: price(Math.round(worth(p) * Math.pow(A.upgradeGrowth, p.level - 1))), time: A.upgradeTime * (armor(p.suit).meta / 10) * Math.pow(A.timeGrowth, p.level - 1), workshop: Math.max(1, p.level) });
 export const partCost = (suit: string, slot: PartSlot) => ({ cost: Math.round(armor(suit).cost * A.share[slot]), time: armor(suit).time * A.share[slot] });
 export const partScrap = (p: ArmorPart) => Math.round(worth(p) * 0.25 * (1 + p.rarity) * Math.pow(1.5, p.level - 1));
 

@@ -44,10 +44,10 @@ function water(slab: ReturnType<typeof relief>['slab'], dry: Float32Array) {
 
 /** One continent in three climates with craggy cliffs, the shallows around it, and everything that grows on it. */
 export function coast(places: { climate: Climate; at: P }[], legs: [number, number][]) {
-  const k = new Kit(), r = rng(77), { field, read, slab } = relief(-96, -84, 160, 116, 1.2);
+  const k = new Kit(), r = rng(77), { field, read, slab } = relief(-108, -84, 180, 134, 1.2);
   const near = (x: number, z: number, is: (c: Climate) => boolean) => { let m = 1e9; for (const p of places) if (is(p.climate)) m = Math.min(m, Math.hypot(x - p.at.x, z - p.at.z)); for (const [a, b] of legs) if (is(places[a].climate) && is(places[b].climate)) m = Math.min(m, toLeg(x, z, places[a].at, places[b].at)); return m; };
   /** Metres to the water, below 0 at sea: a wide land with a bay at the front and one on the right. */
-  const inland = (x: number, z: number) => { let e = 0; for (const d of [39.5 + Math.max(0, -z - 6) * 0.3 - Math.abs(x + 0.5), 34.6 - z, Math.hypot(x + 14.8, z - 36) - 9.5, Math.hypot(x - 14.5, z - 39) - 8, Math.hypot(x - 45, z + 1) - 7.5, Math.hypot(x + 46, z - 8) - 7.5, Math.hypot(x + 47, z + 22) - 7]) e += Math.exp(-d / 2.2); return -2.2 * Math.log(e) + wave(x * 1.25, z * 1.25) * 0.8 + Math.sin(x * 1.1) * Math.sin(z * 0.9) * 0.35; };
+  const inland = (x: number, z: number) => { let e = 0; for (const d of [54.5 + Math.max(0, -z - 6) * 0.3 - Math.abs(x + 0.5), 51.6 - z, Math.hypot(x + 14.8, z - 55) - 10.5, Math.hypot(x - 15.5, z - 56) - 9, Math.hypot(x - 57, z + 2) - 10, Math.hypot(x + 58, z - 17) - 10, Math.hypot(x - 61, z + 34) - 8]) e += Math.exp(-d / 2.2); return -2.2 * Math.log(e) + wave(x * 1.25, z * 1.25) * 0.8 + Math.sin(x * 1.1) * Math.sin(z * 0.9) * 0.35; };
   /** Metres into the meadow (or the snow behind it), and into the snow. */
   const green = (x: number, z: number) => (near(x, z, c => c === 'sand') - near(x, z, c => c !== 'sand')) / 2 + wave(z, x) * 0.5, white = (x: number, z: number) => (near(x, z, c => c !== 'snow') - near(x, z, c => c === 'snow')) / 2 + wave(x + 9, z) * 0.45;
   /** Free ground around a spot; things in front of a base would hide it, so they keep further off. */
@@ -64,7 +64,7 @@ export function coast(places: { climate: Climate; at: P }[], legs: [number, numb
   const drift = field((n, x, z) => Math.min(dry[n] - 2.4, cold[n] - 1.6, free[n] - 0.5 + wave(x * 1.7, z * 1.7) * 0.4));
   for (const [i, [from, y]] of [[0, 3.3], [2.2, 4.7], [4.6, 6.4]].entries()) slab(k, drift.map(v => v - from), 99, y, '#f6faff', [[y - 0.35, 0.2, '#ffffff', '#ffffff'], [y - 1.6, 1, i % 2 ? '#c4dcf8' : '#cfe3fa', i % 2 ? '#c4dcf8' : '#cfe3fa']]);
 
-  for (let z = -80; z < 40; z += 3.4) for (let x = -64; x < 64; x += 3.4) {
+  for (let z = -80; z < 56; z += 3.4) for (let x = -80; x < 80; x += 3.4) {
     const px = x + r() * 2.6, pz = z + r() * 2.6, dice = r(), big = 1.15 + r() * 0.5, turn = r() * 6.28, open = read(free, px, pz), edge = Math.min(read(dry, px, pz) - 1.4, Math.abs(read(meadow, px, pz)) - 0.9, Math.abs(read(cold, px, pz)) - 1); if (edge < 0 || open < 0) continue;
     const c = climate(px, pz), h = read(drift, px, pz), y = c !== 'snow' ? LEVEL[c] : h > 4.6 ? 6.4 : h > 2.2 ? 4.7 : h > 0 ? 3.3 : LEVEL.snow, wood = wave(px * 1.3 + 30, pz * 1.3) > -0.2; k.push([px, y, pz], [0, turn, 0], big);
     if (c === 'sand') { if (dice < 0.4 && open > 0.8) palm(k); else if (dice < 0.6) bush(k); else if (dice < 0.78) rock(k, '#b4b9c6', 0.7 + r() * 0.5); }
@@ -73,7 +73,7 @@ export function coast(places: { climate: Climate; at: P }[], legs: [number, numb
     k.pop();
   }
   // boulders in front of the beach, broken ice at the back
-  for (let i = 0; i < 260; i++) { const x = -70 + r() * 140, z = -60 + r() * 106, d = read(dry, x, z), s = 0.7 + r() * 1.1, turn = r() * 6, ice = z < 2; if (Math.hypot(x + 14.8, z - 34) < 9 || d > -2.2 || d < (ice ? -13 : -7) || i % (ice ? 3 : 5)) continue; k.push([x, SEA - 0.1, z], [0, turn, 0], s); rock(k, ice ? '#f4faff' : '#aeb4c4', 1.2 + r() * 1.2); k.pop(); }
+  for (let i = 0; i < 380; i++) { const x = -84 + r() * 168, z = -60 + r() * 124, d = read(dry, x, z), s = 0.7 + r() * 1.1, turn = r() * 6, ice = z < 2; if (Math.hypot(x + 14.8, z - 54) < 9 || d > -2.2 || d < (ice ? -13 : -7) || i % (ice ? 3 : 5)) continue; k.push([x, SEA - 0.1, z], [0, turn, 0], s); rock(k, ice ? '#f4faff' : '#aeb4c4', 1.2 + r() * 1.2); k.pop(); }
   return { land: k.build(), sea: water(slab, dry), ground: (x: number, z: number) => LEVEL[climate(x, z)] };
 }
 

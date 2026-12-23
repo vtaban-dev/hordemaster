@@ -1,28 +1,31 @@
 import type { GuardRole, KinRole } from './data';
 import { hash } from './rng';
 
-export type BossBody = 'Boss' | 'Chairman' | 'Ohm';
-/** How somebody fights: blows on the ground and thrown rocks, long bursts and rockets, or lightning and rings of plasma. */
-export type Moves = 'smash' | 'gun' | 'spark';
+export type BossBody = 'Boss' | 'Chairman' | 'Ohm' | 'Roulette' | 'Jackpot' | 'Landlord';
+/** How somebody fights: blows on the ground and thrown rocks, long bursts and rockets, lightning and rings of plasma, a floor in two colours of which one blows up, or whatever three reels come up with. */
+export type Moves = 'smash' | 'gun' | 'spark' | 'wheel' | 'reels';
 /** What the later ones can do besides fighting: a dome only shots from the inside get through, a wave of ice along the ground, twenty rockets at once, and the lights out. */
 export type PowerId = 'dome' | 'wave' | 'volley' | 'dark';
 /** What the three big ones do with the space above them (raid/air.ts). */
 export type AirId = 'cage' | 'lift' | 'coils';
-export interface BossDef { name: string; body: BossBody | GuardRole | KinRole; line: string; moves: Moves; color: string; /** Runs one base, not a whole faction: smaller and softer. */ champ?: Champion;
+export interface BossDef { name: string; body: BossBody | GuardRole | KinRole; line: string; moves: Moves; /** Fights another way after every break; `moves` is the first of them. */ acts?: Moves[]; color: string; /** Runs one base, not a whole faction: smaller and softer. */ champ?: Champion;
   /** How he gets about in a fight: through the ground, or from one place to the next at once. The ones who fight with sparks always jump. */ trick?: 'dig' | 'blink'; /** Falls, and gets up again once. */ rises?: boolean; /** Falls, and this climbs out of what is left. */ inside?: string;
-  /** One of these every so often, in turn; two at most. */ powers?: PowerId[]; /** At half his health the rim of the floor starts to glow. */ floor?: boolean; air?: AirId }
+  /** One of these every so often, in turn; two at most. */ powers?: PowerId[]; /** At half his health the rim of the floor starts to glow. */ floor?: boolean; air?: AirId; /** What is said when he takes off. */ aloft?: string }
 export interface Champion {
   id: string; color: string; /** Times the size of an ordinary mutant with this body. */ size: number; /** Turn of the colour wheel, 0 to 1. */ hue: number;
   hat: 'crown' | 'helmet' | 'mohawk' | 'tophat' | 'horns' | 'coil'; tool?: 'hammer' | 'wrench' | 'mace';
 }
 
-/** Who waits at the end of each faction's road. The base carries the name of its boss. */
+/** The big ones, by the name of their base. */
 export const BOSSES: Record<string, BossDef> = {
-  'Miners Guild': { name: 'The Foreman', body: 'Boss', line: 'Mind the drill', moves: 'smash', color: '#ff6a1e', trick: 'dig', rises: true, powers: ['wave'], floor: true, air: 'cage' },
-  'Mecha Corp': { name: 'The Chairman', body: 'Chairman', line: 'You are not on the agenda', moves: 'gun', color: '#e8202e', trick: 'blink', inside: 'The Vice Chairman', powers: ['dome', 'volley'], floor: true, air: 'lift' },
-  'Plasma Labs': { name: 'Professor Ohm', body: 'Ohm', line: 'Resistance is his field', moves: 'spark', color: '#7d4dff', rises: true, powers: ['dark', 'wave'], floor: true, air: 'coils' },
+  'The Foreman': { name: 'The Foreman', body: 'Boss', line: 'Mind the drill', moves: 'smash', color: '#ff6a1e', trick: 'dig', rises: true, powers: ['wave'], floor: true, air: 'cage' },
+  'The Chairman': { name: 'The Chairman', body: 'Chairman', line: 'You are not on the agenda', moves: 'gun', color: '#e8202e', trick: 'blink', inside: 'The Vice Chairman', powers: ['dome', 'volley'], floor: true, air: 'lift', aloft: 'Has a meeting upstairs' },
+  'Professor Ohm': { name: 'Professor Ohm', body: 'Ohm', line: 'Resistance is his field', moves: 'spark', color: '#7d4dff', rises: true, powers: ['dark', 'wave'], floor: true, air: 'coils', aloft: 'Rises above the matter' },
+  'Madame Roulette': { name: 'Madame Roulette', body: 'Roulette', line: 'Place your bets', moves: 'wheel', color: '#ff2f55', trick: 'blink', powers: ['dome'], air: 'cage' },
+  Jackpot: { name: 'Jackpot', body: 'Jackpot', line: 'Everybody wins. Except you', moves: 'reels', color: '#ffc02e', trick: 'dig', rises: true, powers: ['volley', 'dark'], floor: true, air: 'lift', aloft: 'Raises the stakes' },
+  'The Landlord': { name: 'The Landlord', body: 'Landlord', line: 'Rent is due', moves: 'smash', acts: ['smash', 'gun', 'spark', 'wheel'], color: '#35e08a', trick: 'blink', rises: true, powers: ['wave', 'volley'], floor: true, air: 'coils', aloft: 'Raises the rent' },
 };
-export const isBossBase = (name: string) => Object.values(BOSSES).some(b => b.name === name);
+export const isBossBase = (name: string) => name in BOSSES;
 
 const champ = (name: string, line: string, body: GuardRole | KinRole, moves: Moves, color: string, size: number, hue: number, hat: Champion['hat'], tool?: Champion['tool'], more: Pick<BossDef, 'trick' | 'rises' | 'inside' | 'powers' | 'floor'> = {}): BossDef => ({ name, line, body, moves, color, ...more, champ: { id: name, color, size, hue, hat, tool } });
 /** Who runs the bases in between. */
@@ -38,6 +41,14 @@ export const CHAMPIONS: Record<string, BossDef> = {
   'Mecha 4': champ('Scrap Baron', 'All of this junk is his', 'Splitter', 'smash', '#ffb52e', 1.5, 0.3, 'crown', 'hammer', { trick: 'dig', inside: 'The Real Baron', powers: ['wave'], floor: true }),
   'Mecha 5': champ('Miss Management', 'You are being let go', 'Grunt', 'gun', '#ff5ca8', 1.75, 0.68, 'mohawk', undefined, { trick: 'blink', rises: true, powers: ['dome', 'volley'] }),
   'Plasma 1': champ('Side Effect', 'May cause explosions', 'Support', 'spark', '#6fe04a', 1.7, 0.28, 'horns', undefined, { inside: 'Rare Side Effect', powers: ['dark', 'wave'] }),
+  'Plasma 2': champ('Dr. Dosage', 'Twice daily, with bullets', 'Tanker', 'gun', '#46f0a8', 1.55, 0.1, 'coil', undefined, { rises: true, powers: ['wave'], floor: true }),
+  'Plasma 3': champ('Mother Spore', 'She is growing on you', 'Splitter', 'smash', '#c86bff', 1.55, 0.72, 'horns', 'mace', { trick: 'dig', inside: 'Baby Spore', powers: ['dome'] }),
+  'Plasma 4': champ('Cold Case', 'Kept at minus ninety', 'Sniper', 'gun', '#7fd8ff', 1.7, 0.45, 'helmet', undefined, { trick: 'blink', powers: ['wave', 'volley'] }),
+  'Plasma 5': champ('The Placebo', 'Does nothing. Very hard', 'Grunt', 'spark', '#ff8ad0', 1.8, 0.62, 'mohawk', undefined, { rises: true, powers: ['dark', 'dome'] }),
+  'House 1': champ('Loaded Dice', 'Always lands on you', 'Dealer', 'gun', '#ff4a5c', 1.6, 0, 'tophat', undefined, { trick: 'blink', rises: true, powers: ['volley'] }),
+  'House 2': champ('Last Call', 'Drink up', 'Flusher', 'gun', '#ffb02e', 1.55, 0.35, 'crown', undefined, { trick: 'dig', inside: 'The Hangover', powers: ['dark'], floor: true }),
+  'House 3': champ('Pit Boss', 'The pit is deeper than it looks', 'Splitter', 'smash', '#4fe07a', 1.65, 0.38, 'tophat', 'hammer', { trick: 'dig', inside: 'The Real Pit Boss', powers: ['wave', 'dome'] }),
+  'House 4': champ('Double Down', 'Twice the trouble, same price', 'Grunt', 'smash', '#ff7ad9', 1.85, 0.8, 'crown', 'mace', { trick: 'blink', rises: true, powers: ['volley', 'wave'], floor: true }),
 };
 const BODIES: [GuardRole | KinRole, number][] = [['Grunt', 1.65], ['Flusher', 1.5], ['Splitter', 1.5], ['Support', 1.65], ['Sniper', 1.65]], HATS: Champion['hat'][] = ['crown', 'mohawk', 'horns', 'tophat', 'coil', 'helmet'], TOOLS: Champion['tool'][] = ['hammer', 'mace', 'wrench'], PAINTS = ['#e8364a', '#ffb52e', '#38b6ff', '#ff5ca8', '#6fe04a', '#b06cff'], LINES = ['Get off my land', 'My base, my rules', 'You came to the wrong house', 'Your ship is mine now'];
 const POWERS: PowerId[] = ['wave', 'dome', 'volley', 'dark'];

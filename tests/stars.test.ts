@@ -1,18 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { NPC_BASES } from '../src/rules/data';
-import { applyRaid, newGame, plunder, starsOf, STAR_GOLD, type RaidResult } from '../src/rules/economy';
+import { applyRaid, newGame, plunder, starsOf, GOAL_GOLD, type RaidResult } from '../src/rules/economy';
 import { revengeSpec, rivalBases } from '../src/rules/raidspec';
 
 const raid = (o: Partial<RaidResult>): RaidResult => ({ name: NPC_BASES[0].name, win: true, drill: false, rival: false, xp: 0, loot: {}, weapons: [], kills: 0, headshots: 0, streak: 0, seconds: 999, rooms: 2, deaths: 1, ...o });
 
 describe('stars', () => {
-  it('pays each star once and keeps what was won', () => {
+  it('gives a star for every win up to three, and gold for every goal once', () => {
     const s = newGame(0), gold = s.res.gold;
-    applyRaid(s, raid({})); expect(starsOf(s, NPC_BASES[0].name)).toBe(1); expect(s.res.gold).toBe(gold + STAR_GOLD);
-    const o = applyRaid(s, raid({ deaths: 0, seconds: 20 })); expect(o.stars).toEqual({ now: 7, fresh: 6 }); expect(o.parts.some(p => p.rarity >= 2)).toBe(true);
-    applyRaid(s, raid({})); expect(starsOf(s, NPC_BASES[0].name)).toBe(7); expect(s.res.gold).toBe(gold + 3 * STAR_GOLD);
+    expect(applyRaid(s, raid({})).stars).toEqual({ now: 1, fresh: true }); expect(s.res.gold).toBe(gold);
+    const o = applyRaid(s, raid({ deaths: 0, seconds: 20 })); expect(o.stars!.now).toBe(2); expect(o.goals).toEqual({ now: 3, fresh: 3 });
+    const third = applyRaid(s, raid({ deaths: 0 })); expect(third.stars).toEqual({ now: 3, fresh: true }); expect(third.parts.some(p => p.rarity >= 2)).toBe(true); expect(s.res.gold).toBe(gold + 2 * GOAL_GOLD); expect(applyRaid(s, raid({})).stars).toEqual({ now: 3, fresh: false });
   });
-  it('counts a base cleared before stars existed as one star', () => { const s = newGame(0); s.cleared[NPC_BASES[0].name] = 2; expect(starsOf(s, NPC_BASES[0].name)).toBe(1); expect(applyRaid(s, raid({})).stars!.fresh).toBe(0); });
   it('earns nothing for a lost raid', () => { const s = newGame(0); applyRaid(s, raid({ win: false, deaths: 0, seconds: 5 })); expect(starsOf(s, NPC_BASES[0].name)).toBe(0); });
 });
 

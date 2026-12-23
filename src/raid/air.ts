@@ -15,6 +15,7 @@ export class Air {
   private t = 0; private on = false; private falling = false; private v = 0; private readonly at: number[]; private chair: THREE.Mesh | null = null;
   constructor(private raid: Raid, private e: Enemy, private readonly id: AirId) { this.at = [...K[id].at]; }
   get say() { return this.crew.length ? SAY[this.id] : ''; }
+  /** What is in the cage. */ private get pet(): FlyRole { return this.e.body === 'Roulette' ? 'Shark' : 'Canary'; }
   /** Arms in the air, 0 to 1. */ get raise() { return this.on && this.t < 0.9 ? Math.min(1, this.t * 4) : 0; }
   /** Starts it when his health is down to the next mark. `free`: nothing else keeps him busy. */
   act(free: boolean) { const { e } = this; if (!free || this.on || !this.at.length || e.hp > e.maxHp * this.at[0]) return; while (this.at.length && e.hp <= e.maxHp * this.at[0]) this.at.shift(); this.start(); }
@@ -25,16 +26,16 @@ export class Air {
     if (id === 'cage') { const p = raid.player, near = (c: { x: number; z: number }) => Math.hypot(c.x - e.x, c.z - e.z), all = e.room.nav.freeCells.filter(c => near(c) > 3 && near(c) < 9 && Math.hypot(c.x - p.x, c.z - p.z) > 5), good = all.filter(c => sees({ x: c.x, y: 1.2, z: c.z }, { x: p.x, y: p.feet + 1.4, z: p.z }, raid.solids)), s = (good.length ? good : all.length ? all : [e])[Math.floor(Math.random() * (good.length || all.length || 1))]; raid.telegraph(s.x, s.z, 1.4, K.cage.drop); this.add('Cage', s.x, s.z, () => ({ x: s.x, z: s.z, y: 0.05 + 9 * (1 - Math.min(1, this.t / K.cage.drop) ** 2) })); return; }
     this.up = true; const n = id === 'lift' ? 4 : 3, turn = (i: number) => i / n * Math.PI * 2 + (id === 'lift' ? e.yaw + Math.PI / 4 : raid.time * 1.6);
     for (let i = 0; i < n; i++) this.add(id === 'lift' ? 'Intern' : 'Coil', e.x, e.z, () => { const a = turn(i), r = id === 'lift' ? 1.75 : 2.1, come = 1 - EASE(this.t / 0.9), y = id === 'lift' ? e.feet + e.height * 0.98 + 0.5 + come * 5 : e.feet + e.height * 0.35 + Math.sin(raid.time * 2 + i * 2) * 0.25 + come * 5; return { x: e.x + Math.sin(a) * (r + come * 2), z: e.z + Math.cos(a) * (r + come * 2), y }; });
-    if (id === 'lift') { this.chair = throne(); this.chair.position.set(0, 1.15, -0.35); this.chair.scale.setScalar(0.01); e.rig.root.add(this.chair); } raid.hear(id === 'lift' ? 'hoist' : 'jelly', e.x, e.z); raid.hud.banner(e.name, id === 'lift' ? 'Has a meeting upstairs' : 'Rises above the matter');
+    if (id === 'lift' && e.body === 'Chairman') { this.chair = throne(); this.chair.position.set(0, 1.15, -0.35); this.chair.scale.setScalar(0.01); e.rig.root.add(this.chair); } raid.hear(id === 'lift' ? 'hoist' : 'jelly', e.x, e.z); raid.hud.banner(e.name, e.def!.aloft!);
   }
   /** Runs whatever he does meanwhile. */
   update(dt: number) {
     if (!this.on) return; const { raid, e, id } = this; this.t += dt; const had = this.crew.length; this.crew = this.crew.filter(f => !f.dead);
     if (id === 'cage') {
-      const c = this.crew[0]; if (!c) { this.on = false; if (had) { raid.hud.toast('No birds today', 'good'); raid.hear('crack', e.x, e.z); } return; }
+      const c = this.crew[0]; if (!c) { this.on = false; if (had) { raid.hud.toast(this.pet === 'Shark' ? 'No sharks today' : 'No birds today', 'good'); raid.hear('crack', e.x, e.z); } return; }
       if (this.t >= K.cage.drop && this.t - dt < K.cage.drop) { raid.hear('cage', c.x, c.z); raid.shake(0.4); raid.fx.add({ at: { x: c.x, y: 0.1, z: c.z }, size: 0.8, end: 3, life: 0.4, sprite: 'puff', color: '#cfc6b4' }); }
-      if (this.t < K.cage.open) return; const { x, z } = c; c.vanish(); this.crew = []; this.on = false; raid.debris.burst({ x, y: 1, z }, 10, ['#e8591c', '#8b97b4', '#1a2034'], 5); raid.hear('screech', x, z);
-      for (let i = Math.max(0, T.mutants.fly.most - raid.flying); i > 0; i--) { const a = i * 2.1; raid.enemies.push(new Flyer(raid, 'Canary', e.level, e.room, { x: x + Math.sin(a), z: z + Math.cos(a), ox: x + Math.sin(a) * 2, oz: z + Math.cos(a) * 2 })); } return;
+      if (this.t < K.cage.open) return; const { x, z } = c; c.vanish(); this.crew = []; this.on = false; raid.debris.burst({ x, y: 1, z }, 10, ['#e8591c', '#8b97b4', '#1a2034'], 5); raid.hear(this.pet === 'Shark' ? 'growl' : 'screech', x, z);
+      for (let i = Math.max(0, T.mutants.fly.most - raid.flying); i > 0; i--) { const a = i * 2.1; raid.enemies.push(new Flyer(raid, this.pet, e.level, e.room, { x: x + Math.sin(a), z: z + Math.cos(a), ox: x + Math.sin(a) * 2, oz: z + Math.cos(a) * 2 })); } return;
     }
     const ox = e.x - e.room.x, oz = e.z - e.room.z, off = Math.hypot(ox, oz); if (off < K.clear) { const go = Math.min(K.clear - off, dt * 3.5) / (off || 1); e.x += (off ? ox : 1) * go; e.z += oz * go; } // the big lamp hangs in the middle
     const high = K[id].high; if (this.chair) this.chair.scale.setScalar(1.9 * EASE(this.t / 0.7) || 0.01);

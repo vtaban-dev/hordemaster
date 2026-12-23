@@ -81,7 +81,7 @@ function cells() {
   const t = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
 }
 /** What the water of each clan looks like, deep and shallow. */
-const WATER: Record<Faction['id'], [string, string]> = { home: ['#0e5f8e', '#27a9c0'], miners: ['#0b6c94', '#22b4bd'], mecha: ['#14507e', '#4aa3c4'], plasma: ['#1c3f7c', '#2fb59c'], rival: ['#123f63', '#2f86a0'] };
+const WATER: Record<Faction['id'], [string, string]> = { home: ['#0e5f8e', '#27a9c0'], miners: ['#0b6c94', '#22b4bd'], mecha: ['#14507e', '#4aa3c4'], plasma: ['#1c3f7c', '#2fb59c'], house: ['#2a2c6c', '#b0508a'], rival: ['#123f63', '#2f86a0'] };
 const CELL = 4, NX = 90, NZ = 100, WAKES = 6;
 /** A boat's trail: metres beside the middle of the channel, metres down it, half the width of the hull, how strong. */
 export interface Wake { x: number; z: number; w: number; k: number }

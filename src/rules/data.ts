@@ -24,14 +24,17 @@ export type GuardRole = 'Grunt' | 'Flusher' | 'Support' | 'Sniper';
 /** Mutants nobody can grow at home: bred from a Grunt of the same level, see `tuning.mutants.kin`. */
 export type KinRole = keyof typeof tuning.mutants.kin;
 /** What flies, and what holds a boss up there: `tuning.mutants.fly`. */
-export type FlyRole = 'Canary' | 'Intern' | 'Jelly' | 'Coil' | 'Cage';
+export type FlyRole = 'Canary' | 'Intern' | 'Jelly' | 'Shark' | 'Coil' | 'Cage';
 export type Role = GuardRole | KinRole | FlyRole | 'Boss';
-export const isFlyer = (r: Role): r is FlyRole => r === 'Canary' || r === 'Intern' || r === 'Jelly' || r === 'Coil' || r === 'Cage';
+export const isFlyer = (r: Role): r is FlyRole => r === 'Canary' || r === 'Intern' || r === 'Jelly' || r === 'Shark' || r === 'Coil' || r === 'Cage';
 export const isKin = (r: Role): r is KinRole => r in T.mutants.kin;
 export const GUARD_ROLES: GuardRole[] = ['Grunt', 'Flusher', 'Support', 'Sniper'];
 export type WeaponClass = 'Pistol' | 'SMG' | 'Shotgun' | 'Assault Rifle' | 'Rifle' | 'Machine Gun';
 
 const n = (s: string | undefined) => (s ? Number(s) : 0);
+/** The 2014 tables ask for millions from the fourth level on. Beyond the first few raids their prices are pressed together, in the same order. */
+export const price = (p: number) => { const { from, power } = T.economy.prices; if (p <= from) return p; const x = from * (p / from) ** power, step = 10 ** (Math.floor(Math.log10(x)) - 1); return Math.round(x / step) * step; };
+const cost = (s: string | undefined) => price(n(s));
 
 /* ---------- weapons ---------- */
 export interface Weapon {
@@ -54,7 +57,7 @@ export const WEAPONS: Weapon[] = parseCsv(weaponsCsv).filter(r => r.in_last_flas
     cls: r.class as WeaponClass, meta: n(r.meta_level), damage: n(r.damage_per_pellet) / split, pellets: n(r.pellets_per_shot) * split,
     rate: n(r.rate_of_fire_per_sec), accuracy: n(r.accuracy_percent) / 100, magazine: n(r.magazine),
     reload: n(r.reload_sec), burst: n(r.shots_per_burst), auto: r.full_auto === '1', recoil: n(r.recoil),
-    tech: r.tech_alias, cost: n(r.production_cost_machinery), time: n(r.production_time_sec),
+    tech: r.tech_alias, cost: cost(r.production_cost_machinery), time: n(r.production_time_sec),
     playerLevel: n(r.player_level), blurb: base ? '' : r.description,
   };
 });
@@ -70,7 +73,7 @@ export const MUTANTS: Mutant[] = parseCsv(mutantsCsv).filter(r => r.race === 'Wa
   role: r.role as GuardRole, name: r.name, level: n(r.level), health: n(r.health), size: n(r.size), speed: n(r.speed),
   damage: n(r.damage_per_hit), rate: n(r.rate_of_fire_per_sec), accuracy: n(r.accuracy),
   burstDelay: n(r.burst_delay_sec), burst: n(r.burst_count), meta: n(r.meta_level_design),
-  cost: n(r.research_cost_chemical_design), time: n(r.research_time_sec), labLevel: n(r.mutant_lab_level), blurb: r.description,
+  cost: cost(r.research_cost_chemical_design), time: n(r.research_time_sec), labLevel: n(r.mutant_lab_level), blurb: r.description,
 }));
 export const mutant = (role: GuardRole, level: number) =>
   MUTANTS.find(m => m.role === role && m.level === Math.max(1, Math.min(5, level)))!;
@@ -90,9 +93,9 @@ for (const r of parseCsv(buildingsCsv)) {
   if (!t) continue;
   (BUILDINGS[t] ??= []).push({
     level: n(r.level), hq: n(r.needs_construction_yard_level),
-    cost: { metal: n(r.cost_metal), machinery: n(r.cost_machinery), chemical: n(r.cost_chemical), mineral: n(r.cost_mineral) },
-    time: n(r.build_time_sec), perHour: n(r.production_per_hour), capacity: n(r.production_capacity),
-    storage: n(r.storage_capacity), weaponSlots: n(r.weapon_slots), armorSlots: n(r.armor_slots),
+    cost: { metal: cost(r.cost_metal), machinery: cost(r.cost_machinery), chemical: cost(r.cost_chemical), mineral: cost(r.cost_mineral) },
+    time: n(r.build_time_sec), perHour: n(r.production_per_hour) && T.economy.store[n(r.level) - 1] / T.economy.hours[n(r.level) - 1], capacity: n(r.production_capacity) && T.economy.store[n(r.level) - 1],
+    storage: cost(r.storage_capacity), weaponSlots: n(r.weapon_slots), armorSlots: n(r.armor_slots),
     guardCap: n(r.mutant_capacity_jan2015),
   });
 }
@@ -128,7 +131,7 @@ export const ARMORS: Armor[] = parseCsv(armorsCsv).filter(r => r.alias.endsWith(
   skillSlots: n(r.skill_slots), weaponSlots: n(r.weapon_slots),
   healthRegen: n(r.health_regen), healthBonus: n(r.max_health_bonus), staminaRegen: n(r.mana_regen), staminaBonus: n(r.max_mana_bonus),
   gunPower: n(r.kinetic_destruction), skillPower: n(r.elemental_destruction),
-  tech: r.tech_alias, cost: n(r.production_cost_machinery_design), time: n(r.production_time_sec), playerLevel: n(r.player_level),
+  tech: r.tech_alias, cost: cost(r.production_cost_machinery_design), time: n(r.production_time_sec), playerLevel: n(r.player_level),
 }));
 export const armor = (alias: string) => ARMORS.find(a => a.alias === alias)!;
 /** Defence of a whole suit at its three marks. */
@@ -157,7 +160,7 @@ for (const r of parseCsv(skillsCsv)) {
   if (!id) continue;
   const level = n(r.level);
   (SKILLS[id] ??= []).push({
-    level, cost: Math.round(n(r.research_cost_mineral_design) * T.economy.skillCostScale), time: n(r.research_time_sec),
+    level, cost: price(Math.round(n(r.research_cost_mineral_design) * T.economy.skillCostScale)), time: n(r.research_time_sec),
     duration: n(r.duration_sec) * (id === 'rage' ? T.skills.rageDurationScale : 1),
     value: id === 'heal' ? T.skills.healOverride[level - 1] : n(r.value_design),
     stamina: n(r.mana_cost), cooldown: n(r.cooldown_sec), labLevel: n(r.research_lab_level),
@@ -168,7 +171,7 @@ export interface Tech { alias: string; name: string; kind: 'weapon' | 'armor'; c
 /** The old sheets left these without a name. */
 const TECH_NAMES: Record<string, string> = { Research_9: 'Twin Feeds', Research_10: 'Heavy Barrels', Research_11: 'Smart Magazines', Research_12: 'Wide Chokes', Research_13: 'Long Range Optics', Research_14: 'Overclocked Bolts', Research_15: 'Belt Drive', Research_16: 'Black Market Blueprints', Research_F: 'Impact Gel', Research_H: 'Servo Muscles', Research_I: 'Storm Coils' };
 const techs = (csv: string, kind: 'weapon' | 'armor') => parseCsv(csv).map((r, i, all): Tech => ({
-  alias: r.alias, name: TECH_NAMES[r.alias] ?? r.tech, kind, cost: n(r.research_cost_machinery), time: n(r.research_time_sec),
+  alias: r.alias, name: TECH_NAMES[r.alias] ?? r.tech, kind, cost: cost(r.research_cost_machinery), time: n(r.research_time_sec),
   labLevel: n(r.research_lab_level), needs: i ? all[i - 1].alias : null,
 }));
 export const TECHS: Tech[] = [...techs(weaponTechCsv, 'weapon'), ...techs(armorTechCsv, 'armor')]
@@ -188,7 +191,7 @@ export interface WaveUnit { role: Role; level: number; count: number }
 /** What a room asks of the player. Without one it is an arena: the doors lock and the mutants come in waves. In the others the doors stay open and the crew knows nothing yet: `patrol` indoors, `maze` in corridors, `yard` under the open sky. In `quiet` there is nobody. */
 export type Mood = 'patrol' | 'maze' | 'yard' | 'quiet';
 export interface NpcRoom { type: BuildingType; waves: WaveUnit[][]; mood?: Mood }
-export interface NpcBase { name: string; faction: string; level: number; rooms: NpcRoom[]; blurb: string }
+export interface NpcBase { name: string; faction: string; level: number; rooms: NpcRoom[]; blurb: string; /** What it holds in all, where that does not follow from its level: a rival has about what the bases on the road have by then. */ haul?: number }
 
 const ROOM_TYPE = (s: string): BuildingType =>
   s === 'HQ' ? 'hq' : s.startsWith('Forge') ? 'forge' : s.startsWith('Junk') ? 'junk' : s.startsWith('Resource Silo') ? 'silo' : 'chem';
@@ -252,6 +255,21 @@ export const NPC_BASES: NpcBase[] = [];
       { type: 'hq', waves: [[u('Boss', 4, 1), u('Grunt', 4, 1)]] },
     ],
   });
+  // Everything from here on is new. The labs go on for four more bases before the professor, then the road goes up to the casino and to whoever owns the ground under all of it.
+  const ohm = NPC_BASES.findIndex(b => b.name === 'Professor Ohm'), prof = NPC_BASES.splice(ohm, 1)[0]; prof.level = 8;
+  const crew = (g: number, more: [Role, number][] = []) => [u('Grunt', 5, g), ...more.map(([r, c]) => u(r, 4, c))], add = (name: string, level: number, blurb: string, ...rooms: [BuildingType, WaveUnit[][]][]) => { const casino = !name.startsWith('Plasma'); NPC_BASES.push({ name, faction: casino ? 'The House' : 'Plasma Labs', level, blurb, rooms: rooms.map(([type, waves]) => ({ type, waves })) }); };
+  add('Plasma 2', 6, 'Phase two of the trial. Phase one is on the ceiling.', ['chem', [crew(2), crew(1, [['Flusher', 1]])]], ['mineral', [crew(2, [['Support', 1]]), crew(2)]], ['hq', [crew(2), crew(1, [['Sniper', 1]]), crew(2, [['Flusher', 1]])]]);
+  add('Plasma 3', 6, 'The greenhouse. Whatever grows here also bites.', ['silo', [crew(2, [['Sniper', 1]]), crew(2)]], ['chem', [crew(1, [['Flusher', 2]]), crew(2)]], ['hq', [crew(2, [['Support', 1]]), crew(2), crew(2, [['Flusher', 1]])]]);
+  add('Plasma 4', 7, 'They call it cold storage. It is neither.', ['mineral', [crew(2), crew(2, [['Flusher', 1]])]], ['junk', [crew(2, [['Sniper', 1]]), crew(1, [['Support', 1], ['Flusher', 1]])]], ['hq', [crew(2, [['Sniper', 1]]), crew(2, [['Flusher', 1]]), crew(3)]]);
+  add('Plasma 5', 7, 'The last door before the professor. It says "Pull".', ['chem', [crew(2, [['Flusher', 1]]), crew(2, [['Support', 1]])]], ['silo', [crew(3), crew(1, [['Sniper', 1], ['Flusher', 1]])]], ['hq', [crew(2, [['Flusher', 1]]), crew(2, [['Support', 1]]), crew(2, [['Sniper', 1]])]]);
+  NPC_BASES.push(prof);
+  add('House 1', 8, 'Free entry. Leaving is extra.', ['silo', [crew(2, [['Flusher', 1]]), crew(3)]], ['armory', [crew(2, [['Sniper', 1]]), crew(2, [['Support', 1]])]], ['hq', [crew(2, [['Flusher', 1]]), crew(3), crew(2, [['Sniper', 1]])]]);
+  add('House 2', 9, 'The kitchen feeds four hundred. Nobody asks what.', ['chem', [crew(3), crew(2, [['Flusher', 1]])]], ['forge', [crew(2, [['Support', 1]]), crew(2, [['Sniper', 1]])]], ['hq', [crew(3), crew(2, [['Flusher', 1], ['Support', 1]]), crew(2, [['Sniper', 1]])]]);
+  add('Madame Roulette', 10, 'She spins, you lose. Red or black, it is your blood.', ['silo', [crew(3), crew(2, [['Flusher', 1]])]], ['mineral', [crew(2, [['Sniper', 1]]), crew(2, [['Support', 1], ['Flusher', 1]])]], ['hq', [[u('Boss', 5, 1), u('Grunt', 5, 1)]]]);
+  add('House 3', 10, 'High rollers only. The stairs roll too.', ['junk', [crew(3), crew(2, [['Flusher', 1]])]], ['silo', [crew(2, [['Sniper', 1]]), crew(2, [['Support', 1]])]], ['hq', [crew(3), crew(2, [['Flusher', 2]]), crew(2, [['Sniper', 1], ['Support', 1]])]]);
+  add('House 4', 11, 'The vault. All of it used to belong to people like you.', ['forge', [crew(2, [['Flusher', 2]]), crew(3)]], ['mineral', [crew(3), crew(2, [['Sniper', 1], ['Support', 1]])]], ['hq', [crew(3, [['Flusher', 1]]), crew(2, [['Sniper', 2]]), crew(3, [['Support', 1]])]]);
+  add('Jackpot', 11, 'A slot machine that learned to walk. It pays out in rockets.', ['silo', [crew(3), crew(2, [['Flusher', 2]])]], ['junk', [crew(2, [['Support', 1], ['Sniper', 1]]), crew(3)]], ['hq', [[u('Boss', 5, 1), u('Grunt', 5, 1)]]]);
+  add('The Landlord', 12, 'Owns the Guild, the Corp, the Labs, the House, and the ground you stand on. Rent is due.', ['armory', [crew(3), crew(2, [['Flusher', 2]])]], ['mineral', [crew(2, [['Sniper', 1], ['Support', 1]]), crew(3, [['Flusher', 1]])]], ['hq', [[u('Boss', 5, 1), u('Grunt', 5, 1)]]]);
 }
 
 /* ---------- quests ---------- */

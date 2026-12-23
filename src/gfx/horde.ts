@@ -5,14 +5,14 @@ import { Kit } from './kit';
 const HAZARD = '#ffc21a', STEEL = '#77829c', DARK = '#23222e', BONE = '#e6dbb8';
 
 /** A dented helmet with a dark visor slit. */
-function helmet(f: Kit, shell: string, trim: string, glass = '#1d2a4a') {
+export function helmet(f: Kit, shell: string, trim: string, glass = '#1d2a4a') {
   f.tube([[-0.01, 0.075, 0.085, 0, 0.015], [0.06, 0.112, 0.122, 0, 0.01], [0.17, 0.12, 0.13], [0.25, 0.092, 0.102], [0.295, 0.035, 0.045]], { color: shell, panel: 0.6 }, 10, false);
   f.box(0.225, 0.085, 0.07, { color: INK, at: [0, 0.145, 0.098] }, 0.03); f.box(0.195, 0.052, 0.07, { color: glass, at: [0, 0.145, 0.108] }, 0.022); f.box(0.07, 0.012, 0.01, { color: '#dff1ff', glow: 0.5, at: [-0.045, 0.158, 0.144], rot: [0, 0, 0.12] }, 0.003);
   f.box(0.19, 0.1, 0.12, { color: trim, panel: 0.5, at: [0, 0.04, 0.085] }, 0.035, 1.12); for (let i = -2; i <= 2; i++) f.box(0.014, 0.05, 0.012, { color: INK, at: [i * 0.03, 0.04, 0.15] }, 0.003);
   both(s => { f.cyl(0.036, 0.05, { color: trim, at: [s * 0.122, 0.12, 0], rot: [0, 0, H] }, 9); f.cyl(0.018, 0.06, { color: INK, at: [s * 0.125, 0.12, 0], rot: [0, 0, H] }, 7); });
 }
 /** Trousers, knee plates and boots. */
-function legs(p: Parts, r: number, U: number, L: number, foot: number, cloth: string, plate: string, trim: string) {
+export function legs(p: Parts, r: number, U: number, L: number, foot: number, cloth: string, plate: string, trim: string) {
   const { legU: t, legL: g } = p; trousers(t, r, U, INK, DARK, plate);
   t.bulge([0, 0.08, 0], [0, -U, 0], r, { color: cloth }, 1.05, 0.6); t.plate(r * 1.3, r * 1.45, 0.05, { color: plate, inner: trim, at: [0, -U * 0.46, r * 0.95] }); t.box(r * 1.95, 0.03, r * 2, { color: INK, at: [0, -U * 0.74, 0] }, 0.01);
   g.bulge([0, 0.04, 0], [0, -L * 0.8, -0.01], r * 0.74, { color: cloth }, 1.1, 0.7); g.plate(r * 1.2, r * 1.15, 0.08, { color: plate, inner: trim, at: [0, 0.01, r * 0.64] }, 0.85); g.tube([[-L * 0.84, r * 0.66, r * 0.7], [-L * 0.32, r * 0.84, r * 0.9]], { color: DARK }, 9);

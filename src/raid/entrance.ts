@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { sound } from '../audio';
-import { REST, type Pose } from '../gfx/characters';
+import { floats, REST, type Pose, type Rig } from '../gfx/characters';
 import type { Enemy } from './enemy';
 import type { Raid } from './raid';
 import { rayWorld } from './world';
@@ -39,7 +39,7 @@ export class Entrance {
     const passed = (at: number) => before < at && t >= at, still = t > SHOW + 0.42, slow = still ? 0.05 : 1, u = (t - WALK) / (SHOW - WALK), pose: Pose = { ...REST, dt: dt * slow };
     if (t < WALK) {
       const k = t / WALK, l = Math.hypot(this.to.x - this.from.x, this.to.z - this.from.z); boss.x = this.from.x + (this.to.x - this.from.x) * k; boss.z = this.from.z + (this.to.z - this.from.z) * k; pose.vz = Math.max(1.6, l / WALK);
-      if (boss.body !== 'Ohm' && t > (this.steps + 0.6) * 0.42) { this.steps++; this.shake = 0.4; sound.play('slam', 0, 0, 1.25, 0, 0.45); raid.fx.add({ at: { x: boss.x, y: 0.15, z: boss.z }, size: 0.25, end: 0.7, life: 0.45, sprite: 'puff', color: '#8d8478' }); }
+      if (!floats(boss.body) && t > (this.steps + 0.6) * 0.42) { this.steps++; this.shake = 0.4; sound.play('slam', 0, 0, 1.25, 0, 0.45); raid.fx.add({ at: { x: boss.x, y: 0.15, z: boss.z }, size: 0.25, end: 0.7, life: 0.45, sprite: 'puff', color: '#8d8478' }); }
     } else { boss.x = this.to.x; boss.z = this.to.z; if (t < SHOW) this.show(u, passed, pose); else { pose.throwing = raid.boss.champ?.tool ? 0.42 : 1; pose.pitch = 0.12; } }
     if (passed(SHOW)) { sound.play('roar'); raid.hud.meet(raid.boss); this.shake = 1; } if (passed(SHOW + 0.42)) { sound.play('slam', 0, 0, 0.7); this.shake = 0.7; }
     const to = t < WALK ? this.yaw : this.shots[t < SHOW ? 1 : 2].a; this.face += Math.atan2(Math.sin(to - this.face), Math.cos(to - this.face)) * (1 - Math.exp(-dt * 9)); boss.act(boss.x, boss.z, this.face, pose, t); raid.fx.update(dt * slow); this.film(dt); return true;
@@ -52,6 +52,10 @@ export class Entrance {
     } else if (raid.boss.moves === 'spark') { // calls the lightning down around himself
       pose.throwing = u < 0.8 ? 1.1 : 0.3; if (at(0.12)) { raid.fx.shell({ x: boss.x, y: 1.4, z: boss.z }, 0.3, 3, 0.5, '#8af4ff', 2.2); sound.play('laser'); }
       [[0.34, 1.9, -0.4], [0.5, -1.9, -0.2], [0.66, 0.4, 2]].forEach(([k, side, front]) => { if (at(k)) { raid.bolt(boss.x + fwd.z * side + fwd.x * front, boss.z - fwd.x * side + fwd.z * front, 1.5); sound.play('zap'); this.shake = 0.6; } });
+    } else if (raid.boss.moves === 'wheel') { // lays the floor out as her table, and deals over the lens
+      pose.throwing = u < 0.75 ? 1.2 : 0.3; boss.table!.show(u); for (let i = 0; i < 6; i++) if (at(0.3 + i * 0.09)) { const a = this.face + 0.5 - i * 0.2, from = v(boss.x + fwd.x * 0.6, boss.height * 0.6, boss.z + fwd.z * 0.6); raid.fx.tracer(from, from.clone().add(v(Math.sin(a) * 9, 1, Math.cos(a) * 9)), i % 2 ? '#ff3a54' : '#fff0d0', 0.12); sound.play('card'); } if (at(0.1)) sound.play('wheel');
+    } else if (raid.boss.moves === 'reels') { // pulls his own arm, and three sevens come up
+      pose.throwing = u < 0.12 ? 0 : u < 0.4 ? 1 : 0; const r = (boss.rig as Rig).reels!, run = (stop: number) => 3 + Math.max(0, stop - u) * 26; r.set(run(0.4), run(0.55), run(0.7)); if (at(0.12)) sound.play('reels'); if (at(0.4) || at(0.55)) sound.play('ding'); if (at(0.7)) { sound.play('jackpot'); this.shake = 0.8; const c = v(boss.x + fwd.x, boss.height * 0.35, boss.z + fwd.z); raid.debris.burst(c, 26, ['#ffc02e', '#ffe27a', '#e8ac24'], 6); raid.fx.shell(c, 0.3, 3, 0.4, '#ffc02e', 2); }
     } else { // both arms up, and down on the floor
       pose.throwing = u < 0.55 ? 1 : 0; if (at(0.62)) { const x = boss.x + fwd.x * 1.1, z = boss.z + fwd.z * 1.1; raid.fx.shell({ x, y: 0.1, z }, 0.5, 6, 0.5, '#ff7a1f', 2); raid.fx.explode(v(x, 0.2, z), 2.2); raid.debris.burst({ x, y: 0.4, z }, 12, ['#8a7a66', '#5c5044', '#ff8a2a'], 6); sound.play('slam'); sound.play('boom', 0, 0, 0.8, 0, 0.7); this.shake = 1.2; }
     }
