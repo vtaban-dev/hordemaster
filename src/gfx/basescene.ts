@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { touch } from '../mobile';
-import { GUARD_ROLES, type BuildingType, type Role } from '../rules/data';
+import { GUARD_ROLES, type BuildingType } from '../rules/data';
 import { stored, terrainOf, type Building, type GameState } from '../rules/economy';
 import { autoRotate, DIRS, fits, gatesOf, key, links } from '../rules/layout';
 import { buildingMesh } from './buildings';
@@ -44,7 +44,7 @@ export class BaseScene {
     const seen = new Set<number>();
     for (const b of this.s.buildings) {
       seen.add(b.id); const sign = `${b.level}|${b.q},${b.r}|${JSON.stringify(b.guards)}`; let v = this.views.get(b.id);
-      if (!v || v.sign !== sign) { if (v) this.drop(v); const p = hexAt(b.q, b.r), group = new THREE.Group(); group.position.set(p.x, 0, p.z); group.add(buildingMesh(b.type, b.level), plinth()); const guards: Rig[] = []; for (const role of GUARD_ROLES) for (let i = 0; i < Math.min(2, b.guards[role] ?? 0); i++) { const g = new Rig(role as Role), a = guards.length * 0.55 + 0.6, k = 1.25 / figureHeight(role as Role) * 1.35; g.setWeapon(role === 'Sniper' ? 'LightRifle_Mk1' : 'BalancedSMG_Mk1'); g.root.position.set(Math.cos(a) * 4.5, 0.12, Math.sin(a) * 4.5); g.root.rotation.y = -a + H; g.root.scale.setScalar(k); group.add(g.root); guards.push(g); } this.scene.add(group); v = { b, sign, group, ready: null, guards }; this.views.set(b.id, v); }
+      if (!v || v.sign !== sign) { if (v) this.drop(v); const p = hexAt(b.q, b.r), group = new THREE.Group(); group.position.set(p.x, 0, p.z); group.add(buildingMesh(b.type, b.level), plinth()); const guards: Rig[] = []; for (const role of GUARD_ROLES) for (let i = 0; i < Math.min(2, b.guards[role] ?? 0); i++) { const g = new Rig(role), a = guards.length * 0.55 + 0.6, k = 1.25 / figureHeight(role) * 1.35; g.setWeapon(role === 'Sniper' ? 'LightRifle_Mk1' : 'BalancedSMG_Mk1'); g.root.position.set(Math.cos(a) * 4.5, 0.12, Math.sin(a) * 4.5); g.root.rotation.y = -a + H; g.root.scale.setScalar(k); group.add(g.root); guards.push(g); } this.scene.add(group); v = { b, sign, group, ready: null, guards }; this.views.set(b.id, v); }
       const have = stored(b, now) >= 20; if (have !== !!v.ready) { if (v.ready) { v.group.remove(v.ready); v.ready = null; } else { const k = new Kit(); k.geo(new THREE.OctahedronGeometry(0.75), { color: THEMES[b.type].accent, glow: 1.5 }, true); v.ready = new THREE.Mesh(k.build(), inkMaterial(false)); v.group.add(v.ready); } }
       if (v.ready) { v.ready.position.y = 8.3 + Math.sin(this.time * 2.5 + b.id) * 0.25; v.ready.rotation.y = this.time * 1.6; } for (const g of v.guards) g.update({ ...REST, dt }); v.group.visible = this.ghost?.id !== b.id;
       const up = this.s.jobs.build?.target === String(b.id); if (up && Math.random() < 0.12) { const p = hexAt(b.q, b.r), a = Math.random() * 6.28; this.fx.spark(new THREE.Vector3(p.x + Math.cos(a) * 2.6, 1.5 + Math.random() * 3, p.z + Math.sin(a) * 2.6), '#ffd23c'); }

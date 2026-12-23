@@ -30,7 +30,7 @@ export class NightShift {
   earn(n: number) { this.scrap += Math.round(n * (this.rule === 'dark' ? 1.4 : 1)); }
   killed(e: Enemy, head: boolean) {
     this.earn(SCRAP[e.role] + (head ? 4 : 0)); if (this.rule !== 'chain' || e.role === 'Boss') return;
-    const r = this.raid, p = r.player, at = new THREE.Vector3(e.x, e.height * 0.5, e.z), d = Math.hypot(p.x - e.x, p.z - e.z); r.fx.explode(at, 2, '#7dff5a'); r.hear('boom', e.x, e.z); r.blast(at, 3.2, e.maxHp * 0.55 / (1 - e.dr), e); if (d < 2.8) r.hurtPlayer(p.maxHp * 0.14, 1, e.x, e.z);
+    const r = this.raid, p = r.player, at = new THREE.Vector3(e.x, e.up(0.5), e.z), d = Math.hypot(p.x - e.x, p.z - e.z); r.fx.explode(at, 2, '#7dff5a'); r.hear('boom', e.x, e.z); r.blast(at, 3.2, e.maxHp * 0.55 / (1 - e.dr), e); if (d < 2.8) r.hurtPlayer(p.maxHp * 0.14, 1, e.x, e.z);
   }
 
   update(dt: number) {
@@ -47,14 +47,14 @@ export class NightShift {
   private shock(dt: number, x: number, z: number) {
     const r = this.raid; for (let i = 0; i < 3; i++) { const a = Math.random() * 6.28, d = Math.sqrt(Math.random()) * 15; r.fx.add({ at: { x: x + Math.cos(a) * d, y: 0.12, z: z + Math.sin(a) * d }, vel: { x: 0, y: 2 + Math.random() * 3, z: 0 }, size: 0.16, end: 0.02, life: 0.25, sprite: 'shard', color: '#8fe8ff', glow: 2.4, spin: 9 }); }
     if ((this.tick -= dt) > 0) return; this.tick = 0.5; r.flash.position.set(x, 2, z); r.flash.intensity = 60;
-    for (const e of [...r.enemies]) if (!e.dead) { r.fx.spark(new THREE.Vector3(e.x, e.height * 0.4, e.z), '#8fe8ff'); this.burn(e, 0.065); } if (r.alive) r.hear('zap', r.player.x + 6, r.player.z);
+    for (const e of [...r.enemies]) if (!e.dead) { r.fx.spark(new THREE.Vector3(e.x, e.up(0.4), e.z), '#8fe8ff'); this.burn(e, 0.065); } if (r.alive) r.hear('zap', r.player.x + 6, r.player.z);
   }
   private burn(e: Enemy, share: number) { this.raid.report(e, e.hurt(e.maxHp * share * (e.role === 'Boss' ? 0.09 : 1) / (1 - e.dr), { x: 0, z: 0 }, false, true), false); }
   private gun(m: Machine, dt: number, on: boolean) {
-    const r = this.raid, from = new THREE.Vector3(m.x, 2.6, m.z), h = m.head, seen = (e: Enemy) => !e.dead && !e.away && Math.hypot(e.x - m.x, e.z - m.z) < 26 && sees(from, { x: e.x, y: e.height * 0.7, z: e.z }, r.solids); this.recoil = Math.max(0, this.recoil - dt * 5);
+    const r = this.raid, from = new THREE.Vector3(m.x, 2.6, m.z), h = m.head, seen = (e: Enemy) => !e.dead && !e.away && Math.hypot(e.x - m.x, e.z - m.z) < 26 && sees(from, { x: e.x, y: e.up(0.7), z: e.z }, r.solids); this.recoil = Math.max(0, this.recoil - dt * 5);
     if (!on) { h.rotation.x = THREE.MathUtils.damp(h.rotation.x, 0.35, 4, dt); return; }
     if (!this.aim || !seen(this.aim)) this.aim = r.enemies.filter(seen).sort((a, b) => Math.hypot(a.x - m.x, a.z - m.z) - Math.hypot(b.x - m.x, b.z - m.z))[0] ?? null; if (!this.aim) return;
-    const e = this.aim, to = new THREE.Vector3(e.x, e.height * 0.65, e.z).sub(from), want = Math.atan2(to.x, to.z) - m.group.rotation.y - h.rotation.y, off = Math.atan2(Math.sin(want), Math.cos(want)); h.rotation.y += off * (1 - Math.exp(-dt * 10)); h.rotation.x = -Math.atan2(to.y, Math.hypot(to.x, to.z));
+    const e = this.aim, to = new THREE.Vector3(e.x, e.up(0.65), e.z).sub(from), want = Math.atan2(to.x, to.z) - m.group.rotation.y - h.rotation.y, off = Math.atan2(Math.sin(want), Math.cos(want)); h.rotation.y += off * (1 - Math.exp(-dt * 10)); h.rotation.x = -Math.atan2(to.y, Math.hypot(to.x, to.z));
     if (Math.abs(off) > 0.15 || this.recoil > 0) return; this.recoil = 1.1; const d = to.clone().normalize(), muzzle = from.clone().addScaledVector(d, 1.35); r.fx.tracer(muzzle, from.clone().add(to), '#ffb04a', 0.05); r.fx.muzzle(muzzle, d, 1); r.hear('smg', m.x, m.z); this.burn(e, 0.075);
   }
 

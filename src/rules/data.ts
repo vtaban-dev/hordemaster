@@ -23,7 +23,10 @@ export type BuildingType =
 export type GuardRole = 'Grunt' | 'Flusher' | 'Support' | 'Sniper';
 /** Mutants nobody can grow at home: bred from a Grunt of the same level, see `tuning.mutants.kin`. */
 export type KinRole = keyof typeof tuning.mutants.kin;
-export type Role = GuardRole | KinRole | 'Boss';
+/** What flies, and what holds a boss up there: `tuning.mutants.fly`. */
+export type FlyRole = 'Canary' | 'Intern' | 'Jelly' | 'Coil' | 'Cage';
+export type Role = GuardRole | KinRole | FlyRole | 'Boss';
+export const isFlyer = (r: Role): r is FlyRole => r === 'Canary' || r === 'Intern' || r === 'Jelly' || r === 'Coil' || r === 'Cage';
 export const isKin = (r: Role): r is KinRole => r in T.mutants.kin;
 export const GUARD_ROLES: GuardRole[] = ['Grunt', 'Flusher', 'Support', 'Sniper'];
 export type WeaponClass = 'Pistol' | 'SMG' | 'Shotgun' | 'Assault Rifle' | 'Rifle' | 'Machine Gun';

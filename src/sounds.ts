@@ -10,6 +10,8 @@ export const SFX = {
   dig: [4, 0.8, 0.22], erupt: [3, 1, 0.27], warp: [4, 0.6, 0.27], crack: [4, 1, 0.24],
   /* and the powers of the later ones: a wave of ice and the hero thawing out of it, twenty rockets at once, the power failing, the reactor on the back opening, and the blow that finishes a dazed mutant */
   icewave: [2, 1, 0.27], thaw: [2, 1.1, 0.12], volley: [2, 1, 0.27], lights: [2, 1.5, 0.3], vent: [2, 0.6, 0.21], finish: [2, 0.95, 0.15],
+  /* what flies: the bird, the drone and its bomb, the jellyfish, and what the big bosses bring from above */
+  screech: [2, 0.6, 0.27], flutter: [2, 0.4, 0.18], plop: [2, 0.8, 0.21], rotor: [2, 0.5, 0.21], whistle: [2, 0.6, 0.21], jelly: [2, 0.6, 0.27], cage: [2, 1, 0.27], hoist: [2, 0.9, 0.27],
   /* the ship and the doors */
   splash: [4, 0.6, 0.24], whoosh: [3, 0.7, 0.24], touchdown: [3, 0.95, 0.24], ramp: [2, 0.72, 0.21], rampup: [1, 0.72, 0.21], ignite: [2, 0.9, 0.27], gate: [3, 0.85, 0.3], lock: [3, 0.55, 0.21], door: [3, 0.52, 0.21], clank: [3, 0.36, 0.15], step: [4, 0.25, 0.08], alarm: [1, 0.34, 0.36], beam: [2, 0.6, 0.27],
   /* loot and menus */

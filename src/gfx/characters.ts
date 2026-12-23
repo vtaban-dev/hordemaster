@@ -2,7 +2,7 @@ import type { BossBody, BossDef } from '../rules/bosses';
 import { dye, outfit } from './outfit';
 import { markOf, MAX_PART_LEVEL, PART_SLOTS, type Look, type PartSlot } from '../rules/armor';
 import * as THREE from 'three';
-import type { Role } from '../rules/data';
+import type { FlyRole, Role } from '../rules/data';
 import { boot, both, H, hand, INK, kits, muscleArm, trousers, type Dims, type Parts } from './body';
 import { chairman, doorman, half, ohm, shortFuse, twoForOne } from './horde';
 import { inkMaterial, type InkMaterial } from './ink';
@@ -13,7 +13,7 @@ import { weaponMesh, weaponModel } from './weapons';
  * Jointed figures built from painted parts, facing +Z (so their right hand is at -X).
  * Legs walk and arms reach for the weapon with two-bone IK; there are no animation files.
  */
-export type Figure = 'hero' | Exclude<Role, 'Boss'> | BossBody;
+export type Figure = 'hero' | Exclude<Role, 'Boss' | FlyRole> | BossBody;
 
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), v4 = new THREE.Vector3(), foot = new THREE.Vector3(), m2 = new THREE.Matrix4(), e1 = new THREE.Euler();
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), m1 = new THREE.Matrix4();

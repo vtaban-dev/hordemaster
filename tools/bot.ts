@@ -3,6 +3,7 @@ import { sound } from '../src/audio';
 import type { Input } from '../src/input';
 import { SKILL_KEYS, USE } from '../src/keys';
 import type { Enemy } from '../src/raid/enemy';
+import { Flyer } from '../src/raid/flyer';
 import type { Prop } from '../src/raid/props';
 import { Raid } from '../src/raid/raid';
 import { sees } from '../src/raid/world';
@@ -25,13 +26,13 @@ export class Bot {
   step(dt: number) {
     const { raid, input } = this, p = raid.player; if (raid.choice) { raid.pickBoost(Math.floor(Math.random() * raid.choice.cards.length)); return; } input.down.clear(); input.buttons.clear(); if (raid.state !== 'play') { this.path = []; return; }
     const h = this.hand, k = Math.exp(-dt * 2.2), s = Math.sqrt(1 - k * k) * h.shake; this.nx = this.nx * k + gauss() * s; this.ny = this.ny * k + gauss() * s; this.since += dt; this.strafeT -= dt; this.repath -= dt; this.press -= dt;
-    const eye = { x: p.x, y: 1.5, z: p.z }, foes = raid.enemies.filter(e => !e.dead && !e.away), seen = foes.filter(e => sees(eye, { x: e.x, y: e.height * 0.6, z: e.z }, raid.solids)), near = (e: { x: number; z: number }) => Math.hypot(e.x - p.x, e.z - p.z);
+    const eye = { x: p.x, y: 1.5, z: p.z }, foes = raid.enemies.filter(e => !e.dead && !e.away && !e.air?.up), seen = foes.filter(e => sees(eye, { x: e.x, y: e.up(0.6), z: e.z }, raid.solids)), near = (e: { x: number; z: number }) => Math.hypot(e.x - p.x, e.z - p.z);
     seen.sort((a, b) => near(a) - near(b)); if (!this.target || this.target.dead || !seen.includes(this.target)) { const t = seen[0] ?? null; if (t !== this.target) this.since = 0; this.target = t; }
     const t = this.target; if (this.strafeT < 0) { this.strafe = -this.strafe; this.strafeT = 0.6 + Math.random() * 1.2; }
     let go: { x: number; z: number } | null = null;
     if (t) {
       // the crosshair is the camera's, so aim from there
-      const e = t.headAt(new THREE.Vector3()), c = raid.camera.position, d = near(t), y = d < 9 ? e.y : t.height * 0.62, flat = Math.hypot(e.x - c.x, e.z - c.z), dir = raid.camera.getWorldDirection(new THREE.Vector3());
+      const e = t.headAt(new THREE.Vector3()), c = raid.camera.position, d = near(t), y = d < 9 || t.flies ? e.y : t.up(0.62), flat = Math.hypot(e.x - c.x, e.z - c.z), dir = raid.camera.getWorldDirection(new THREE.Vector3());
       const wy = turn(Math.atan2(dir.x, dir.z), Math.atan2(e.x - c.x, e.z - c.z)) + this.nx, wp = Math.atan2(y - c.y, flat) - Math.asin(dir.y) + this.ny; this.look(wy, wp, dt);
       if (d > 7 && raid.gun.w.pellets === 1) input.buttons.add(2);
       if (this.since > h.react && Math.abs(wy) < 0.05 + 0.5 / d) input.buttons.add(0);
@@ -55,6 +56,8 @@ export class Bot {
   private tricks(go: { x: number; z: number } | null, foes: Enemy[], near: (e: { x: number; z: number }) => number) {
     const { raid, hand: h } = this, p = raid.player, w = raid.powers, boss = foes.find(e => e.role === 'Boss'); if (raid.victim && this.press < 0) { this.press = 0.6; this.key(USE); }
     const dazed = foes.find(e => e.dazed > 0 && near(e) < 8); if (dazed) go = this.walk(dazed);
+    // a shadow on the floor: out of the ring, and a roll at the last moment
+    for (const f of raid.enemies) if (f instanceof Flyer && f.menace) { const d = near(f); if (f.kind !== 'Canary' && d < 3.2) { const k = d > 0.1 ? 4 / d : 0; go = { x: f.x + (p.x - f.x) * k + (k ? 0 : 4), z: f.z + (p.z - f.z) * k }; } else if (f.kind === 'Canary' && f.up(0.5) < 2.8 && d < 5 && !this.judged.has(f)) { this.judged.add(f); if (Math.random() < h.dodge + 0.25 && p.dodgeCd <= 0) this.key('AltLeft'); } } else if (f instanceof Flyer) this.judged.delete(f);
     if (boss && w) {
       const d = near(boss), ring = w.ring; if (ring && !this.judged.has(ring)) { const off = Math.hypot(p.x - ring.x, p.z - ring.z) - ring.r; if (off < 2.2) { this.judged.add(ring); if (Math.random() < h.dodge + 0.4) this.key('Space'); } }
       if (w.lines.length) { const n = w.lines.length, a0 = Math.atan2(w.lines[0].b.x - w.lines[0].a.x, w.lines[0].b.z - w.lines[0].a.z), a = Math.atan2(p.x - boss.x, p.z - boss.z), g = Math.PI * 2 / n, to = a0 + (Math.floor((a - a0) / g) + 0.5) * g, r = Math.max(6, d); go = { x: boss.x + Math.sin(to) * r, z: boss.z + Math.cos(to) * r }; }

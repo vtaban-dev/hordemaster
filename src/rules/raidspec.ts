@@ -1,4 +1,4 @@
-import { GUARD_ROLES, NPC_BASES, T, type BuildingType, type Cost, type KinRole, type Mood, type NpcBase, type WaveUnit } from './data';
+import { GUARD_ROLES, isFlyer, NPC_BASES, T, type BuildingType, type Cost, type FlyRole, type KinRole, type Mood, type NpcBase, type WaveUnit } from './data';
 import type { GameState } from './economy';
 import { DIRS, key, links } from './layout';
 import { pace } from './pace';
@@ -48,9 +48,18 @@ function mix(waves: WaveUnit[][], known: number, first: boolean, r: () => number
   });
 }
 
+/** Every gang keeps something that flies; rivals have whatever they could catch. */
+export const flyerOf = (faction: string, name: string): FlyRole => faction.startsWith('Miners') ? 'Canary' : faction.startsWith('Mecha') ? 'Intern' : faction.startsWith('Plasma') ? 'Jelly' : (['Canary', 'Intern', 'Jelly'] as const)[hash(name) % 3];
+/** None in the first two bases. The third shows a single one, and from then on a few of them take the place of a Grunt here and there. */
+function wings(waves: WaveUnit[][], role: FlyRole, known: number, first: boolean, r: () => number): WaveUnit[][] {
+  if (known < 2 || known === 2 && !first) return waves; const birds = role === 'Canary', many = known === 2 ? 1 : birds ? (known > 4 ? 3 : 2) : known > 6 ? 2 : 1;
+  const alone = waves.findIndex((w, n) => w.some(u => u.role === 'Grunt') && (n > 0 || !waves.slice(1).some(x => x.some(u => u.role === 'Grunt'))));
+  return waves.map((w, n) => { const grunt = w.find(u => u.role === 'Grunt'); if (!grunt || (known === 2 ? n !== alone : !(first && !n) && r() > 0.5)) return w; return [...w.map(u => u === grunt && u.count > 1 ? { ...u, count: u.count - 1 } : u), { role, level: grunt.level, count: many }]; });
+}
+
 /** `roll` lays the same base out anew: other turns on the way, other corridors, other cover. Who waits there, what there is to take and what it looks like stay the same. */
 export function baseSpec(b: NpcBase, rival = false, roll = 0): RaidSpec {
-  const own = hash(b.name + b.level), seed = roll ? hash(`${b.name}${b.level} ${roll}`) : own, r = rng(seed), dice = rng(own + 1), known = rival ? b.level - 1 : NPC_BASES.findIndex(x => x.name === b.name);
+  const own = hash(b.name + b.level), seed = roll ? hash(`${b.name}${b.level} ${roll}`) : own, r = rng(seed), dice = rng(own + 1), sky = rng(own + 2), known = rival ? b.level - 1 : NPC_BASES.findIndex(x => x.name === b.name);
   // A winding chain of hexes that starts at the pad and never crosses itself.
   const plan = pace(b, rival ? b.level : Math.max(0, known)), types: BuildingType[] = ['pad', ...plan.map(x => x.type)]; let fights = 0, ways = 0;
   const used = new Set<string>(), rooms: RoomSpec[] = [];
@@ -64,7 +73,7 @@ export function baseSpec(b: NpcBase, rival = false, roll = 0): RaidSpec {
     }
     used.add(key(q, s));
     const own = plan[i - 1], mood = own?.mood, loot = roomLoot(type, b.level); if (mood) for (const k of Object.keys(loot) as (keyof Cost)[]) loot[k] = mood === 'yard' ? 0 : loot[k]! / 2; // a yard has no chest
-    rooms.push({ type, q, r: s, links: i ? [{ side: (dir + 3) % 6, to: i - 1 }] : [], waves: !i ? [] : mood ? own.waves : mix(crowd(own.waves), known, i === arena, dice), loot, ...(!mood && type !== 'hq' && i && fights++ % 2 === 0 ? { goal: 'overload' as const } : {}), ...(mood ? { mood } : {}), ...(mood === 'maze' ? { path: pathOf(roll ? Math.floor(r() * 12) : Math.max(0, known) + ways++ * 5) } : {}) });
+    rooms.push({ type, q, r: s, links: i ? [{ side: (dir + 3) % 6, to: i - 1 }] : [], waves: !i ? [] : mood ? own.waves : wings(mix(crowd(own.waves), known, i === arena, dice), flyerOf(b.faction, b.name), known, i === arena, sky), loot, ...(!mood && type !== 'hq' && i && fights++ % 2 === 0 ? { goal: 'overload' as const } : {}), ...(mood ? { mood } : {}), ...(mood === 'maze' ? { path: pathOf(roll ? Math.floor(r() * 12) : Math.max(0, known) + ways++ * 5) } : {}) });
   });
   const boss = rival ? rivalBoss(b.name, b.level) : isBossBase(b.name) ? BOSSES[b.faction] : CHAMPIONS[b.name], waves = rooms[rooms.length - 1].waves, last = waves[waves.length - 1];
   // the boss takes the place of half of the last crowd
@@ -90,7 +99,7 @@ export function playerSpec(s: GameState): RaidSpec {
 
 /** A rival horde master at the player's own HQ, with the best of the crew that guards their rooms. */
 export function revengeSpec(b: NpcBase, seed: number): RaidSpec {
-  const waves = baseSpec(b, true).rooms.filter(r => !r.mood).flatMap(r => r.waves).map(w => w.filter(u => u.role !== 'Boss')).filter(w => w.length).slice(-Math.min(5, 3 + Math.floor(b.level / 4)));
+  const waves = baseSpec(b, true).rooms.filter(r => !r.mood).flatMap(r => r.waves).map(w => w.filter(u => u.role !== 'Boss' && !isFlyer(u.role))).filter(w => w.length).slice(-Math.min(5, 3 + Math.floor(b.level / 4)));
   return { name: b.name, faction: 'Defend your base', level: b.level, seed, drill: false, rival: false, defend: true, rooms: [
     { type: 'pad', q: 0, r: 0, links: [{ side: 0, to: 1 }], waves: [], loot: {} }, { type: 'hq', q: DIRS[0][0], r: DIRS[0][1], links: [{ side: 3, to: 0 }], waves, loot: roomLoot('hq', b.level) },
   ] };

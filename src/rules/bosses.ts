@@ -6,9 +6,11 @@ export type BossBody = 'Boss' | 'Chairman' | 'Ohm';
 export type Moves = 'smash' | 'gun' | 'spark';
 /** What the later ones can do besides fighting: a dome only shots from the inside get through, a wave of ice along the ground, twenty rockets at once, and the lights out. */
 export type PowerId = 'dome' | 'wave' | 'volley' | 'dark';
+/** What the three big ones do with the space above them (raid/air.ts). */
+export type AirId = 'cage' | 'lift' | 'coils';
 export interface BossDef { name: string; body: BossBody | GuardRole | KinRole; line: string; moves: Moves; color: string; /** Runs one base, not a whole faction: smaller and softer. */ champ?: Champion;
   /** How he gets about in a fight: through the ground, or from one place to the next at once. The ones who fight with sparks always jump. */ trick?: 'dig' | 'blink'; /** Falls, and gets up again once. */ rises?: boolean; /** Falls, and this climbs out of what is left. */ inside?: string;
-  /** One of these every so often, in turn; two at most. */ powers?: PowerId[]; /** At half his health the rim of the floor starts to glow. */ floor?: boolean }
+  /** One of these every so often, in turn; two at most. */ powers?: PowerId[]; /** At half his health the rim of the floor starts to glow. */ floor?: boolean; air?: AirId }
 export interface Champion {
   id: string; color: string; /** Times the size of an ordinary mutant with this body. */ size: number; /** Turn of the colour wheel, 0 to 1. */ hue: number;
   hat: 'crown' | 'helmet' | 'mohawk' | 'tophat' | 'horns' | 'coil'; tool?: 'hammer' | 'wrench' | 'mace';
@@ -16,9 +18,9 @@ export interface Champion {
 
 /** Who waits at the end of each faction's road. The base carries the name of its boss. */
 export const BOSSES: Record<string, BossDef> = {
-  'Miners Guild': { name: 'The Foreman', body: 'Boss', line: 'Mind the drill', moves: 'smash', color: '#ff6a1e', trick: 'dig', rises: true, powers: ['wave'], floor: true },
-  'Mecha Corp': { name: 'The Chairman', body: 'Chairman', line: 'You are not on the agenda', moves: 'gun', color: '#e8202e', trick: 'blink', inside: 'The Vice Chairman', powers: ['dome', 'volley'], floor: true },
-  'Plasma Labs': { name: 'Professor Ohm', body: 'Ohm', line: 'Resistance is his field', moves: 'spark', color: '#7d4dff', rises: true, powers: ['dark', 'wave'], floor: true },
+  'Miners Guild': { name: 'The Foreman', body: 'Boss', line: 'Mind the drill', moves: 'smash', color: '#ff6a1e', trick: 'dig', rises: true, powers: ['wave'], floor: true, air: 'cage' },
+  'Mecha Corp': { name: 'The Chairman', body: 'Chairman', line: 'You are not on the agenda', moves: 'gun', color: '#e8202e', trick: 'blink', inside: 'The Vice Chairman', powers: ['dome', 'volley'], floor: true, air: 'lift' },
+  'Plasma Labs': { name: 'Professor Ohm', body: 'Ohm', line: 'Resistance is his field', moves: 'spark', color: '#7d4dff', rises: true, powers: ['dark', 'wave'], floor: true, air: 'coils' },
 };
 export const isBossBase = (name: string) => Object.values(BOSSES).some(b => b.name === name);
 

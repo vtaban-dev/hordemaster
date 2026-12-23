@@ -35,7 +35,7 @@ export class Powers {
   /** The front of the ice on its way out. */ ring: { x: number; z: number; r: number; done: boolean; mesh: THREE.Group } | null = null;
   private cast: { id: PowerId; t: number } | null = null; private next = K.first; private n = 0; private floor: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null = null; private burnAt = 0;
   constructor(private raid: Raid, private e: Enemy) {}
-  get casting() { return !!this.cast; }
+  get casting() { return !!this.cast; } /** Something of his is under way. */ get busy() { return !!this.cast || !!this.dome || !!this.ring || this.night >= 0; }
   /** How far his arms are up, 0 to 1. */ get raise() { const c = this.cast; return c ? Math.min(1, c.t / K[c.id].wind * 1.6) : 0; }
 
   /** Whether he is at it and stands still for that. `free`: nothing else keeps him busy. */

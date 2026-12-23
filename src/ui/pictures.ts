@@ -5,7 +5,7 @@ import { buildingMesh } from '../gfx/buildings';
 import type { Pipeline } from '../gfx/pipeline';
 import { weaponMesh } from '../gfx/weapons';
 import type { BossDef } from '../rules/bosses';
-import type { BuildingType, Role } from '../rules/data';
+import type { BuildingType, GuardRole } from '../rules/data';
 
 const cache = new Map<string, string>(); let pipe: Pipeline;
 export const usePictures = (p: Pipeline) => { pipe = p; };
@@ -24,7 +24,7 @@ export const weaponPicture = (alias: string, rarity: number) => shot(`w${alias}$
   const box = new THREE.Box3().setFromObject(m, true), c = box.getCenter(new THREE.Vector3()), z = box.getSize(new THREE.Vector3()), d = Math.max(z.x / 2 / a, z.y / 2) * 1.05 / tan + z.z / 2;
   const cam = new THREE.PerspectiveCamera(14, a, 0.1, 50); cam.position.set(c.x, c.y + d * 0.04, c.z + d); cam.lookAt(c); cam.updateMatrixWorld(); return cam;
 }, 3);
-export const figurePicture = (kind: Role | 'hero', alias: string | null, rarity = 1, full = false, look?: Look) => shot(`f${kind}${alias}${rarity}${full}${look ? JSON.stringify(look) : ''}`, full ? 300 : 180, full ? 440 : 180, s => {
+export const figurePicture = (kind: GuardRole | 'hero', alias: string | null, rarity = 1, full = false, look?: Look) => shot(`f${kind}${alias}${rarity}${full}${look ? JSON.stringify(look) : ''}`, full ? 300 : 180, full ? 440 : 180, s => {
   const r = new Rig(kind, look); r.setWeapon(alias, rarity); r.root.rotation.y = 0.45; r.update({ ...REST, dt: 0.016 }); s.add(r.root); s.updateMatrixWorld(true); const h = figureHeight(kind), a = full ? 300 / 440 : 1, cam = new THREE.PerspectiveCamera(20, a, 0.1, 50), y = full ? h * 0.5 : h * 0.74, d = (full ? h * 0.58 : h * 0.33) / Math.tan(10 * Math.PI / 180); cam.position.set(0, y + d * 0.05, d); cam.lookAt(0, y, 0); cam.updateMatrixWorld(); return cam;
 });
 /** A boss from the belt up, for his poster. */
