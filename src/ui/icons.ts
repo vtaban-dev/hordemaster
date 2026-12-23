@@ -35,6 +35,12 @@ const PATHS = {
   tanks: 'M3 8c0-3.500 2-5.500 4.500-5.500S12 4.500 12 8v14H3zm10.500 4.500c0-2.500 1.500-4 3.700-4s3.800 1.500 3.800 4V22h-7.500zM5 11v2.500h5V11zm10.500 4v2h3.500v-2z',
   close: 'M5 3l7 7 7-7 2 2-7 7 7 7-2 2-7-7-7 7-2-2 7-7-7-7z',
   check: 'M3 12.500 6 9.500l4 4L19 4.500l3 3L10 19.500z',
+  Pistol: 'M4 6h16v5h-9l-1 3H9l-1 6H3l1.500-9H4z',
+  SMG: 'M1 8h2v1.500h4V7h10v2h5v2h-5v1h-2.500l1 8h-3.500l-1-8H10l-1 4.500H6l1-4.500H3V15H1z',
+  Shotgun: 'M0 11l7-3h17v2H13v1h8v3h-9v-1.500H9L4 17H0z',
+  'Assault Rifle': 'M0 9h5.500L7 8h3V5h5v3h4v1h5v2h-6v1h-3.500q.5 4 3 6.500l-3 1.500Q12 17 11.500 12H10l-1 5H6l1-5H5l-1 2.500H0z',
+  Rifle: 'M0 11.500 6.500 10H9V9H7V5.500h10V9h-2v1h9v1.700H14V13h-3.500l-1 4.500h-3l1-4.500H6l-2.500 2.500H0z',
+  'Machine Gun': 'M0 8h4l1-1.500h12V9h7v2h-4l2.500 9h-2L18 11h-2v7H8.500v-5.500H7L6 16H3l.8-3.500H0z',
 } as const;
 export type Icon = keyof typeof PATHS;
 export const icon = (name: Icon, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${PATHS[name]}"/></svg>`;

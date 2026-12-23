@@ -234,3 +234,5 @@ input[type=range] { accent-color: var(--y); height: 26px; }
 /* the empty rocket rack fills up again as a whole */
 .pods.loading i::after { background: #9aa3b8; } .pods.loading::after { content: 'Reloading'; position: absolute; left: 50%; top: 11px; transform: translateX(-50%); font: 600 14px/1 'Barlow Condensed', sans-serif; color: #dfe5f2; text-shadow: 0 1px 3px #000c; }
 .touch .gunner.reloading .salvo { color: #8790a6; border-color: #0000; background: conic-gradient(#ffb00066 var(--load, 0deg), #0b0d1699 0); }
+/* which kind of gun it is */
+.ico.kind { width: 1.7em; height: 1.7em; margin: -.35em 0; vertical-align: middle; }
