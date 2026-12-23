@@ -6,7 +6,7 @@ import { buildingMesh } from './buildings';
 import { REST, Rig } from './characters';
 import type { FactionId } from './factions';
 import { env, inkMaterial } from './ink';
-import { cloud, isles } from './isles';
+import { boat, type Climate, cloud, coast, LEVEL } from './coast';
 import { Kit } from './kit';
 import type { Pipeline } from './pipeline';
 import { release } from './release';
@@ -20,46 +20,48 @@ const ROAD = ['home', 'n0', 'n1', 'n2', 'n3', 'n4', 'n5', 'n6', 'n7', 'n8', 'n9'
 /** Which of five columns every place has, row by row from the front: the road runs there and back like a snake, away from home and up to the labs. The last row has the badlands of the rivals on the left and the labs on the right. */
 const ROWS: [string, number][][] = [ROAD.slice(0, 5).map((id, i) => [id, i]), ROAD.slice(5, 10).map((id, i) => [id, 4 - i]), [['n9', 0], ['n10', 2], ['n11', 4]], [['r0', 0], ['r1', 1], ['r2', 2], ['n13', 3], ['n12', 4]]];
 /** Columns are a cell and a half apart, so every other one sits a row further back. */
-const PLACE = new Map(ROWS.flatMap((row, r) => row.map(([id, c]): [string, { x: number; z: number }] => { const odd = c % 2; return [id, cell(Math.floor((c - 2) * 1.5), 2 - r * 2 + (r === 3 ? odd : -odd))]; })));
+const CLIMATE = (id: string): Climate => ['home', 'n0', 'n1', 'n2', 'n3'].includes(id) ? 'sand' : ['r0', 'r2', 'n12'].includes(id) ? 'snow' : 'grass';
+const PLACE = new Map(ROWS.flatMap((row, r) => row.map(([id, c]): [string, { x: number; y: number; z: number }] => { const odd = c % 2; return [id, { ...cell(Math.floor((c - 2) * 1.5), 2 - r * 2 + (r === 3 ? odd : -odd)), y: LEVEL[CLIMATE(id)] }]; })));
 const HOUSE: Record<string, BuildingType[]> = { miners: ['forge', 'junk', 'silo'], mecha: ['workshop', 'armory', 'junk'], plasma: ['lab', 'chem'], rival: ['mutantlab', 'armory', 'forge'], home: ['hq'] };
 /** The camera looks down at this slope. */
 const DOWN = new THREE.Vector3(0, 0.8, 0.6);
 
 /** The region as a model on a table: every base on its own ground, the road between them, and our ship over the one that is picked. */
 export class Atlas {
-  private scene = new THREE.Scene(); private cam = new THREE.PerspectiveCamera(24, 1, 1, 600); private homes = new THREE.Group(); private road = new THREE.Group(); private sign = ''; private t = 0; private ship = new Ship(); private ring: THREE.Mesh; private host: Rig | null = null; private hosted = ''; private pop = 0; private clouds: THREE.Mesh[] = [];
+  private scene = new THREE.Scene(); private cam = new THREE.PerspectiveCamera(24, 1, 1, 600); private homes = new THREE.Group(); private road = new THREE.Group(); private sign = ''; private t = 0; private ship = new Ship(); private ring: THREE.Mesh; private host: Rig | null = null; private hosted = ''; private pop = 0; private clouds: THREE.Mesh[] = []; private boat!: THREE.Mesh; private ground: (x: number, z: number) => number;
   private from = new THREE.Vector3(); private to = new THREE.Vector3(); private fly = 1; private picked = ''; private fitted = ''; private d = 90; private mid = new THREE.Vector3(); private lean = new THREE.Vector3(); private ox = 0; private oy = 0; private v = new THREE.Vector3(); private yaw = Math.PI;
   constructor(private pipe: Pipeline) {
     const sun = new THREE.DirectionalLight('#fff4dc', 2.7); sun.position.set(-34, 52, 22); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 60, bottom: -60, near: 5, far: 170 }); sun.shadow.normalBias = 0.12;
-    const k = new Kit(); k.tube([[0, 5.65, 5.65], [0.35, 5.65, 5.65], [0.35, 4.95, 4.95], [0, 4.95, 4.95]], { color: '#ffc02e', glow: 1.7, rot: [0, Math.PI / 6, 0] }, 6, false); this.ring = new THREE.Mesh(k.build(), inkMaterial(false));
-    this.ship.group.scale.setScalar(0.5); this.scene.add(sun, new THREE.HemisphereLight('#e6f2ff', '#bcd8f0', 2.25), this.homes, this.road, this.ring, this.ship.group); this.ground();
+    const k = new Kit(); k.tube([[0, 5.8, 5.8], [0.35, 5.8, 5.8], [0.35, 4.9, 4.9], [0, 4.9, 4.9]], { color: '#ffc02e', glow: 1.7, rot: [0, Math.PI / 6, 0] }, 6, false); this.ring = new THREE.Mesh(k.build(), inkMaterial(false));
+    this.ship.group.scale.setScalar(0.5); this.scene.add(sun, new THREE.HemisphereLight('#e6f2ff', '#bcd8f0', 2.25), this.homes, this.road, this.ring, this.ship.group); this.ground = this.land();
   }
-  /** The lands as islands, the sea around them and a few clouds going by. */
-  private ground() {
-    const ids = [...PLACE.keys()], owner = (id: string): FactionId => id === 'home' ? 'home' : id[0] === 'r' ? 'rival' : +id.slice(1) < 6 ? 'miners' : +id.slice(1) < 12 ? 'mecha' : 'plasma';
-    const { land, sea } = isles(ids.map(id => ({ land: owner(id), at: PLACE.get(id)! })), ROAD.slice(1).map((id, i) => [ids.indexOf(ROAD[i]), ids.indexOf(id)]));
-    for (const g of [land, sea]) { const m = new THREE.Mesh(g, inkMaterial(true, 0.05)); m.receiveShadow = true; m.castShadow = g === land; this.scene.add(m); }
-    for (const [i, [x, y, z, s]] of [[-13, 9, 45, 0.9], [-60, 13, 12, 1], [46, 12, 6, 0.8], [-22, 13, -47, 1], [62, 14, 38, 1.2]].entries()) { const m = new THREE.Mesh(cloud(i + 5), inkMaterial(true, 0.05)); m.position.set(x, y, z); m.scale.setScalar(s); m.castShadow = true; m.userData.x = x; this.clouds.push(m); this.scene.add(m); }
+  /** The continent, the sea around it, a boat in the bay and a few clouds going by. */
+  private land() {
+    const ids = [...PLACE.keys()], { land, sea, ground } = coast(ids.map(id => ({ climate: CLIMATE(id), at: PLACE.get(id)! })), ROAD.slice(1).map((id, i) => [ids.indexOf(ROAD[i]), ids.indexOf(id)]));
+    const put = (g: THREE.BufferGeometry, cast = true) => { const m = new THREE.Mesh(g, inkMaterial(true, 0.05)); m.receiveShadow = true; m.castShadow = cast; this.scene.add(m); return m; };
+    put(land); put(sea, false); const k = new Kit(); for (const p of PLACE.values()) k.tube([[-0.5, 5.05, 5.05], [0.3, 5.05, 5.05], [0.45, 4.9, 4.9], [0.45, 4.2, 4.2]], { color: '#f6f8fd', gloss: 0.3, at: [p.x, p.y, p.z], rot: [0, Math.PI / 6, 0] }, 6, false); put(k.build());
+    for (const [i, [x, y, z, s]] of [[-54, 13, 14, 1], [52, 12, 14, 0.8], [58, 14, 40, 1.2]].entries()) { const m = put(cloud(i + 5)); m.position.set(x, y, z); m.scale.setScalar(s); m.userData.x = x; this.clouds.push(m); }
+    this.boat = put(boat()); return ground;
   }
   /** Puts the bases up again when one of them has fallen or opened. */
   set(spots: Spot[], pick: string) {
     const sign = spots.map(s => `${s.id}${s.open}${s.done}${s.level}${s.land}`).join(); if (sign !== this.sign) {
       this.sign = sign; for (const g of [this.homes, this.road]) { release(g); g.clear(); }
-      for (const [i, s] of spots.entries()) { const p = PLACE.get(s.id)!, kinds = HOUSE[s.land], big = s.boss && !s.boss.champ, m = buildingMesh(big ? 'hq' : kinds[i % kinds.length], s.id === 'home' ? 6 : big ? 10 : clamp(s.level + 1, 1, 8)); m.position.set(p.x, 0, p.z); m.rotation.y = i * Math.PI / 3; m.scale.setScalar(big ? 1.08 : 1); if (!s.open) (m.material as THREE.MeshToonMaterial).color.set('#b4bcd6'); this.homes.add(m);
-        if (s.done || s.id === 'home') { const k = new Kit(); k.pipe([-3.6, 0.8, 2], [-3.6, 9.5, 2], 0.16, { color: '#c3cde0' }); k.box(3.4, 2, 0.14, { color: '#ffb000', at: [-1.8, 8.3, 2], rot: [0, 0.2, 0] }, 0.05); k.box(1.2, 1.1, 0.2, { color: '#1a2034', at: [-1.8, 8.3, 2], rot: [0, 0.2, 0.78] }, 0.05); const f = new THREE.Mesh(k.build(), inkMaterial(true)); f.position.set(p.x, 0, p.z); f.castShadow = true; this.homes.add(f); } }
-      const lit = new Kit(), dull = new Kit(); for (let i = 1; i < ROAD.length; i++) { const a = PLACE.get(ROAD[i - 1])!, b = PLACE.get(ROAD[i])!, l = Math.hypot(b.x - a.x, b.z - a.z), n = Math.floor((l - 9.4) / 1.9), k = spots.find(s => s.id === ROAD[i])?.open ? lit : dull; for (let j = 0; j <= n; j++) { const u = (4.9 + (l - 9.8) * (n ? j / n : 0.5)) / l; k.box(1.15, 0.34, 0.8, { color: k === lit ? '#ffc02e' : '#59627a', glow: k === lit ? 0.9 : 0, at: [a.x + (b.x - a.x) * u, 0.75, a.z + (b.z - a.z) * u], rot: [0, -Math.atan2(b.z - a.z, b.x - a.x), 0] }, 0.1); } }
-      for (const k of [lit, dull]) if (!k.empty) this.road.add(new THREE.Mesh(k.build(), inkMaterial(true)));
+      for (const [i, s] of spots.entries()) { const p = PLACE.get(s.id)!, kinds = HOUSE[s.land], big = s.boss && !s.boss.champ, m = buildingMesh(big ? 'hq' : kinds[i % kinds.length], s.id === 'home' ? 6 : big ? 10 : clamp(s.level + 1, 1, 8)); m.position.set(p.x, p.y + 0.2, p.z); m.rotation.y = i * Math.PI / 3; m.scale.setScalar(big ? 1.08 : 1); if (!s.open) (m.material as THREE.MeshToonMaterial).color.set('#dde2f0'); this.homes.add(m);
+        if (s.done || s.id === 'home') { const k = new Kit(); k.pipe([-3.6, 0.8, 2], [-3.6, 9.5, 2], 0.16, { color: '#c3cde0' }); k.box(3.4, 2, 0.14, { color: '#ffb000', at: [-1.8, 8.3, 2], rot: [0, 0.2, 0] }, 0.05); k.box(1.2, 1.1, 0.2, { color: '#1a2034', at: [-1.8, 8.3, 2], rot: [0, 0.2, 0.78] }, 0.05); const f = new THREE.Mesh(k.build(), inkMaterial(true)); f.position.set(p.x, p.y, p.z); f.castShadow = true; this.homes.add(f); } }
+      const lit = new Kit(), dull = new Kit(); for (let i = 1; i < ROAD.length; i++) { const a = PLACE.get(ROAD[i - 1])!, b = PLACE.get(ROAD[i])!, l = Math.hypot(b.x - a.x, b.z - a.z), n = Math.floor((l - 10.8) / 1.85), k = spots.find(s => s.id === ROAD[i])?.open ? lit : dull; for (let j = 0; j <= n; j++) { const u = (5.4 + (l - 10.8) * (n ? j / n : 0.5)) / l, x = a.x + (b.x - a.x) * u, z = a.z + (b.z - a.z) * u; k.box(1.3, 0.4, 1, { color: k === lit ? '#ffc02e' : '#f2f5fb', glow: k === lit ? 0.7 : 0, gloss: 0.1, at: [x, this.ground(x, z) + 0.2, z], rot: [0, -Math.atan2(b.z - a.z, b.x - a.x), 0] }, 0.1); } }
+      for (const k of [lit, dull]) if (!k.empty) { const m = new THREE.Mesh(k.build(), inkMaterial(true)); m.castShadow = m.receiveShadow = true; this.road.add(m); }
     }
-    if (pick === this.picked) return; const p = PLACE.get(pick)!, first = !this.picked; this.picked = pick; this.from.copy(first ? this.v.set(PLACE.get('home')!.x, 9, PLACE.get('home')!.z) : this.ship.group.position); this.to.set(p.x - 5.5, 8.5, p.z + 1); this.fly = 0; this.ring.position.set(p.x, 0.5, p.z); this.pop = 0;
+    if (pick === this.picked) return; const p = PLACE.get(pick)!, first = !this.picked; this.picked = pick; this.from.copy(first ? this.v.set(PLACE.get('home')!.x, 9, PLACE.get('home')!.z) : this.ship.group.position); this.to.set(p.x - 5.5, p.y + 8.5, p.z + 1); this.fly = 0; this.ring.position.set(p.x, p.y + 0.35, p.z); this.pop = 0;
     const s = spots.find(x => x.id === pick), who = s?.boss?.name ?? ''; if (who !== this.hosted) { if (this.host) { this.scene.remove(this.host.root); this.host.dispose(); this.host = null; } this.hosted = who; if (s?.boss) { this.host = new Rig(s.boss.body, undefined, s.boss); this.host.root.scale.multiplyScalar(s.boss.champ ? 2.3 : 1.9); this.scene.add(this.host.root); } }
-    if (this.host) { this.host.root.position.set(p.x + 3.6, 0.8, p.z + 3.6); this.host.root.userData.k ??= this.host.root.scale.x; }
+    if (this.host) { this.host.root.position.set(p.x + 3.6, p.y + 0.6, p.z + 3.6); this.host.root.userData.k ??= this.host.root.scale.x; }
   }
   /** Finds the distance from which every base fits the free part of the screen. */
   private fit(right: number, top: number) {
-    const key = [innerWidth, innerHeight, right, top].join(); if (key === this.fitted) return; this.fitted = key; const c = this.cam, W = innerWidth, H = innerHeight, side = touch ? 24 : 34, foot = touch ? 30 : 40; c.aspect = W / H; c.clearViewOffset(); c.updateProjectionMatrix();
+    const key = [innerWidth, innerHeight, right, top].join(); if (key === this.fitted) return; this.fitted = key; const c = this.cam, W = innerWidth, H = innerHeight, side = touch ? 34 : 38, foot = touch ? 30 : 40; c.aspect = W / H; c.clearViewOffset(); c.updateProjectionMatrix();
     for (this.d = 60; this.d < 260; this.d += 2) {
       let x0 = 9e9, x1 = -9e9, y0 = 9e9, y1 = -9e9; c.position.copy(DOWN).multiplyScalar(this.d); c.lookAt(0, 0, 0); c.updateMatrixWorld();
-      for (const p of PLACE.values()) for (const [dx, y, dz] of [[-6, 0, 0], [6, 0, 0], [0, 8.5, -1], [0, 0, 6]]) { this.v.set(p.x + dx, y, p.z + dz).project(c); const x = (this.v.x + 1) / 2 * W, q = (1 - this.v.y) / 2 * H; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, q); y1 = Math.max(y1, q); }
+      for (const p of PLACE.values()) for (const [dx, y, dz] of [[-6, 0, 0], [6, 0, 0], [0, 8.5, -1], [0, 0, 6]]) { this.v.set(p.x + dx, p.y + y, p.z + dz).project(c); const x = (this.v.x + 1) / 2 * W, q = (1 - this.v.y) / 2 * H; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, q); y1 = Math.max(y1, q); }
       if (x1 - x0 < right - side * 2 && y1 - y0 < H - top - foot) { this.ox = (x0 + x1) / 2 - right / 2; this.oy = (y0 + y1) / 2 - (top + (H - foot - top) / 2); break; }
     }
   }
@@ -70,9 +72,10 @@ export class Atlas {
     this.fly = Math.min(1, this.fly + dt / clamp(this.from.distanceTo(this.to) / 34, 0.7, 1.6)); const u = ease(0, 1, this.fly), dx = this.to.x - this.from.x, dz = this.to.z - this.from.z, go = Math.hypot(dx, dz) > 2 && this.fly < 0.85, want = go ? Math.atan2(dz, -dx) : this.yaw, turn = Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw)); this.yaw += turn * (1 - Math.exp(-dt * 6));
     this.ship.hover(this.v.lerpVectors(this.from, this.to, u).setY(this.v.y + Math.sin(u * Math.PI) * 4 + Math.sin(this.t * 1.7) * 0.4), this.yaw, clamp(turn, -0.6, 0.6), this.t); g.scale.setScalar(0.5);
     for (const [i, m] of this.clouds.entries()) m.position.x = m.userData.x + Math.sin(this.t * 0.05 + i * 2) * 5;
+    { const a = this.t * 0.22; this.boat.position.set(-14.8 + Math.cos(a) * 4.6, Math.sin(this.t * 2) * 0.08, 32.6 + Math.sin(a) * 1.8); this.boat.rotation.y = Math.atan2(-Math.cos(a) * 1.8, -Math.sin(a) * 4.6); }
     this.pop += dt; this.ring.scale.setScalar(1 + Math.sin(this.t * 3.5) * 0.03 + 0.5 * Math.exp(-this.pop * 8)); if (this.host) { const s = clamp(this.pop / 0.28, 0, 1), r = this.host.root; r.scale.setScalar(r.userData.k * (s < 1 ? s * (1.7 - 0.7 * s) : 1)); r.rotation.y = 0.35; this.host.update({ ...REST, throwing: this.pop > 0.3 && this.pop < 1.5 ? 0.5 + Math.sin((this.pop - 0.3) * 5.2) * 0.5 : 0, dt }); }
     env.uEnvAccent.value.set('#ff9a3c'); env.uEnvLamp.value.set('#fff0d0'); env.uEnvSky.value.set('#b8dcff'); env.uEnvGround.value.set('#9cc4e0'); const q = this.pipe.look.uniforms; q.uFog.value.set('#a8e0fa'); q.uFogNear.value = this.d * 1.12; q.uFogFar.value = this.d * 1.9; q.uFine.value = 0; q.uAiry.value = 1; q.uFogMax.value = 0.75; q.uSkyTop.value.set('#5a7fd4'); q.uSkyLow.value.set('#e8b0a0'); this.pipe.render(this.scene, c, dt);
   }
   /** The near edge of a base on the screen: its name goes there. */
-  spot(id: string) { const p = PLACE.get(id)!; this.v.set(p.x, 0, p.z + 5).project(this.cam); return { x: (this.v.x + 1) / 2 * innerWidth, y: (1 - this.v.y) / 2 * innerHeight }; }
+  spot(id: string) { const p = PLACE.get(id)!; this.v.set(p.x, p.y, p.z + 5.2).project(this.cam); return { x: (this.v.x + 1) / 2 * innerWidth, y: (1 - this.v.y) / 2 * innerHeight }; }
 }
