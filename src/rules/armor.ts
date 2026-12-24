@@ -37,10 +37,11 @@ export function gearOf(parts: ArmorPart[]): Gear {
 const worth = (p: ArmorPart) => A.upgradeCost * A.share[p.slot] * Math.pow(armor(p.suit).meta / 10, A.upgradeMeta);
 export const partUpgrade = (p: ArmorPart) => ({ cost: price(Math.round(worth(p) * Math.pow(A.upgradeGrowth, p.level - 1))), time: A.upgradeTime * (armor(p.suit).meta / 10) * Math.pow(A.timeGrowth, p.level - 1), workshop: Math.max(1, p.level) });
 export const partCost = (suit: string, slot: PartSlot) => ({ cost: Math.round(armor(suit).cost * A.share[slot]), time: armor(suit).time * A.share[slot] });
-export const partScrap = (p: ArmorPart) => Math.round(worth(p) * 0.25 * (1 + p.rarity) * Math.pow(1.5, p.level - 1));
+/** Most of what the gunsmith got comes back, as with the guns. */
+export const partScrap = (p: ArmorPart) => Math.round(worth(p) * 0.25 * (1 + p.rarity) + Array.from({ length: p.level - 1 }, (_, i) => partUpgrade({ ...p, level: i + 1 }).cost).reduce((a, b) => a + b, 0) * T.guns.refund);
 
-/** Raid spoils: always better than common, from a suit the player could soon make. */
-export function rollPart(r: Rng, uid: number, playerLevel: number, minRarity = 1): ArmorPart {
-  const pool = ARMORS.filter(a => a.playerLevel <= playerLevel + 1).sort((a, b) => a.meta - b.meta);
+/** Raid spoils: always better than common, from a suit the lab knows. */
+export function rollPart(r: Rng, uid: number, playerLevel: number, minRarity = 1, techs?: string[]): ArmorPart {
+  const pool = ARMORS.filter(a => a.playerLevel <= playerLevel + 1 && (!techs || techs.includes(a.tech) || a === ARMORS[0])).sort((a, b) => a.meta - b.meta);
   return { uid, slot: pick(r, PART_SLOTS), suit: pool[Math.floor(Math.sqrt(r()) * pool.length)].alias, level: Math.min(A.dropLevel, 1 + Math.floor((playerLevel - 1) / 3)), rarity: rollRarity(r, minRarity) };
 }

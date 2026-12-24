@@ -114,7 +114,7 @@ export const BUILDING_INFO: Record<BuildingType, BuildingInfo> = {
   chem: { name: 'Chemical Plant', job: 'Makes Chemical for mutants.', host: 'Chemist', line: 'If it glows, do not drink it. Again.', color: '#5dff3b', makes: 'chemical' },
   mineral: { name: 'Mineral Plant', job: 'Makes Mineral for skills.', host: 'Miner', line: 'They sing at night. The rocks, I mean.', color: '#39c8ff', makes: 'mineral' },
   silo: { name: 'Resource Silo', job: 'Raises storage for all four resources.', host: 'Quartermaster', line: 'I count everything. Twice.', color: '#c9a37a' },
-  lab: { name: 'Research Lab', job: 'Unlocks weapon, armor and skill technology.', host: 'Inventor', line: 'Theoretically, it does not explode.', color: '#9b7bff' },
+  lab: { name: 'Research Lab', job: 'Unlocks weapon, armor and skill technology. Raids only drop what it knows.', host: 'Inventor', line: 'Theoretically, it does not explode.', color: '#9b7bff' },
   workshop: { name: 'Workshop', job: 'Produces weapons and armor.', host: 'Gunsmith', line: 'You break it, you bring it back.', color: '#ff5a3c' },
   armory: { name: 'Armory', job: 'More room for weapons and armor.', host: 'Armorer', line: 'One more rack. There is always one more rack.', color: '#a8b36b' },
   mutantlab: { name: 'Mutant Lab', job: 'Grows and upgrades your guards.', host: 'Doctor', line: 'They only bite people they do not know.', color: '#4ff0b4' },
@@ -173,8 +173,9 @@ export interface Tech { alias: string; name: string; kind: 'weapon' | 'armor'; c
 /** The old sheets left these without a name. */
 const TECH_NAMES: Record<string, string> = { Research_9: 'Twin Feeds', Research_10: 'Heavy Barrels', Research_11: 'Smart Magazines', Research_12: 'Wide Chokes', Research_13: 'Long Range Optics', Research_14: 'Overclocked Bolts', Research_15: 'Belt Drive', Research_16: 'Black Market Blueprints', Research_F: 'Impact Gel', Research_H: 'Servo Muscles', Research_I: 'Storm Coils' };
 const techs = (csv: string, kind: 'weapon' | 'armor') => parseCsv(csv).map((r, i, all): Tech => ({
-  alias: r.alias, name: TECH_NAMES[r.alias] ?? r.tech, kind, cost: cost(r.research_cost_machinery), time: n(r.research_time_sec),
-  labLevel: n(r.research_lab_level), needs: i ? all[i - 1].alias : null,
+  alias: r.alias, name: TECH_NAMES[r.alias] ?? r.tech, kind, cost: +(cost(r.research_cost_machinery) * T.economy.tech.price).toPrecision(2), time: n(r.research_time_sec),
+  // the sheet spreads them over ten labs; the road ends at about the sixth
+  labLevel: Math.ceil(n(r.research_lab_level) * T.economy.tech.labs), needs: i ? all[i - 1].alias : null,
 }));
 export const TECHS: Tech[] = [...techs(weaponTechCsv, 'weapon'), ...techs(armorTechCsv, 'armor')]
   .filter(t => t.kind === 'weapon' ? WEAPONS.some(w => w.tech === t.alias) : ARMORS.some(a => a.tech === t.alias));

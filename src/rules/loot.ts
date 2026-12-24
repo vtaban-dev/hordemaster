@@ -12,14 +12,14 @@ export const POWERS: Record<Power, { name: string; text: string; cls: WeaponClas
 };
 export const POWER_IDS = Object.keys(POWERS) as Power[];
 /** The best gun of the right kind for this level, or the first of its kind when the level is too low for any. */
-export function specialWeapon(power: Power, playerLevel: number): WeaponItem {
-  const kinds = WEAPONS.filter(w => POWERS[power].cls.includes(w.cls)).sort((a, b) => a.meta - b.meta), able = kinds.filter(w => w.playerLevel <= playerLevel);
+export function specialWeapon(power: Power, playerLevel: number, techs?: string[]): WeaponItem {
+  const kinds = WEAPONS.filter(w => POWERS[power].cls.includes(w.cls)).sort((a, b) => a.meta - b.meta), able = kinds.filter(w => w.playerLevel <= playerLevel && known(w, techs));
   return { uid: 0, alias: (able.at(-1) ?? kinds[0]).alias, rarity: 3, mods: { damage: 0.2 }, power };
 }
 /** What a chest guarded by a job holds: the powers not owned yet (all of them in the first base, else one), later a newer gun with one of them. */
-export function prizes(r: Rng, owned: WeaponItem[], playerLevel: number, first: boolean): WeaponItem[] {
+export function prizes(r: Rng, owned: WeaponItem[], playerLevel: number, first: boolean, techs?: string[]): WeaponItem[] {
   const fresh = POWER_IDS.filter(p => !owned.some(w => w.power === p)), pool = fresh.length ? fresh : POWER_IDS;
-  return (first && fresh.length ? fresh : [pick(r, pool)]).map(p => specialWeapon(p, playerLevel));
+  return (first && fresh.length ? fresh : [pick(r, pool)]).map(p => specialWeapon(p, playerLevel, techs));
 }
 
 const MODS: Mod[] = ['damage', 'rate', 'magazine', 'accuracy', 'reload'];
@@ -42,9 +42,11 @@ export function makeWeapon(r: Rng, uid: number, alias: string, rarity: number): 
   return { uid, alias, rarity, mods };
 }
 
+/** What the lab knows, and with it everything a raid can turn up: whoever only fights stays behind whoever builds. Every lab knows the first gun. */
+const known = (w: Weapon, techs?: string[]) => !techs || techs.includes(w.tech) || w.tech === WEAPONS[0].tech;
 /** A drop is something the player's level can already use, leaning towards the better half. */
-export function rollWeapon(r: Rng, uid: number, playerLevel: number, minRarity = 0): WeaponItem {
-  const pool = WEAPONS.filter(w => w.playerLevel <= playerLevel + 1).sort((a, b) => a.meta - b.meta);
+export function rollWeapon(r: Rng, uid: number, playerLevel: number, minRarity = 0, techs?: string[]): WeaponItem {
+  const pool = WEAPONS.filter(w => w.playerLevel <= playerLevel + 1 && known(w, techs)).sort((a, b) => a.meta - b.meta);
   const w = pool[Math.floor(Math.sqrt(r()) * pool.length)];
   return makeWeapon(r, uid, w.alias, rollRarity(r, minRarity));
 }

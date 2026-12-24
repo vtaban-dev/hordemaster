@@ -453,7 +453,7 @@ export class Raid {
   private openChest(r: RoomState) {
     r.looted = true; const c = r.room.chest!, l = r.room.spec.loot; this.hear('chest', c.x, c.z); this.fx.add({ at: { x: c.x, y: 1, z: c.z }, size: 0.8, end: 1.8, life: 0.25, sprite: 'star', color: '#ffd23c', glow: 2 });
     for (const k of RES) if (l[k]) for (let i = 0; i < 9; i++) this.orb(c.x, 0.9, c.z, k, l[k]! / 9, true); for (let i = 0; i < 3; i++) this.orb(c.x, 0.9, c.z, 'ammo', 0.34, true);
-    if (r.room.spec.goal) { const won = prizes(Math.random, [...this.s.weapons, ...this.found], this.level + Math.floor(this.spec.level / 3), this.spec.name === 'Miners 1'), a = Math.atan2(r.room.z - c.z, r.room.x - c.x); won.forEach((w, i) => { const b = a + (i - (won.length - 1) / 2) * 0.95; this.lay(w, c.x + Math.cos(b) * 2.5, c.z + Math.sin(b) * 2.5); }); return; }
+    if (r.room.spec.goal) { const won = prizes(Math.random, [...this.s.weapons, ...this.found], this.level + Math.floor(this.spec.level / 3), this.spec.name === 'Miners 1', this.s.techs), a = Math.atan2(r.room.z - c.z, r.room.x - c.x); won.forEach((w, i) => { const b = a + (i - (won.length - 1) / 2) * 0.95; this.lay(w, c.x + Math.cos(b) * 2.5, c.z + Math.sin(b) * 2.5); }); return; }
     if (!this.spec.drill && Math.random() < R.chestWeaponChance + (r.room.spec.type === 'hq' ? 0.65 : 0)) this.drop(c.x, c.z, r.room.spec.type === 'hq' ? 1 + (this.spec.alert ?? 0) : 0);
   }
   private partsFound = 0;
@@ -469,7 +469,7 @@ export class Raid {
   }
   private orb(x: number, y: number, z: number, res: Orb['res'], amount: number, home: boolean) { const a = Math.random() * 6.28, k = 1.5 + Math.random() * 3; this.orbs.push({ x, y, z, vx: Math.cos(a) * k, vy: 4 + Math.random() * 3, vz: Math.sin(a) * k, age: 0, res, amount, home }); }
   private drop(x: number, z: number, min = 0) {
-    const item = rollWeapon(Math.random, 0, this.level + Math.floor(this.spec.level / 3), min), a = Math.random() * 6.28; this.lay(item, x + Math.cos(a) * 1.5, z + Math.sin(a) * 1.5);
+    const item = rollWeapon(Math.random, 0, this.level + Math.floor(this.spec.level / 3), min, this.s.techs), a = Math.random() * 6.28; this.lay(item, x + Math.cos(a) * 1.5, z + Math.sin(a) * 1.5);
   }
   lay(item: WeaponItem, x: number, z: number) {
     const pos = { x, z }; this.push(pos, 0.7); const group = new THREE.Group(), color = rarityColor(item.rarity), mesh = weaponMesh(item.alias, item.rarity);

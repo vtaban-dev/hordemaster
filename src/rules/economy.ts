@@ -87,7 +87,8 @@ export const gunsAt = (s: GameState) => mean(s.weapons.filter(w => s.equipped.in
 export const armorAt = (s: GameState) => mean(PART_SLOTS.map(x => wornPart(s, x).level));
 /** Levels still missing for a fair fight; below zero there are some to spare. */
 export const shortOf = (s: GameState, level: number, alert = 0) => 1 + 0.45 * level + 0.4 * alert - (gunsAt(s) + armorAt(s)) / 2;
-export const weakSide = (s: GameState) => gunsAt(s) < armorAt(s) ? 'guns' : 'armor';
+/** What to see to at home before a base of this level, if anything: the lab first, for levels on old gear only go so far. */
+export const advice = (s: GameState, level: number, alert = 0, slack = 1) => level - s.techs.length > 2 ? 'Research better gear' : shortOf(s, level, alert) > slack ? `Upgrade your ${gunsAt(s) < armorAt(s) ? 'guns' : 'armor'}` : null;
 export const bagSize = (s: GameState) => 8 + (levelOfType(s, 'armory') ? BUILDINGS.armory[levelOfType(s, 'armory') - 1].weaponSlots : 0);
 export const seconds = (dataSeconds: number) => Math.max(1, dataSeconds * T.economy.timeScale);
 export const terrainOf = (s: GameState) => makeTerrain(s.seed, newGame(0, s.seed).buildings);
@@ -328,8 +329,8 @@ export function marketOf(s: GameState, day: number): Offer[] {
   const { gold, odds } = T.economy.market, r = rng(s.seed * 31 + day * 7919), level = playerLevel(s), sold = s.market?.day === day ? s.market.sold : [];
   return [0, 1, 2].map((id): Offer => {
     const luck = r(), rarity = 2 + odds.filter(o => luck > o).length, dice = rng(Math.floor(r() * 2 ** 31)), more = { id, rarity, gold: gold[String(rarity) as '2'], sold: sold.includes(id) };
-    if (id < 2) { const { alias } = rollWeapon(dice, 0, level); return { ...more, gun: makeWeapon(dice, 0, alias, rarity) }; }
-    return { ...more, part: { ...rollPart(dice, 0, level), rarity } };
+    if (id < 2) { const { alias } = rollWeapon(dice, 0, level, 0, s.techs); return { ...more, gun: makeWeapon(dice, 0, alias, rarity) }; }
+    return { ...more, part: { ...rollPart(dice, 0, level, 1, s.techs), rarity } };
   });
 }
 export function marketBlock(s: GameState, o: Offer): string | null {
@@ -386,7 +387,7 @@ export function applyRaid(s: GameState, r: RaidResult): RaidOutcome {
     // a base taken for the first time and every rival hold a piece of armor; the rest only sometimes
     const sure = r.rival || r.defend || !s.cleared[r.name] && !r.night && !r.match, dice = rng(s.seed + s.nextId * 104729 + s.xp);
     if (r.win && (sure || dice() < T.armor.dropChance)) {
-      const p = rollPart(dice, s.nextId++, playerLevel(s), isBossBase(r.name) ? 2 : 1);
+      const p = rollPart(dice, s.nextId++, playerLevel(s), isBossBase(r.name) ? 2 : 1, s.techs);
       if (s.parts.length < partBag(s)) { s.parts.push(p); parts.push(p); } else { s.res.machinery += partScrap(p); scrapped++; }
     }
     // a beaten rival comes to visit, and so does somebody after every third base of the road
@@ -396,7 +397,7 @@ export function applyRaid(s: GameState, r: RaidResult): RaidOutcome {
   if (r.night) {
     const { day, survived, wave } = r.night, had = s.night?.best ?? 0;
     const row = rowAfter(s.night, day), gold = nightGold(survived, row); s.res.gold += gold; s.night = { day, wave, kills: r.kills, row, best: Math.max(had, wave) };
-    if (survived >= PRIZE_WAVE) { const p = rollPart(rng(s.seed + s.nextId * 7919), s.nextId++, playerLevel(s), 2); if (s.parts.length < partBag(s)) { s.parts.push(p); parts.push(p); } else { s.res.machinery += partScrap(p); scrapped++; } }
+    if (survived >= PRIZE_WAVE) { const p = rollPart(rng(s.seed + s.nextId * 7919), s.nextId++, playerLevel(s), 2, s.techs); if (s.parts.length < partBag(s)) { s.parts.push(p); parts.push(p); } else { s.res.machinery += partScrap(p); scrapped++; } }
     return { levelBefore, levelAfter: playerLevel(s), scrapped, parts, guns, night: { gold, row, record: wave > had } };
   }
   if (r.defend) { const lost = r.win ? undefined : plunder(s); delete s.revenge; return { levelBefore, levelAfter: playerLevel(s), scrapped, parts, guns, lost }; }
@@ -406,7 +407,7 @@ export function applyRaid(s: GameState, r: RaidResult): RaidOutcome {
   if (r.win && !r.rival && at >= 0) {
     const had = goalsOf(s, r.name), now = had | earned(r), fresh = now & ~had, all = starsOf(s, r.name); (s.goals ??= {})[r.name] = now; goals = { now, fresh }; stars = { now: all, fresh: all > before }; s.res.gold += goalCount(fresh) * T.economy.goldPerGoal;
     // the third star comes with a piece of armor nobody throws away
-    if (stars.fresh && all === T.raid.again.loot.length) { const p = rollPart(rng(s.seed + s.nextId * 7919), s.nextId++, playerLevel(s), 2); if (s.parts.length < partBag(s)) { s.parts.push(p); parts.push(p); } else { s.res.machinery += partScrap(p); scrapped++; } }
+    if (stars.fresh && all === T.raid.again.loot.length) { const p = rollPart(rng(s.seed + s.nextId * 7919), s.nextId++, playerLevel(s), 2, s.techs); if (s.parts.length < partBag(s)) { s.parts.push(p); parts.push(p); } else { s.res.machinery += partScrap(p); scrapped++; } }
   }
   return { levelBefore, levelAfter: playerLevel(s), scrapped, parts, guns, stars, goals };
 }

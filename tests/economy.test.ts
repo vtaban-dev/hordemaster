@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDINGS, NPC_BASES, T } from '../src/rules/data';
-import { buyOffer, deserialize, marketOf, newGame, scrap, scrapValue, serialize, shortOf, tick, upgradeGun, speedUpCost, storageCap, stored, type Job } from '../src/rules/economy';
-import { gunLevel, gunUpgrade, MAX_GUN_LEVEL, power } from '../src/rules/loot';
+import { rollPart } from '../src/rules/armor';
+import { armor, BUILDINGS, NPC_BASES, T, weapon } from '../src/rules/data';
+import { advice, buyOffer, deserialize, marketOf, newGame, scrap, scrapValue, serialize, shortOf, tick, upgradeGun, speedUpCost, storageCap, stored, type Job } from '../src/rules/economy';
+import { gunLevel, gunUpgrade, MAX_GUN_LEVEL, power, rollWeapon } from '../src/rules/loot';
+import { rng } from '../src/rules/rng';
 import { baseSpec, reachOf, rivalBases, sumOf, totalLoot, winGold } from '../src/rules/raidspec';
 
 const haul = (i: number, wins = 0) => sumOf(totalLoot(baseSpec(NPC_BASES[i], false, 0, wins)));
@@ -50,6 +52,11 @@ describe('the gunsmith', () => {
     const s = rich(), gun = s.weapons.find(w => w.uid === s.equipped[0])!, plain = scrapValue(gun); gun.level = 5; expect(scrapValue(gun)).toBeGreaterThan(plain); s.buildings.find(b => b.type === 'workshop')!.level = 4; expect(upgradeGun(s, gun.uid, 0)).toBe('Needs Workshop level 5');
   });
   it('is what the later bases ask for', () => {
-    const s = rich(); expect(shortOf(s, 1)).toBeLessThan(1); expect(shortOf(s, 7)).toBeGreaterThan(1); s.weapons.forEach(w => { w.level = 6; }); s.parts.forEach(p => { p.level = 6; }); expect(shortOf(s, 11)).toBeLessThan(1);
+    const s = rich(); expect(shortOf(s, 1)).toBeLessThan(1); expect(shortOf(s, 7)).toBeGreaterThan(1); s.weapons.forEach(w => { w.level = 6; }); s.parts.forEach(p => { p.level = 6; }); expect(shortOf(s, 11)).toBeLessThan(1); expect(advice(s, 9)).toBe('Research better gear'); s.techs = Array.from({ length: 12 }, (_, i) => `t${i}`); expect(advice(s, 11)).toBeNull();
+  });
+  it('waits for the lab: raids only drop what it knows', () => {
+    const r = rng(7), s = newGame(0), guns = (techs: string[]) => new Set(Array.from({ length: 200 }, () => weapon(rollWeapon(r, 0, 30, 0, techs).alias).tech)), suits = (techs: string[]) => new Set(Array.from({ length: 200 }, () => armor(rollPart(r, 0, 30, 1, techs).suit).tech));
+    expect([...guns(s.techs)]).toEqual(['Research_1']); expect([...suits(s.techs)]).toEqual(['Research_A']);
+    const more = [...s.techs, 'Research_2', 'Research_B']; expect([...guns(more)].every(t => more.includes(t))).toBe(true); expect([...suits(more)].every(t => more.includes(t))).toBe(true); expect(suits(more).has('Research_B')).toBe(true);
   });
 });
