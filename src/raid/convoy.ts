@@ -94,7 +94,7 @@ const LIVES = 3, SAFE = 2.5;
 /** Seconds of holding the trigger until the barrels need a rest, and how fast they cool. */
 const HEAT = 5, COOL = 0.55;
 /** Our rockets: how many the pods hold, seconds the empty rack takes to fill up again, seconds between two locks, how far from the crosshair a foe is still caught (radians), damage, and how far the blast reaches. */
-const PODS = 4, LOAD = 12, LOCK = 0.13, CATCH = 0.14, CATCH_THUMB = 0.2, WARHEAD = 17, BLAST = 6;
+const PODS = 4, LOAD = 6, LOCK = 0.13, CATCH = 0.14, CATCH_THUMB = 0.2, WARHEAD = 17, BLAST = 6;
 
 /** The way to a base, from behind a gun. The vehicle drives itself; everything that wants to stop it has to be shot. Everything moves in the vehicle's own frame, `at` metres right, up and ahead of it, and is laid along the winding road when it is drawn. */
 export class Convoy {
