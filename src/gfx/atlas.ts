@@ -67,7 +67,12 @@ export class Atlas {
   }
   /** The part of the whole map that is in the picture: `k` times as large, its corner at x, y. `wish` is where it is heading. */
   private view = { k: 1, x: 0, y: 0 }; private wish = { k: 1, x: 0, y: 0 }; private room = 1;
-  whole() { this.view = { k: 1, x: 0, y: 0 }; this.wish = { ...this.view }; }
+  /** The map opens near the picked base, large enough to read; the whole of it is one press away. */ private coming = true;
+  open() { this.view = { k: 1, x: 0, y: 0 }; this.wish = { ...this.view }; this.coming = true; }
+  /** The whole map, or back to the picked base. */
+  swap() { if (this.wish.k > 1.2) this.wish = { k: 1, x: 0, y: 0 }; else this.coming = true; }
+  /** Heads for the picked base in the middle of what the poster and the title leave free. */
+  private near(right: number, top: number) { this.coming = false; const p = PLACE.get(this.picked)!, w = this.view, k = touch ? 1.9 : 1.6; this.v.set(p.x, p.y + 2, p.z).project(this.cam); const x = w.x + (this.v.x + 1) / 2 * innerWidth / w.k, y = w.y + (1 - this.v.y) / 2 * innerHeight / w.k; this.wish = { k, x: x - right / 2 / k, y: y - (top + innerHeight) / 2 / k }; this.keep(false); }
   /** Makes everything `by` times larger around a point of the screen, up to four times the whole map. */
   get zoom() { return this.wish.k; }
   zoomAt(px: number, py: number, by: number, now = false) { const w = this.wish, k = clamp(w.k * by, 1, 4); w.x += px / w.k - px / k; w.y += py / w.k - py / k; w.k = k; this.keep(now); }
@@ -77,7 +82,7 @@ export class Atlas {
   /** `right` is where the poster begins, `top` where the title ends. */
   frame(dt: number, right: number, top: number) {
     this.fit(right, top); this.t += dt; const c = this.cam, p = PLACE.get(this.picked)!, g = this.ship.group, k = 1 - Math.exp(-dt * 4);
-    this.lean.set(p.x * 0.07, 0, p.z * 0.07); this.mid.lerp(this.lean, k); c.position.copy(DOWN).multiplyScalar(this.d * 0.985).add(this.mid); c.lookAt(this.mid); { this.room = right; const w = this.view, to = this.wish, q = 1 - Math.exp(-dt * 14); w.k += (to.k - w.k) * q; w.x += (to.x - w.x) * q; w.y += (to.y - w.y) * q; c.setViewOffset(innerWidth, innerHeight, this.ox + w.x, this.oy + w.y, innerWidth / w.k, innerHeight / w.k); } c.updateMatrixWorld();
+    this.lean.set(p.x * 0.07, 0, p.z * 0.07); this.mid.lerp(this.lean, k); c.position.copy(DOWN).multiplyScalar(this.d * 0.985).add(this.mid); c.lookAt(this.mid); { this.room = right; const w = this.view, to = this.wish, q = 1 - Math.exp(-dt * 14); w.k += (to.k - w.k) * q; w.x += (to.x - w.x) * q; w.y += (to.y - w.y) * q; c.setViewOffset(innerWidth, innerHeight, this.ox + w.x, this.oy + w.y, innerWidth / w.k, innerHeight / w.k); } c.updateMatrixWorld(); if (this.coming) this.near(right, top);
     // the ship swings its nose round first and only then picks up speed; a new target on the way just bends its path
     { const at = this.at, sp = this.speed, dx = this.to.x - at.x, dz = this.to.z - at.z, far = Math.hypot(dx, dz), want = far > 2 ? Math.atan2(dz, -dx) : this.yaw, turn = Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw)); this.yaw += turn * (1 - Math.exp(-dt * 9)); const face = far > 2 ? ease(0.2, 0.9, Math.cos(turn)) : 1, W = 4.4;
       this.v.copy(this.to).sub(at).multiplyScalar(W * W * face); this.v.y = (this.to.y + Math.min(4, far * 0.25) - at.y) * W * W; sp.addScaledVector(this.v.addScaledVector(sp, -2 * W), dt); at.addScaledVector(sp, dt); this.ship.hover(this.v.copy(at).setY(at.y + Math.sin(this.t * 1.7) * 0.4), this.yaw, clamp(turn, -0.6, 0.6), this.t); g.scale.setScalar(0.5); }
