@@ -186,7 +186,7 @@ function region(dt: number) {
 }
 function frame(dt: number) { if (picturesLate() && screen !== 'raid' && screen !== 'drive') draw();  pipe.close(screen === 'title' || (screen === 'base' && staged())); if (screen === 'title') stage!.frame(dt); else if (screen === 'base') { sound.space('open'); if (open === 'loadout') wardrobe(dt); else if (open === 'map') region(dt); else { base!.frame(dt, Date.now()); placeSigns(); } follow(); } else if (screen === 'leave') { leaving?.update(dt); leaving?.render(dt); } else if (screen === 'drive') { if (convoy) { if (!paused) { convoy.update(dt); input.endFrame(); } convoy.render(dt); } } else if (raid) { if (!paused && screen === 'raid') { raid.update(dt); input.endFrame(); } raid.render(dt); } if ((slowT += dt) > 0.25) { slowT = 0; if (screen === 'base') { finishJobs(); draw(); } } }
 /* ---------- region map: wheel or two fingers zoom, dragging moves ---------- */
-let swept = 0; const onMap = (e: Event) => screen === 'base' && open === 'map' && !(e.target as HTMLElement).closest('.poster, .x, .wide');
+let swept = 0; const onMap = (e: Event) => screen === 'base' && open === 'map' && !(e.target as HTMLElement).closest('.poster, .x, .whole');
 modal.addEventListener('wheel', e => { if (!onMap(e)) return; e.preventDefault(); /* or a trackpad would enlarge the whole page */ const by = Math.max(-120, Math.min(120, e.deltaMode ? e.deltaY * 30 : e.deltaY)); atlas?.zoomAt(e.clientX, e.clientY, Math.exp(-by * (e.ctrlKey ? 0.01 : 0.0022))); }, { passive: false });
 modal.addEventListener('pointerdown', e => { if (e.isPrimary) { fingers.clear(); swept = 0; } if (!onMap(e)) return; fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size === 2) pinch = apart(); });
 addEventListener('pointermove', e => {
