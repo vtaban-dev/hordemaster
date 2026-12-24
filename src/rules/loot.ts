@@ -1,8 +1,8 @@
-import { T, WEAPONS, weapon, type Weapon, type WeaponClass } from './data';
+import { price, T, WEAPONS, weapon, type Weapon, type WeaponClass } from './data';
 import { pick, type Rng } from './rng';
 
 export type Mod = 'damage' | 'rate' | 'magazine' | 'accuracy' | 'reload';
-export interface WeaponItem { uid: number; alias: string; rarity: number; mods: Partial<Record<Mod, number>>; /** What it does that no other gun does. */ power?: Power }
+export interface WeaponItem { uid: number; alias: string; rarity: number; mods: Partial<Record<Mod, number>>; /** What the gunsmith has made of it; fresh from a crate it has none, which is level 1. */ level?: number; /** What it does that no other gun does. */ power?: Power }
 
 export type Power = 'bounce' | 'cryo' | 'toss';
 export const POWERS: Record<Power, { name: string; text: string; cls: WeaponClass[]; color: string }> = {
@@ -49,10 +49,21 @@ export function rollWeapon(r: Rng, uid: number, playerLevel: number, minRarity =
   return makeWeapon(r, uid, w.alias, rollRarity(r, minRarity));
 }
 
+const G = T.guns;
+export const MAX_GUN_LEVEL = 9;
+export const gunLevel = (item: WeaponItem) => item.level ?? 1;
+/** What the levels alone add to the damage. */
+export const forged = (item: WeaponItem) => 1 + G.damagePerLevel * (gunLevel(item) - 1);
+const step = (item: WeaponItem, level: number) => price(Math.round(G.upgradeCost * (weapon(item.alias).meta / 10) ** G.upgradeMeta * G.upgradeGrowth ** (level - 1)));
+/** The next level of a gun; the workshop has to be as far along as the gun is. */
+export const gunUpgrade = (item: WeaponItem) => { const l = gunLevel(item); return { cost: step(item, l), time: G.upgradeTime * (weapon(item.alias).meta / 10) ** 0.5 * G.timeGrowth ** (l - 1), workshop: l }; };
+/** What went into it so far. */
+export const invested = (item: WeaponItem) => Array.from({ length: gunLevel(item) - 1 }, (_, i) => step(item, i + 1)).reduce((a, b) => a + b, 0);
+
 export function stats(item: WeaponItem): Weapon {
   const w = weapon(item.alias), m = item.mods;
   return {
-    ...w, damage: w.damage * (1 + (m.damage ?? 0)), rate: w.rate * (1 + (m.rate ?? 0)),
+    ...w, damage: w.damage * (1 + (m.damage ?? 0)) * forged(item), rate: w.rate * (1 + (m.rate ?? 0)),
     magazine: Math.round(w.magazine * (1 + (m.magazine ?? 0))),
     accuracy: Math.min(0.99, w.accuracy + (1 - w.accuracy) * (m.accuracy ?? 0) * 2),
     reload: w.reload * (1 - Math.min(0.6, (m.reload ?? 0) * 1.5)),

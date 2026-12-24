@@ -5,7 +5,7 @@ import {
 } from './data';
 import { gearOf, MAX_PART_LEVEL, PART_NAME, PART_SLOTS, partCost, partName, partScrap, partUpgrade, rollPart, type ArmorPart, type Look, type PartSlot } from './armor';
 import { fits, makeTerrain, type Placed } from './layout';
-import { makeWeapon, power, rollWeapon, stats, type WeaponItem } from './loot';
+import { gunLevel, gunUpgrade, invested, itemName, makeWeapon, MAX_GUN_LEVEL, power, rollWeapon, stats, type WeaponItem } from './loot';
 import { rivalBases, reachOf } from './raidspec';
 import { rng } from './rng';
 import { nightGold, PRIZE_WAVE, rowAfter, type NightLog } from './night';
@@ -81,6 +81,13 @@ export const GUN_KINDS: [id: string, name: string, has: string[]][] = [['pistol'
 export const sameKind = (a: WeaponItem, b: WeaponItem) => { const of = (w: WeaponItem) => GUN_KINDS.findIndex(k => k[2].includes(stats(w).cls)); return of(a) === of(b); };
 /** Guns in the racks, on no slot, of the same kind as the one in this slot and stronger, the best first. An empty slot is beaten by all of them. */
 export function betterGuns(s: GameState, slot: number) { const on = s.weapons.find(w => w.uid === s.equipped[slot]), than = on ? power(on) : 0; return s.weapons.filter(w => !s.equipped.includes(w.uid) && (!on || sameKind(w, on)) && power(w) > than).sort((x, y) => power(y) - power(x)); }
+/** How far the gunsmith has taken the guns at hand and the armor, and how far he should have for a base of this level. */
+const mean = (all: number[]) => all.reduce((a, b) => a + b, 0) / Math.max(1, all.length);
+export const gunsAt = (s: GameState) => mean(s.weapons.filter(w => s.equipped.includes(w.uid)).map(gunLevel).sort((a, b) => b - a).slice(0, 2));
+export const armorAt = (s: GameState) => mean(PART_SLOTS.map(x => wornPart(s, x).level));
+/** Levels still missing for a fair fight; below zero there are some to spare. */
+export const shortOf = (s: GameState, level: number, alert = 0) => 1 + 0.45 * level + 0.4 * alert - (gunsAt(s) + armorAt(s)) / 2;
+export const weakSide = (s: GameState) => gunsAt(s) < armorAt(s) ? 'guns' : 'armor';
 export const bagSize = (s: GameState) => 8 + (levelOfType(s, 'armory') ? BUILDINGS.armory[levelOfType(s, 'armory') - 1].weaponSlots : 0);
 export const seconds = (dataSeconds: number) => Math.max(1, dataSeconds * T.economy.timeScale);
 export const terrainOf = (s: GameState) => makeTerrain(s.seed, newGame(0, s.seed).buildings);
@@ -118,7 +125,8 @@ function finish(s: GameState, j: Job): void {
   }
   if (j.kind === 'workshop') {
     const [suit, slot] = j.target.split(':');
-    if (suit === 'part') { const p = s.parts.find(x => x.uid === +slot); if (p) p.level++; }
+    if (suit === 'gun') { const w = s.weapons.find(x => x.uid === +slot); if (w) w.level = gunLevel(w) + 1; }
+    else if (suit === 'part') { const p = s.parts.find(x => x.uid === +slot); if (p) p.level++; }
     else if (slot) s.parts.push({ uid: s.nextId++, suit, slot: slot as PartSlot, level: 1, rarity: T.economy.producedRarity });
     else {
       const uid = s.nextId++;
@@ -289,9 +297,22 @@ export function scrapPart(s: GameState, uid: number): string | null {
   s.parts = s.parts.filter(x => x !== p);
   return null;
 }
-export const scrapValue = (w: WeaponItem) => Math.round(60 * Math.pow(weapon(w.alias).meta / 10, 1.6) * (1 + w.rarity));
+export function gunBlock(s: GameState, w: WeaponItem): string | null {
+  if (gunLevel(w) >= MAX_GUN_LEVEL) return 'Fully upgraded';
+  const { workshop } = gunUpgrade(w);
+  return levelOfType(s, 'workshop') < workshop ? `Needs Workshop level ${workshop}` : null;
+}
+export function upgradeGun(s: GameState, uid: number, now: number): string | null {
+  const w = s.weapons.find(x => x.uid === uid);
+  if (!w) return 'Not found';
+  const { cost, time } = gunUpgrade(w);
+  return gunBlock(s, w) ?? startJob(s, 'workshop', `gun:${uid}`, `${itemName(w)} level ${gunLevel(w) + 1}`, time, { machinery: cost }, now);
+}
+/** Most of what the gunsmith got comes back, so a better gun is never bad news. */
+export const scrapValue = (w: WeaponItem) => Math.round(60 * Math.pow(weapon(w.alias).meta / 10, 1.6) * (1 + w.rarity) + invested(w) * T.guns.refund);
 export function scrap(s: GameState, uid: number): string | null {
   if (s.equipped.includes(uid)) return 'Unequip it first';
+  if (s.jobs.workshop?.target === `gun:${uid}`) return 'The gunsmith is working on it';
   const i = s.weapons.findIndex(w => w.uid === uid);
   if (i < 0) return 'Not found';
   s.res.machinery += scrapValue(s.weapons[i]);
@@ -412,7 +433,7 @@ export function claimQuest(s: GameState) {
   grant(s, q.reward); s.xp += xp; s.quest++; s.progress = 0;
   // a prize is never scrapped, not even when the racks are full
   if (gun) { const uid = s.nextId++; s.weapons.push(makeWeapon(rng(s.seed + uid), uid, gun, rarity)); }
-  if (part) s.parts.push({ uid: s.nextId++, slot: part, suit: suit!, level: Math.min(5, 1 + Math.floor((playerLevel(s) - 1) / 3)) + 1, rarity });
+  if (part) s.parts.push({ uid: s.nextId++, slot: part, suit: suit!, level: Math.min(T.armor.dropLevel, 1 + Math.floor((playerLevel(s) - 1) / 3)) + 1, rarity });
   if (skill) s.skills[skill] ??= 1;
   return q;
 }

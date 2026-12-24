@@ -42,5 +42,5 @@ export const partScrap = (p: ArmorPart) => Math.round(worth(p) * 0.25 * (1 + p.r
 /** Raid spoils: always better than common, from a suit the player could soon make. */
 export function rollPart(r: Rng, uid: number, playerLevel: number, minRarity = 1): ArmorPart {
   const pool = ARMORS.filter(a => a.playerLevel <= playerLevel + 1).sort((a, b) => a.meta - b.meta);
-  return { uid, slot: pick(r, PART_SLOTS), suit: pool[Math.floor(Math.sqrt(r()) * pool.length)].alias, level: Math.min(5, 1 + Math.floor((playerLevel - 1) / 3)), rarity: rollRarity(r, minRarity) };
+  return { uid, slot: pick(r, PART_SLOTS), suit: pool[Math.floor(Math.sqrt(r()) * pool.length)].alias, level: Math.min(A.dropLevel, 1 + Math.floor((playerLevel - 1) / 3)), rarity: rollRarity(r, minRarity) };
 }

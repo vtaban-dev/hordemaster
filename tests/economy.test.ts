@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BUILDINGS, NPC_BASES, T } from '../src/rules/data';
-import { buyOffer, marketOf, newGame, speedUpCost, storageCap, stored, type Job } from '../src/rules/economy';
+import { buyOffer, deserialize, marketOf, newGame, scrap, scrapValue, serialize, shortOf, tick, upgradeGun, speedUpCost, storageCap, stored, type Job } from '../src/rules/economy';
+import { gunLevel, gunUpgrade, MAX_GUN_LEVEL, power } from '../src/rules/loot';
 import { baseSpec, reachOf, rivalBases, sumOf, totalLoot, winGold } from '../src/rules/raidspec';
 
 const haul = (i: number, wins = 0) => sumOf(totalLoot(baseSpec(NPC_BASES[i], false, 0, wins)));
@@ -36,5 +37,19 @@ describe('gold', () => {
   it('buys each thing on the market once a day', () => {
     const s = newGame(0); s.res.gold = 2000; expect(buyOffer(s, 7, 0)).toBeTruthy(); s.cleared[T.economy.market.after] = 1; const o = marketOf(s, 7); expect(o).toEqual(marketOf(s, 7)); expect(o.every(x => x.rarity >= 2)).toBe(true);
     const had = s.weapons.length; expect(buyOffer(s, 7, 0)).toBeNull(); expect(s.weapons.length).toBe(had + 1); expect(s.res.gold).toBe(2000 - o[0].gold); expect(buyOffer(s, 7, 0)).toMatch(/Sold/); expect(marketOf(s, 8)[0].sold).toBe(false); s.res.gold = 0; expect(buyOffer(s, 8, 1)).toBe('Not enough gold');
+  });
+});
+describe('the gunsmith', () => {
+  const rich = () => { const s = newGame(0); s.res.machinery = 1e9; s.buildings.find(b => b.type === 'workshop')!.level = 9; return s; };
+  it('takes a gun up level by level, each one stronger and dearer', () => {
+    const s = rich(), uid = s.equipped[0]!, gun = () => s.weapons.find(w => w.uid === uid)!; let was = power(gun()), cost = 0, now = 0;
+    for (let l = 1; l < MAX_GUN_LEVEL; l++) { expect(gunLevel(gun())).toBe(l); expect(gunUpgrade(gun()).cost).toBeGreaterThan(cost); cost = gunUpgrade(gun()).cost; expect(upgradeGun(s, uid, now)).toBeNull(); expect(scrap(s, uid)).toBeTruthy(); now += 1e10; tick(s, now); expect(power(gun())).toBeGreaterThan(was); was = power(gun()); }
+    expect(upgradeGun(s, uid, now)).toBe('Fully upgraded'); expect(deserialize(serialize(s))!.weapons.find(w => w.uid === uid)!.level).toBe(MAX_GUN_LEVEL);
+  });
+  it('needs a workshop as far along as the gun, and gives most of the price back for scrap', () => {
+    const s = rich(), gun = s.weapons.find(w => w.uid === s.equipped[0])!, plain = scrapValue(gun); gun.level = 5; expect(scrapValue(gun)).toBeGreaterThan(plain); s.buildings.find(b => b.type === 'workshop')!.level = 4; expect(upgradeGun(s, gun.uid, 0)).toBe('Needs Workshop level 5');
+  });
+  it('is what the later bases ask for', () => {
+    const s = rich(); expect(shortOf(s, 1)).toBeLessThan(1); expect(shortOf(s, 7)).toBeGreaterThan(1); s.weapons.forEach(w => { w.level = 6; }); s.parts.forEach(p => { p.level = 6; }); expect(shortOf(s, 11)).toBeLessThan(1);
   });
 });

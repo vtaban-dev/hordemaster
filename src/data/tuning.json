@@ -19,11 +19,11 @@
     "countScale": 2, "countBonus": 1, "maxAlive": 9, "shotsPerSec": 7, "shotsPerLevel": 0.4, "nextWaveAt": 2,
     "xpPerKill": { "Grunt": 12, "Flusher": 25, "Support": 30, "Sniper": 40, "Shield": 30, "Bomber": 15, "Splitter": 25, "Tanker": 30, "Dealer": 30, "Imp": 8, "Shark": 20, "Canary": 10, "Intern": 14, "Jelly": 16, "Coil": 10, "Cage": 10, "Boss": 250 },
     "xpPerRoom": 60, "xpWin": 150,
-    "lootPerRoomBase": 600, "lootLevelGrowth": 2.1, "lootEasesAt": 5, "lootLateGrowth": 1.35, "again": { "loot": [1, 1.5, 2], "climb": 1.9 }, "hqLootScale": 2,
+    "lootPerRoomBase": 600, "lootLevelGrowth": 2.1, "lootEasesAt": 5, "lootLateGrowth": 1.35, "again": { "loot": [1, 1.5, 2], "climb": 1 }, "hqLootScale": 2,
     "dropChance": { "Grunt": 0.05, "Flusher": 0.2, "Support": 0.15, "Sniper": 0.3, "Shield": 0.2, "Bomber": 0.05, "Splitter": 0.15, "Tanker": 0.15, "Dealer": 0.2, "Imp": 0.02, "Shark": 0.08, "Canary": 0.03, "Intern": 0.06, "Jelly": 0.08, "Coil": 0, "Cage": 0, "Boss": 1 },
     "chestWeaponChance": 0.35, "crateShare": 0.06, "ammoDropChance": 0.4,
     "retreatKeep": 0.5,
-    "climb": { "after": 2, "tough": 0.08, "bite": 0.13 },
+    "climb": { "after": 2, "tough": 0.9, "bite": 0.72 },
     "match": { "goal": 20, "seconds": 180, "respawn": 4, "tough": 4, "bite": 2.05, "bitePerLevel": 0.14, "mateDamage": 0.45 },
     "defend": { "guards": 6, "guardDamage": 0.5, "grab": 0.022, "bang": 0.1, "plunder": 0.1 }
   },
@@ -84,5 +84,6 @@
     { "name": "Epic", "color": "#b45cff", "weight": 5.5, "bonus": 0.35, "rolls": 3 },
     { "name": "Legendary", "color": "#ff9d1e", "weight": 1.5, "bonus": 0.55, "rolls": 4 }
   ],
-  "armor": { "healthPerLevel": 0.05, "powerPerPoint": 0.1, "share": { "helmet": 0.2, "chest": 0.4, "arms": 0.15, "legs": 0.25 }, "upgradeCost": 900, "upgradeMeta": 1.5, "upgradeGrowth": 1.9, "upgradeTime": 60, "timeGrowth": 1.45, "bag": 12, "dropChance": 0.4 }
+  "guns": { "damagePerLevel": 0.35, "upgradeCost": 700, "upgradeMeta": 1.2, "upgradeGrowth": 1.8, "upgradeTime": 90, "timeGrowth": 1.45, "refund": 0.6 },
+  "armor": { "healthPerLevel": 0.2, "powerPerPoint": 0.1, "share": { "helmet": 0.2, "chest": 0.4, "arms": 0.15, "legs": 0.25 }, "upgradeCost": 900, "upgradeMeta": 1.5, "upgradeGrowth": 1.9, "upgradeTime": 60, "timeGrowth": 1.45, "bag": 12, "dropChance": 0.4, "dropLevel": 3 }
 }
