@@ -272,3 +272,4 @@ samp { font: inherit; display: contents; } :root.gamepad .ifhands, :root:not(.ga
 @media (max-width: 1000px) { .touch .tile > span { -webkit-line-clamp: 3; } }
 @media (max-width: 1000px) { .touch .shelf .tile small, .touch .shelf .tile small strong { font-size: 16px; gap: 2px 4px; } }
 @media (max-width: 1180px) { .parts .tile > span { -webkit-line-clamp: 3; font-size: 17px; line-height: 1; } }
+@media (max-width: 1000px) { .touch .slot:has(> u) > em { top: 34px; z-index: 1; } }
