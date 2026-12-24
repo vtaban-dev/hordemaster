@@ -5,6 +5,7 @@ export class Input {
   readonly down = new Set<string>(); readonly pressed = new Set<string>(); readonly buttons = new Set<number>(); readonly clicked = new Set<number>();
   dx = 0; dy = 0; wheel = 0; active = false;
   /** The thumb stick: right and forward, up to 1. */ readonly stick = { x: 0, y: 0 };
+  /** A game controller is in their hands (pad.ts). */ pad = false; /** Shakes it: the heavy motor, the light one, milliseconds. */ rumble: (strong: number, weak: number, ms: number) => void = () => undefined;
   onUnlock: () => void = () => undefined;
   constructor(private el: HTMLElement) {
     addEventListener('keydown', e => {
@@ -29,7 +30,7 @@ export class Input {
   private free = false;
   get captured() { return document.pointerLockElement === this.el; }
   get locked() { return this.captured || (this.free && this.active); }
-  async lock() { if (this.captured || touch) return; try { await this.el.requestPointerLock(); this.free = false; } catch { this.free = true; } }
+  async lock() { if (this.captured || touch) return; if (this.pad) { this.free = true; return; } /* browsers only hand the mouse over to a click */ try { await this.el.requestPointerLock(); this.free = false; } catch { this.free = true; } }
   /** Lets go of everything held. */
   release() { this.down.clear(); this.buttons.clear(); this.pressed.clear(); this.clicked.clear(); this.stick.x = this.stick.y = 0; }
   unlock() { this.free = false; this.release(); if (this.captured) document.exitPointerLock(); }

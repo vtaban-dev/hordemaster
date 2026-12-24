@@ -183,7 +183,7 @@ export class Raid {
     if (this.night) { const r = this.room, n = this.night, calm = n.calm; return { id: calm ? 'calm' : 'night', verb: '', text: calm ? `Wave ${r.wave} is coming` : `Wave ${r.wave}`, count: calm ? `${Math.ceil(r.next)} s` : `${this.left} left`, how: calm && r.wave > 1 ? 'Spend your scrap at the machines' : n.night.rule.text, at: 0, of: 1 }; }
     const r = this.room, { part, core } = this.job, parts = r.props.filter(x => x.kind === 'cooler'), up = parts.filter(x => !x.dead).length, boss = this.enemies.find(e => e.role === 'Boss' && !e.dead && !e.feigns), down = this.enemies.some(e => e.feigns);
     const crew = r.room.spec.mood ? this.alive : 0; if (crew) { // doors open, somebody about: fight, sneak or walk on
-      const verb = r.looted ? 'Enter' : 'Open', count = `${crew} left`; return this.hot ? { id: 'seen', verb, text: 'They have seen you', count, how: 'Fight, or run for the marked door', at: 0, of: 1 } : r.alarm > 0 ? { id: 'alarm', verb, text: 'Alarm! They are looking for you', count, how: 'Stay out of sight until it stops', at: 0, of: 1 } : { id: 'sneak', verb, text: r.room.spec.mood === 'yard' ? 'Cross the yard' : 'They have not seen you', count, how: touch ? this.s.settings.autoFire ? 'Walk up behind one: the takedown is silent and automatic' : 'Walk up behind one and press fire: it is silent' : 'Crouch and take them down from behind, or slip past', at: 0, of: 1 };
+      const verb = r.looted ? 'Enter' : 'Open', count = `${crew} left`; return this.hot ? { id: 'seen', verb, text: 'They have seen you', count, how: 'Fight, or run for the marked door', at: 0, of: 1 } : r.alarm > 0 ? { id: 'alarm', verb, text: 'Alarm! They are looking for you', count, how: 'Stay out of sight until it stops', at: 0, of: 1 } : { id: 'sneak', verb, text: r.room.spec.mood === 'yard' ? 'Cross the yard' : 'They have not seen you', count, how: this.input.pad ? 'Crouch and take them down from behind, or slip past' : touch ? this.s.settings.autoFire ? 'Walk up behind one: the takedown is silent and automatic' : 'Walk up behind one and press fire: it is silent' : 'Crouch and take them down from behind, or slip past', at: 0, of: 1 };
     }
     const last = !!r.room.haul, chest = !!r.room.chest && !!this.cur, plan = [...(parts.length ? ['shoot', 'run'] : []), ...(this.cur && !r.room.spec.mood ? ['clear'] : []), ...(chest ? ['chest'] : []), last ? 'haul' : 'door'];
     const now = r.state === 'fight' ? !r.done ? r.overload >= 0 ? 'run' : 'shoot' : 'clear' : r.state === 'clear' && this.cur && !r.looted ? 'chest' : last ? 'haul' : 'door', rooms = this.rooms.length - 1, done = this.rooms.slice(1).filter(x => x.state === 'clear').length;
@@ -238,7 +238,7 @@ export class Raid {
   }
   /** The world holds its breath for a moment when something big lands. */
   private hold(s: number) { if (this.time - this.stopAt < 0.2) return; this.stop = s; this.stopAt = this.time; }
-  shake(k: number) { this.shakeK = Math.min(1.4, this.shakeK + k); }
+  shake(k: number) { this.shakeK = Math.min(1.4, this.shakeK + k); if (k > 0.1) this.input.rumble(k * 0.9, k * 0.6, 80 + k * 190); }
   hear(name: Sfx, x: number, z: number) { const p = this.player, dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz) || 1; sound.play(name, d, (dx * -Math.cos(p.yaw) + dz * Math.sin(p.yaw)) / d); }
   push(p: { x: number; z: number; feet?: number }, r: number) { pushOut(p, r, this.solids, p.feet); }
   /** The shell of a boss breaks, and the one who was in it jumps out. */
@@ -296,7 +296,7 @@ export class Raid {
   /* ---------- a dazed mutant, and the blow that ends it ---------- */
   private dazeAt = 0; /** The one close enough to finish by hand. */ victim: Enemy | null = null; private act: { e: Enemy; t: number; done: boolean } | null = null;
   get mayDaze() { return this.state === 'play' && !this.match && !this.last && this.time > this.dazeAt; }
-  onDazed(e: Enemy) { this.dazeAt = this.time + T.mutants.daze.every; this.hear('head', e.x, e.z); this.tip('daze', touch ? 'He is dazed. Walk up and finish him: health and ammo' : `He is dazed. Walk up and press ${USE.slice(3)}: health and ammo`); }
+  onDazed(e: Enemy) { this.dazeAt = this.time + T.mutants.daze.every; this.hear('head', e.x, e.z); this.tip('daze', this.input.pad ? 'He is dazed. Walk up and press □: health and ammo' : touch ? 'He is dazed. Walk up and finish him: health and ammo' : `He is dazed. Walk up and press ${USE.slice(3)}: health and ammo`); }
   private findVictim() {
     const p = this.player; let best: Enemy | null = null, near: number = T.mutants.daze.reach; if (p.alive && this.state === 'play' && !p.frozen && p.dive <= 0 && p.prone < 0 && !p.air) for (const e of this.enemies) { if (e.dead || e.dazed <= 0 || e.flies) continue; const dx = e.x - p.x, dz = e.z - p.z, d = Math.hypot(dx, dz), a = Math.atan2(dx, dz) - p.yaw; if (d < near && Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 1.2 && sees({ x: p.x, y: 1.2, z: p.z }, { x: e.x, y: 1.2, z: e.z }, this.solids)) { near = d; best = e; } } return best;
   }
@@ -421,8 +421,9 @@ export class Raid {
   /* ---------- powers between rooms ---------- */
   private updateChoice(real: number) {
     const c = this.choice!, i = this.input; c.t += real; c.x += i.dx; if (Math.abs(c.x) > 70) { c.on = THREE.MathUtils.clamp(c.on + Math.sign(c.x), 0, c.cards.length - 1); c.x = 0; }
+    const by = +i.pressed.has('ArrowRight') - +i.pressed.has('ArrowLeft'); if (by) c.on = THREE.MathUtils.clamp(c.on + by, 0, c.cards.length - 1); this.hud.choosing();
     if (c.t < 0.45) return; // the trigger finger is still busy
-    const key = c.cards.findIndex((_, n) => i.pressed.has(`Digit${n + 1}`)); if (key >= 0) this.pickBoost(key); else if (!touch && (i.clicked.has(0) || i.pressed.has('Enter'))) this.pickBoost(c.on);
+    const key = c.cards.findIndex((_, n) => i.pressed.has(`Digit${n + 1}`)); if (key >= 0) this.pickBoost(key); else if (i.pressed.has('Enter') || (!touch && i.clicked.has(0))) this.pickBoost(c.on);
   }
   pickBoost(n: number) {
     const b = this.choice?.cards[n], p = this.player; if (!b) return; this.boosts.push(b.id); this.choice = null; this.hud.choose(null); this.input.release(); sound.play('level'); this.hud.toast(`${b.name}: ${b.text}`, 'good'); this.fx.shell({ x: p.x, y: 1, z: p.z }, 0.3, 4, 0.5, b.color, 2);
@@ -524,7 +525,7 @@ export class Raid {
   /* ---------- player ---------- */
   hurtPlayer(raw: number, meta: number, fromX: number, fromZ: number) {
     const p = this.player; if (this.last || this.time < p.safe || !p.alive || this.state !== 'play' || p.dodge > 0.25) return;
-    p.hp -= damageTaken(raw, playerDR(this.suit.defense, meta)); this.regenAt = this.time + P.regenDelay; this.hurtK = 1; this.rig.hit(); this.shake(0.22); sound.play('hurt'); this.hud.hurtFrom(fromX, fromZ);
+    p.hp -= damageTaken(raw, playerDR(this.suit.defense, meta)); this.regenAt = this.time + P.regenDelay; this.hurtK = 1; this.rig.hit(); this.shake(0.22); this.input.rumble(0.7, 0.4, 140); sound.play('hurt'); this.hud.hurtFrom(fromX, fromZ);
     if (this.has('spikes') && this.time - this.spikeAt > 1.2) { this.spikeAt = this.time; const at = new THREE.Vector3(p.x, 1, p.z); this.fx.shell(at, 0.4, 5, 0.35, '#c98cff', 2.2); this.hear('ping', p.x, p.z); this.blast(at, 5, 14 * (1 + S.damagePerPlayerLevel * (this.level - 1))); }
     if (p.hp <= 0 && this.grit) { this.grit = false; p.hp = p.maxHp * 0.25; p.safe = this.time + 1.8; this.hud.toast('Not today', 'good'); this.fx.shell({ x: p.x, y: 1, z: p.z }, 0.3, 5, 0.5, '#fff0a0', 2.4); sound.play('shield'); }
     if (p.hp > 0) return; p.hp = 0; p.frozen = 0; this.act = null; this.streak.n = 0; p.alive = false; this.state = 'dead'; this.stateTime = 0; if (this.match) { this.match.deaths++; this.match.score(false); } else this.lives--; this.rig.die(new THREE.Vector3((p.x - fromX) * 0.3, 2, (p.z - fromZ) * 0.3).clampLength(1, 3.5), false); this.hud.died(this.lives);
@@ -537,9 +538,11 @@ export class Raid {
     for (const s of this.slots) if (s) { s.ammo = s.w.magazine; s.reserve = Math.max(s.reserve, s.w.magazine * 3); }
   }
 
+  /** What the use button would do now: `hold` where a tap should still reload. */
+  get use() { return this.victim ? 'now' : this.near ? 'hold' : this.prey || this.night?.deal ? 'now' : ''; }
   /** Thumbs are less exact than a mouse. While firing or aiming, the view leans towards the mutant next to the crosshair, and swipes slow down over it. Returns that slowdown. */
   private assist(dt: number) {
-    const p = this.player, i = this.input, held = i.buttons.has(0) || i.buttons.has(2), auto = !!this.s.settings.autoFire, help = this.s.settings.aimAssist ?? true, o = this.camera.position, to = new THREE.Vector3(); let best = held || auto ? 0.24 : 0.12, yaw = 0, pitch = 0, on = false, found: unknown = null;
+    const p = this.player, i = this.input, held = i.buttons.has(0) || i.buttons.has(2), auto = !i.pad && !!this.s.settings.autoFire, help = this.s.settings.aimAssist ?? true, o = this.camera.position, to = new THREE.Vector3(); let best = held || auto ? 0.24 : 0.12, yaw = 0, pitch = 0, on = false, found: unknown = null;
     const marks = [...this.enemies.filter(e => !e.dead && !e.away && !e.air?.up).map(e => ({ of: e as object, x: e.x, y: e.flies ? e.up(0.5) : e.top * 0.78, z: e.z, r: e.flies ? 0.75 : 0.6, up: e.flies ? 0.4 : e.top * 0.42, down: e.flies ? 0.4 : e.top * 0.7, ...(e.exposed > 0 && (p.x - e.x) * Math.sin(e.yaw) + (p.z - e.z) * Math.cos(e.yaw) < 0 ? { y: e.weakAt(new THREE.Vector3()).y, up: 0.15, down: 0.15 } : {}) })), ...this.props.filter(q => !q.dead && q.kind === 'cooler').map(q => ({ of: q as object, x: q.at.x, y: q.at.y, z: q.at.z, r: 1.2, up: 0.8, down: 0.8 }))];
     for (const e of marks) {
       to.set(e.x - o.x, e.y - o.y, e.z - o.z); const d = to.length(), turn = Math.atan2(to.x, to.z) - p.yaw, a = Math.atan2(Math.sin(turn), Math.cos(turn)), b = Math.atan2(to.y, Math.hypot(to.x, to.z)) - p.pitch, wide = Math.atan(e.r * 0.7 / d), over = b < 0 ? Math.max(0, -b - Math.atan(e.up / d)) : Math.max(0, b - Math.atan(e.down / d)), miss = Math.hypot(Math.max(0, Math.abs(a) - wide), over), off = miss * (e.of === this.mark ? 0.6 : 1); // what the crosshair is on keeps it, however near something else runs past
@@ -547,17 +550,17 @@ export class Raid {
     }
     this.mark = found; this.sure = on; if (!found || !help) return 1;
     // the thumb always wins: the pull is far weaker than a swipe, and near a target the swipe itself gets finer
-    if ((held || auto) && !(this.sure && (i.dx || i.dy))) { const k = 1 - Math.exp(-dt * (i.dx || i.dy ? 4 : held ? 11 : 7)); p.yaw += yaw * k; p.pitch += pitch * k; } return held || auto ? 0.55 : 0.7;
+    if ((held || auto) && !(this.sure && (i.dx || i.dy))) { const k = 1 - Math.exp(-dt * (i.pad ? i.dx || i.dy ? 2.5 : 6 : i.dx || i.dy ? 4 : held ? 11 : 7)); p.yaw += yaw * k; p.pitch += pitch * k; } return held || auto ? 0.55 : 0.7;
   }
   private updatePlayer(dt: number, real: number) {
     const p = this.player, hands = dt + (real - dt) * 0.35, down = p.dive > 0 || p.prone >= 0, i = this.input, k = i.down, g = this.gun, w = g.w, sens = 0.0021 * this.s.settings.sensitivity * (this.fovNow / 68);
-    const slow = touch ? this.assist(real) : 1; p.yaw -= i.dx * sens * slow; p.pitch = THREE.MathUtils.clamp(p.pitch - i.dy * sens * slow, -1.15, 1.1);
+    const thumb = touch && !i.pad, slow = touch || i.pad ? this.assist(real) : 1; p.yaw -= i.dx * sens * slow; p.pitch = THREE.MathUtils.clamp(p.pitch - i.dy * sens * slow, -1.15, 1.1);
     if (p.frozen > 0) { p.vx = p.vz = p.aim = p.sprint = 0; if ((p.frozen -= dt) <= 0) this.thaw(); return; } if (this.act) { this.updateAct(dt); return; }
     let mx = +k.has('KeyD') - +k.has('KeyA') + i.stick.x, mz = +k.has('KeyW') - +k.has('KeyS') + i.stick.y; const l = Math.max(1, Math.hypot(mx, mz)); mx /= l; mz /= l; const s = Math.sin(p.yaw), c = Math.cos(p.yaw), moving = !!(mx || mz), wx = s * mz - c * mx, wz = c * mz + s * mx;
     if (i.pressed.has('KeyC')) p.wantCrouch = !p.wantCrouch; if (i.pressed.has('ControlLeft')) this.held = p.wantCrouch = true; else if (this.held && !k.has('ControlLeft')) this.held = p.wantCrouch = false; // C switches, Ctrl holds
     if (i.pressed.has('Tab')) { this.nextView(); }
     if (i.pressed.has('Space') && !down && p.dodge <= 0.2) p.hop = 0.14;
-    const ready = touch && !!this.s.settings.autoFire && this.sure && (this.mark instanceof Enemy ? !this.mark.watch && !(this.mark.dazed > 0 && Math.hypot(this.mark.x - p.x, this.mark.z - p.z) < 6) : !this.sneaking); // a target in the crosshair ends a run and a top-up of the magazine, so the gun never sleeps; it keeps quiet while nobody has seen the hero
+    const ready = thumb && !!this.s.settings.autoFire && this.sure && (this.mark instanceof Enemy ? !this.mark.watch && !(this.mark.dazed > 0 && Math.hypot(this.mark.x - p.x, this.mark.z - p.z) < 6) : !this.sneaking); // a target in the crosshair ends a run and a top-up of the magazine, so the gun never sleeps; it keeps quiet while nobody has seen the hero
     if (ready && this.topUp && g.ammo) p.reload = 0; if (p.reload <= 0) this.topUp = false;
     const aiming = i.buttons.has(2) && p.reload <= 0, sprint = !down && !ready && k.has('ShiftLeft') && mz > 0.3 && !aiming && !i.buttons.has(0) && p.reload <= 0; if (sprint) p.wantCrouch = false;
     p.dodgeCd -= dt; if (i.pressed.has('AltLeft') && p.dodgeCd <= 0 && !down && !p.air) { p.dodge = 1; p.dodgeCd = P.dodgeCooldown * (this.has('runner') ? 0.5 : 1); if (this.has('roll') && g.ammo < w.magazine && g.reserve > 0 && g.item.power !== 'toss') { const n = Math.min(w.magazine - g.ammo, g.reserve); g.ammo += n; g.reserve -= n; sound.play('loaded'); this.hud.weapon(); } const n = Math.hypot(wx, wz); p.ddx = moving ? wx / n : -s; p.ddz = moving ? wz / n : -c; p.roll = p.ddx * s + p.ddz * c > 0.3; p.wantCrouch = false; p.reload = 0; if (this.gun.thrown) this.draw(); sound.play('dodge'); }
@@ -573,15 +576,16 @@ export class Raid {
     // reload and fire
     // a thumb has better things to do than reload: a lull tops the magazine up (not the gun that is thrown to reload)
     // a thumb behind somebody's back means the quiet way: with auto fire by itself, without it on the fire button
-    if (touch && this.prey && this.jab <= 0 && p.dodge <= 0 && (this.s.settings.autoFire || i.clicked.has(0))) { this.takeDown(this.prey); this.prey = null; i.clicked.delete(0); p.cool = Math.max(p.cool, 0.5); }
-    if (touch && this.victim && p.dodge <= 0 && (this.s.settings.autoFire || i.clicked.has(0))) { i.clicked.delete(0); this.finishHim(this.victim); return; }
-    const lull = touch && !ready && p.cool < -1.4 && g.ammo < w.magazine * 0.7 && g.item.power !== 'toss';
+    if (thumb && this.prey && this.jab <= 0 && p.dodge <= 0 && (this.s.settings.autoFire || i.clicked.has(0))) { this.takeDown(this.prey); this.prey = null; i.clicked.delete(0); p.cool = Math.max(p.cool, 0.5); }
+    if (thumb && this.victim && p.dodge <= 0 && (this.s.settings.autoFire || i.clicked.has(0))) { i.clicked.delete(0); this.finishHim(this.victim); return; }
+    const lull = thumb && !ready && p.cool < -1.4 && g.ammo < w.magazine * 0.7 && g.item.power !== 'toss';
     if ((i.pressed.has('KeyR') || lull || (g.ammo === 0 && p.burst === 0)) && p.reload <= 0 && g.ammo < w.magazine && g.reserve > 0 && p.dodge <= 0) { p.reload = 1; p.burst = 0; this.topUp = !!lull; if (g.item.power === 'toss' && !g.thrown) this.toss(); else sound.play('reload'); }
     if (p.reload > 0) { p.reload -= hands / w.reload * (1 + 0.65 * this.has('hands')); if (p.reload <= 0) { const n = Math.min(w.magazine - g.ammo, g.reserve); g.ammo += n; g.reserve -= n; p.reload = 0; if (g.thrown) { g.thrown = false; this.draw(); } sound.play('loaded'); } }
     p.cool -= hands; p.burstT -= hands; const trig = i.clicked.has(0) || ready || (i.buttons.has(0) && (w.auto || p.cool < -0.12));
     if (trig && !g.ammo && !g.reserve) { const n = this.slots.findIndex(x => x && (x.ammo || x.reserve)); if (n >= 0) { pick(n); return; } } // a dry gun hands over to the next one
     // every gun dry in a locked room would be the end of the raid: the ship sends more
     if (this.slots.every(s => !s || !s.ammo && !s.reserve) && !this.orbs.some(o => o.res === 'ammo' && o.home)) { for (let n = 0; n < 3; n++) this.orb(p.x, 6, p.z, 'ammo', 0.5, true); this.hud.toast('Ammo from the ship', 'good'); }
+    if (i.pressed.has('Butt') && p.dodge <= 0) { if (this.victim) { this.finishHim(this.victim); return; } if (this.prey) this.takeDown(this.prey); else this.butt(); }
     if (trig && p.dodge <= 0 && !p.burst) this.butt();
     if (trig && p.cool <= 0 && p.reload <= 0 && p.dodge <= 0 && !p.burst) { if (g.ammo) { p.burst = Math.min(w.burst, g.ammo); p.burstT = 0; p.cool = 1 / (w.rate * (1 + 0.25 * this.has('rapid'))); } else if (i.clicked.has(0)) { sound.play('empty'); this.hud.toast('Out of ammo. Switch weapon.', 'warn'); } }
     if (p.burst > 0 && p.burstT <= 0) { p.burst--; p.burstT = 0.065; this.fire(); }
@@ -632,6 +636,7 @@ export class Raid {
       if (rage && n === 0) { this.fx.explode(at, 1.1); this.blast(at, S.rageSplashRadius, w.damage * mul * S.rageSplashShare, h.e); }
     }
     noise(this, p.x, p.z, T.patrol.shot); for (const [e, x] of sum) this.report(e, x.d, x.head); for (const [q, d] of hits) this.strike(q, d);
+    { const k = Math.min(1, 0.12 + w.damage * w.pellets * w.recoil / 6000); this.input.rumble(k * 0.8, 0.25 + k * 0.5, 45 + k * 90); }
     this.hands.recoil(0.5 + w.recoil * 0.03); this.kickP += w.recoil * P.recoilScale * (1 - p.aim * 0.35) * (1 - p.crouch * 0.25); p.yaw += (Math.random() - 0.5) * w.recoil * P.recoilScale * 0.5; this.bloom = Math.min(1, this.bloom + 0.12); this.shakeK = Math.max(this.shakeK, Math.min(0.35, w.recoil * 0.008));
     const f = this.camera.getWorldDirection(new THREE.Vector3()); this.fx.muzzle(muzzle, f, (w.pellets > 1 || w.cls === 'Rifle' ? 1.7 : 1) * (close ? 0.42 : 1), rage ? '#ff5a1e' : '#ffb43c'); this.flash.position.copy(muzzle).addScaledVector(f, close ? 1.2 : 0); this.flash.intensity = 26; sound.play(GUN_SFX[w.cls], 0, 0, VOICE[/^[A-Z][a-z]+/.exec(g.item.alias)![0]] ?? 1); sound.play('casing', 0, 0.25, 1, w.cls === 'Shotgun' ? 0.65 : 0.42);
     this.fx.add({ at: muzzle.clone().addScaledVector(f, close ? -0.12 : -0.5), vel: { x: -Math.cos(p.yaw) * 2 + Math.random(), y: 2 + Math.random(), z: Math.sin(p.yaw) * 2 + Math.random() }, g: 12, size: close ? 0.014 : 0.035, end: close ? 0.014 : 0.035, life: 0.7, sprite: 'shard', color: '#ffc83c', spin: 14 }); this.hud.weapon();

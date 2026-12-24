@@ -81,7 +81,16 @@ export class BaseScene {
     if (!this.ghost) for (const v of this.views.values()) if (this.ray.intersectObject(v.group.children[0], false).length) return key(v.b.q, v.b.r);
     const p = new THREE.Vector3(); if (!this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p)) return null; let best = null as string | null, d = HEX; for (const id of this.terrain) { const [q, r] = id.split(',').map(Number), h = hexAt(q, r), l = Math.hypot(h.x - p.x, h.z - p.z); if (l < d) { d = l; best = id; } } return best;
   }
-  pointer(mx: number, my: number) { const h = this.hexUnder(mx, my); if (h && h !== this.hover) { this.hover = h; const g = this.ghost; if (g) { const [q, r] = h.split(',').map(Number); g.rot = autoRotate(this.s.buildings, { id: g.id, type: g.type, q, r, rot: g.rot }, this.terrain) ?? g.rot; } this.hoverGhost(); } else if (!this.ghost) this.hover = h; return this.at(h); }
+  pointer(mx: number, my: number) { return this.point(this.hexUnder(mx, my)); }
+  private point(h: string | null) { if (h && h !== this.hover) { this.hover = h; const g = this.ghost; if (g) { const [q, r] = h.split(',').map(Number); g.rot = autoRotate(this.s.buildings, { id: g.id, type: g.type, q, r, rot: g.rot }, this.terrain) ?? g.rot; } this.hoverGhost(); } else if (!this.ghost) this.hover = h; return this.at(h); }
+  /** One step with the building in hand: to the next piece of ground that way. */
+  nudge(x: number, z: number) {
+    const [q, r] = this.hover?.split(',').map(Number) ?? [0, 0], from = hexAt(q, r); let best: string | null = null, least = Infinity;
+    for (const id of this.terrain) { const [a, b] = id.split(',').map(Number), p = hexAt(a, b), dx = p.x - from.x, dz = p.z - from.z, l = Math.hypot(dx, dz), on = l && (dx * x + dz * z) / l; if (on > 0.45 && l / on ** 2 < least) { least = l / on ** 2; best = id; } }
+    if (!best) return; this.point(best); const p = hexAt(...best.split(',').map(Number) as [number, number]); this.want.set(p.x, 0, p.z);
+  }
+  /** Brings a building into the picture without coming closer. */
+  face(b: Building) { const p = hexAt(b.q, b.r); this.want.set(p.x, 0, p.z); }
   at(h: string | null) { return h ? this.s.buildings.find(b => key(b.q, b.r) === h) ?? null : null; }
   pan(dx: number, dy: number) { const k = this.zoom * 0.0011; this.want.x = THREE.MathUtils.clamp(this.want.x - dx * k, -36, 36); this.want.z = THREE.MathUtils.clamp(this.want.z - dy * k * 1.16, -34, 34); }
   zoomBy(d: number) { this.wantZoom = THREE.MathUtils.clamp(this.wantZoom + d * 4, 24, 72); }

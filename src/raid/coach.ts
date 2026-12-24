@@ -1,22 +1,23 @@
 import { SKILL_KEYS } from '../keys';
+import type { Button } from '../pad';
 import type { Raid } from './raid';
 
 /** One thing to learn: what to press, what for, and the control to light up. */
-export interface Lesson { id: string; keys: string[]; text: string; touch: string; mark: string }
+export interface Lesson { id: string; keys: string[]; pad: (Button | 'ls' | 'rs')[]; text: string; touch: string; mark: string }
 interface Drill extends Lesson { /** Before the door, where nobody shoots back; the others wait until they are of use. */ calm?: true; when: (r: Raid) => boolean; done: (r: Raid, c: Coach) => boolean }
 
 const used = (r: Raid, id: string) => (r.skills.find(k => k.id === id)?.ready ?? 0) > r.time, can = (r: Raid, id: string) => r.skills.some(k => k.id === id && k.ready <= r.time && r.player.sta >= k.cost);
 /** Two of them side by side, in reach of a throw. */
 const bunch = (r: Raid) => { const near = r.enemies.filter(e => !e.dead && Math.hypot(e.x - r.player.x, e.z - r.player.z) < 15); return near.some(a => near.some(b => a !== b && Math.hypot(a.x - b.x, a.z - b.z) < 4)); };
 export const LESSONS: Drill[] = [
-  { id: 'move', calm: true, keys: ['W A S D'], text: 'Walk around', touch: 'Drag to walk', mark: '.stick', when: () => true, done: (_, c) => c.walked > 3 },
-  { id: 'look', calm: true, keys: ['Mouse'], text: 'Look around', touch: 'Swipe to look', mark: '', when: () => true, done: (_, c) => c.turned > 1.2 },
-  { id: 'fire', calm: true, keys: ['LMB'], text: 'Fire a few rounds', touch: 'Hold to fire', mark: '.tb.fire', when: () => true, done: (_, c) => c.shots > 2 },
-  { id: 'dodge', calm: true, keys: ['Alt'], text: 'Dodge. Nothing hits you while you roll', touch: 'Tap to dodge', mark: '.tb.dodge', when: () => true, done: r => r.player.dodge > 0 },
-  { id: 'heal', keys: [SKILL_KEYS.heal.slice(3)], text: 'First Aid brings your health back', touch: 'Tap to heal', mark: `[data-tap=${SKILL_KEYS.heal}]`, when: r => r.player.hp < r.player.maxHp * 0.5 && can(r, 'heal'), done: r => used(r, 'heal') },
-  { id: 'reload', keys: ['R'], text: 'Reload before it runs dry', touch: 'Tap to reload', mark: '.arms .ammo', when: r => r.gun.ammo > 0 && r.gun.ammo < r.gun.w.magazine * 0.35 && r.player.reload <= 0, done: r => r.player.reload > 0 },
-  { id: 'grenade', keys: [SKILL_KEYS.grenade.slice(3)], text: 'They stand close. Throw a grenade', touch: 'Throw a grenade', mark: `[data-tap=${SKILL_KEYS.grenade}]`, when: r => can(r, 'grenade') && bunch(r), done: r => used(r, 'grenade') },
-  { id: 'head', keys: ['RMB'], text: 'Aim, and go for the head', touch: 'Aim at the head', mark: '.tb.aim', when: r => r.alive > 0 && r.kills > 1, done: (r, c) => r.headshots > c.heads },
+  { id: 'move', calm: true, keys: ['W A S D'], pad: ['ls'], text: 'Walk around', touch: 'Drag to walk', mark: '.stick', when: () => true, done: (_, c) => c.walked > 3 },
+  { id: 'look', calm: true, keys: ['Mouse'], pad: ['rs'], text: 'Look around', touch: 'Swipe to look', mark: '', when: () => true, done: (_, c) => c.turned > 1.2 },
+  { id: 'fire', calm: true, keys: ['LMB'], pad: ['r2'], text: 'Fire a few rounds', touch: 'Hold to fire', mark: '.tb.fire', when: () => true, done: (_, c) => c.shots > 2 },
+  { id: 'dodge', calm: true, keys: ['Alt'], pad: ['circle'], text: 'Dodge. Nothing hits you while you roll', touch: 'Tap to dodge', mark: '.tb.dodge', when: () => true, done: r => r.player.dodge > 0 },
+  { id: 'heal', keys: [SKILL_KEYS.heal.slice(3)], pad: ['l1'], text: 'First Aid brings your health back', touch: 'Tap to heal', mark: `[data-tap=${SKILL_KEYS.heal}]`, when: r => r.player.hp < r.player.maxHp * 0.5 && can(r, 'heal'), done: r => used(r, 'heal') },
+  { id: 'reload', keys: ['R'], pad: ['square'], text: 'Reload before it runs dry', touch: 'Tap to reload', mark: '.arms .ammo', when: r => r.gun.ammo > 0 && r.gun.ammo < r.gun.w.magazine * 0.35 && r.player.reload <= 0, done: r => r.player.reload > 0 },
+  { id: 'grenade', keys: [SKILL_KEYS.grenade.slice(3)], pad: ['r1'], text: 'They stand close. Throw a grenade', touch: 'Throw a grenade', mark: `[data-tap=${SKILL_KEYS.grenade}]`, when: r => can(r, 'grenade') && bunch(r), done: r => used(r, 'grenade') },
+  { id: 'head', keys: ['RMB'], pad: ['l2'], text: 'Aim, and go for the head', touch: 'Aim at the head', mark: '.tb.aim', when: r => r.alive > 0 && r.kills > 1, done: (r, c) => r.headshots > c.heads },
 ];
 
 /** Teaches the first raid by doing. It never holds the player up: walking through the door ends the calm lessons. `taught` is saved with the game. */

@@ -29,7 +29,7 @@ export interface GameState {
   jobs: Partial<Record<JobKind, Job>>;
   /** What is gone from today's black market. */ market?: { day: number; sold: number[] };
   quest: number; progress: number; cleared: Record<string, number>; rivalSeed: number; /** Lessons of the first raid already learned; bases from before there were any have none. */ taught?: string[]; /** Special mutants already met, so each is introduced once. */ met?: string[]; /** A horde master on the way to the player's base. */ revenge?: NpcBase; /** The last Night Shift that counted. */ night?: NightLog; /** Goals met in the bases of the road, a bit each. */ goals?: Record<string, number>;
-  settings: { music: number; sfx: number; sensitivity: number; quality: 'high' | 'low'; /** Phones: pictures a second; 30 keeps it cool and saves the battery. */ frames?: 60 | 30; view?: View; /** Phones: pull the aim to the nearest mutant (on unless switched off), and shoot by itself when it is there. */ aimAssist?: boolean; autoFire?: boolean };
+  settings: { music: number; sfx: number; sensitivity: number; quality: 'high' | 'low'; /** Phones: pictures a second; 30 keeps it cool and saves the battery. */ frames?: 60 | 30; view?: View; /** Phones: pull the aim to the nearest mutant (on unless switched off), and shoot by itself when it is there. */ aimAssist?: boolean; autoFire?: boolean; /** Controller: how fast the stick turns the view, and whether it shakes. */ padSpeed?: number; rumble?: boolean };
 }
 
 export function newGame(now: number, seed = 20140925): GameState {
