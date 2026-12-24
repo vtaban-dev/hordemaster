@@ -10,12 +10,19 @@ const doc = document as Old<Document>, root = document.documentElement as Old<HT
 /** iPhones refuse full screen to every page, in every browser; there the game has to be opened from the home screen. */
 const iphone = /iPhone|iPod/.test(navigator.userAgent);
 export const canFull = !app && !iphone && !!(doc.fullscreenEnabled ?? doc.webkitFullscreenEnabled), viaHomeScreen = (apple || iphone) && !app && !canFull;
-export async function fullScreen(on = !full()) {
-  if (!canFull || on === full()) return;
+/** Says whether the browser agreed. */
+export async function fullScreen(on = !full()): Promise<boolean> {
+  if (!canFull || on === full()) return true;
   try {
     if (!on) await (doc.exitFullscreen ? doc.exitFullscreen() : doc.webkitExitFullscreen?.());
-    else { await (root.requestFullscreen ? root.requestFullscreen({ navigationUI: 'hide' }) : root.webkitRequestFullscreen?.()); if (touch) await (screen.orientation as Turn | undefined)?.lock?.('landscape'); }
-  } catch { /* the browser said no; the game plays the same in a window */ }
+    else { await (root.requestFullscreen ? root.requestFullscreen({ navigationUI: 'hide' }) : root.webkitRequestFullscreen?.()); if (touch) await (screen.orientation as Turn | undefined)?.lock?.('landscape').catch(() => { /* full screen all the same */ }); }
+    return true;
+  } catch { return false; /* the game plays the same in a window */ }
+}
+/** Browsers may take no controller button for a yes. Then the next click or key does it, if it comes soon. */
+export function fullOnTouch(ms = 20000) {
+  const stop = new AbortController(), go = (e: Event) => { if ((e as KeyboardEvent).key === 'Escape') return; stop.abort(); void fullScreen(true); };
+  for (const t of ['mousedown', 'keydown']) addEventListener(t, go, { capture: true, signal: stop.signal }); setTimeout(() => stop.abort(), ms);
 }
 /** Starting to play goes full screen by itself, except on an iPad: a swipe down leaves it there, so that stays a choice. */
 export const playFull = () => { if (touch && !apple) void fullScreen(true); };

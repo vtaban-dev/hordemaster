@@ -1,5 +1,5 @@
 import './ui/style.css';
-import { canFull, fullScreen, playFull, touch, viaHomeScreen, upright } from './mobile';
+import { canFull, fullOnTouch, fullScreen, playFull, touch, viaHomeScreen, upright } from './mobile';
 import { sound } from './audio';
 import { BaseScene } from './gfx/basescene';
 import { Departure } from './gfx/departure';
@@ -43,7 +43,7 @@ const plates = layer('signs'), hud = new Hud(ui), top = layer('topbar'), quest =
 layer('rotate').innerHTML = `<img src="${import.meta.env.BASE_URL}emblem.svg" alt=""><h2>Turn your phone sideways</h2><p>If nothing happens, switch off rotation lock.</p>`;
 const put = (e: HTMLElement, html: string) => { if (e.dataset.html === html) return; e.dataset.html = html; patch(e, html); e.hidden = !html; };
 let screen: 'title' | 'base' | 'leave' | 'drive' | 'raid' | 'report' = 'title', stage: Stage | null = null, base: BaseScene | null = null, leaving: Departure | null = null, convoy: Convoy | null = null, raid: Raid | null = null, open = '', chosen: number | null = null, paused = false, overlay = ''; const view = { slot: 0, pick: '', part: 'chest' as PartSlot | '', /** The thing in the racks that is being looked at. */ look: 0, /** The chosen thing and shelf of a menu. */ item: '', tab: '' }; let locker: Locker | null = null, atlas: Atlas | null = null; /** Menus with a scene of their own instead of the base behind them. */ const staged = () => open === 'loadout' || open === 'map';
-let noteT = 0; const say = (text: string, bad = false) => { note.textContent = text; note.className = `note on${bad ? ' bad' : ''}`; clearTimeout(noteT); noteT = window.setTimeout(() => note.className = 'note', 2600); };
+let noteT = 0; const say = (text: string, bad = false, ms = 2600) => { note.textContent = text; note.className = `note on${bad ? ' bad' : ''}`; clearTimeout(noteT); noteT = window.setTimeout(() => note.className = 'note', ms); };
 
 function draw() { inTurn(markup); }
 function markup() {
@@ -64,7 +64,7 @@ function bring(to: Errand) {
 function show() {
   aim = null; if (screen !== 'base' || overlay) { lead.hidden = true; shown = ''; return; }
   if (errand && !guide(s, errand).length) errand = null; let step = guide(s, errand).find(x => seen(x.at)); if (step) aim = seen(step.at);
-  if (aim?.classList.contains('off') || (base!.placing && !hintbar.contains(aim))) aim = null; // not enough to pay for it: the button itself says so
+  if (aim?.classList.contains('off') || (base!.placing && !hintbar.contains(aim)) || (open && !modal.contains(aim))) aim = null; // not enough to pay for it, and the button itself says so; or it lies behind what is open
   if (aim && !aim.dataset.sign && !open && !side.hidden && !side.contains(aim)) { const r = aim.getBoundingClientRect(), o = side.getBoundingClientRect(); if (r.right > o.left && r.top < o.bottom) { aim = seen('.side .x'); step = { at: '.side .x', text: 'Close this' }; } }
   lead.hidden = !aim; const key = aim ? step!.at : ''; if (key === shown) return; shown = key; if (!aim) return;
   lead.querySelector('b')!.textContent = step!.text; aim.scrollIntoView({ block: 'nearest' }); if (aim.dataset.sign) base!.look(at(aim.dataset.sign)); follow();
@@ -140,7 +140,7 @@ const ACT: Record<string, (arg: string) => void> = {
   slot: a => { view.slot = +a; view.part = ''; view.look = 0; }, part: a => { view.part = a as PartSlot; view.look = 0; }, look: a => { view.look = +a; }, equip: a => { view.look = 0; done(equip(s, view.slot, +a), 'Equipped'); }, wear: a => { view.look = 0; done(wear(s, +a), 'Armor on'); }, uppart: a => begin(upgradePart(s, +a, Date.now()), 'Upgrade'), scrappart: a => done(scrapPart(s, +a), 'Scrapped'), scrap: a => done(scrap(s, +a), 'Scrapped'),
   pick: a => { view.pick = a; }, attack: a => { const rival = a[0] === 'r', b = rival ? rivals(s)[+a.slice(1)] : NPC_BASES[+a.slice(1)]; attack(baseSpec(b, rival, newMap(), rival ? 0 : s.cleared[b.name])); }, buy: a => done(buyOffer(s, dayOf(Date.now()), +a), 'Yours. It is in the Loadout'), drill: () => attack(playerSpec(s)), post: () => bring(firstGuard(s)), go: () => { const q = questOf(s); if (q) bring(q); }, night: () => { const n = tonight(Date.now()); if (nightLeft(s, n.day)) attack(nightSpec(n)); }, match: () => { raid?.dispose(); raid = null; attack(matchSpec(playerLevel(s), newMap())); }, share: () => void share(), defend: () => attack(revengeSpec(s.revenge!, s.seed)), payoff: () => { plunder(s); say('They took their share and left'); sound.play('fail'); save(); },
   claim: () => { if (questDone(s)) learn(s); const q = claimQuest(s); if (q) { sound.play('level'); say(q.reward.gun || q.reward.part ? `${q.name} complete. Your prize is in the Loadout` : `${q.name} complete`); save(); } }, view: a => { s.settings.view = a as View; save(); if (paused) pause(true); }, aimAssist: a => { s.settings.aimAssist = a === 'on'; save(); if (paused) pause(true); }, rumble: a => { s.settings.rumble = a === 'on'; applySettings(); save(); if (paused) pause(true); }, autoFire: a => { s.settings.autoFire = a === 'on'; save(); if (paused) pause(true); }, quality: a => { s.settings.quality = a as 'high'; applySettings(); save(); if (paused) pause(true); }, frames: a => { s.settings.frames = +a as 60; save(); if (paused) pause(true); },
-  full: () => { if (viaHomeScreen) steps.showModal(); else void fullScreen(); }, reset: () => ACT.new(''), lessons: () => { s.taught = []; save(); say('The lessons are back, here and in your next raid'); }, resume: () => { pause(false); void input.lock(); }, retreat: () => { paused = false; overlay = ''; if (convoy) { ACT.home(''); return; } raid!.end(false); },
+  full: () => { if (viaHomeScreen) steps.showModal(); else void fullScreen().then(ok => { if (ok || !pad.on) return; fullOnTouch(); say('Click the mouse or press any key to go full screen', false, 6000); }); }, reset: () => ACT.new(''), lessons: () => { s.taught = []; save(); say('The lessons are back, here and in your next raid'); }, resume: () => { pause(false); void input.lock(); }, retreat: () => { paused = false; overlay = ''; if (convoy) { ACT.home(''); return; } raid!.end(false); },
 };
 /** The tap that opens a building's panel must not also press what appears under the finger. */
 let opened = 0;
