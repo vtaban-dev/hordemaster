@@ -32,6 +32,8 @@ export function totalLoot(spec: RaidSpec): Cost {
   return sum;
 }
 
+/** Gold for winning it: more for every star, twice for a horde master. */
+export const winGold = (s: RaidSpec) => T.economy.goldPerRaid[s.alert ?? 0] * (s.rival || s.defend ? 2 : 1);
 export const sumOf = (c: Cost) => Object.values(c).reduce((a, v) => a + v, 0);
 /** The furthest base within reach. Rivals are about as strong and hold a little more, however far the player's own level has run ahead. */
 export interface Reach { level: number; haul: number }

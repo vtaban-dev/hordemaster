@@ -91,11 +91,13 @@ export const BUILDINGS = {} as Record<BuildingType, BuildingLevel[]>;
 for (const r of parseCsv(buildingsCsv)) {
   const t = BUILDING_ALIAS[r.engine_alias];
   if (!t) continue;
+  // the yard and everything under it: without this every level from the third on would cost four times the one before
+  const cost = (s: string | undefined) => +(price(n(s)) * T.economy.levelPrice[n(r.level) - 1]).toPrecision(2);
   (BUILDINGS[t] ??= []).push({
     level: n(r.level), hq: n(r.needs_construction_yard_level),
     cost: { metal: cost(r.cost_metal), machinery: cost(r.cost_machinery), chemical: cost(r.cost_chemical), mineral: cost(r.cost_mineral) },
     time: n(r.build_time_sec), perHour: n(r.production_per_hour) && T.economy.store[n(r.level) - 1] / T.economy.hours[n(r.level) - 1], capacity: n(r.production_capacity) && T.economy.store[n(r.level) - 1],
-    storage: cost(r.storage_capacity), weaponSlots: n(r.weapon_slots), armorSlots: n(r.armor_slots),
+    storage: price(n(r.storage_capacity)), weaponSlots: n(r.weapon_slots), armorSlots: n(r.armor_slots),
     guardCap: n(r.mutant_capacity_jan2015),
   });
 }

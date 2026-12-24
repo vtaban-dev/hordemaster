@@ -1,4 +1,4 @@
-import type { Role, WaveUnit } from './data';
+import { T, type Role, type WaveUnit } from './data';
 import type { RaidSpec } from './raidspec';
 import { rng } from './rng';
 
@@ -55,7 +55,7 @@ export const priceOf = (k: MachineKind, bought: number) => MACHINES[k].cost + MA
 
 export const PRIZE_WAVE = 10;
 /** Gold for the waves survived, a tenth more for every night in a row up to half again. */
-export const nightGold = (survived: number, row: number) => Math.round(Math.min(20, survived) * 12 * (1 + 0.1 * Math.min(5, Math.max(0, row - 1))));
+export const nightGold = (survived: number, row: number) => Math.round(Math.min(20, survived) * T.economy.goldPerWave * (1 + 0.1 * Math.min(5, Math.max(0, row - 1))));
 export const rowAfter = (log: NightLog | undefined, day: number) => log?.day === day ? log.row : log?.day === day - 1 ? log.row + 1 : 1;
 
 export function nightSpec(n: Night): RaidSpec {

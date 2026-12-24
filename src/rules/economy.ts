@@ -134,12 +134,12 @@ export function tick(s: GameState, now: number): Job[] {
   for (const j of done) { delete s.jobs[j.kind]; finish(s, j); }
   return done;
 }
-/** A minute costs one gold, and the longer the wait, the less every further minute. */
-export const speedUpCost = (j: Job, now: number) => Math.max(1, Math.ceil(Math.max(0, (j.end - now) / 60000) ** T.economy.goldPower));
+/** The first minute costs two gold, and the longer the wait, the less every further minute. */
+export const speedUpCost = (j: Job, now: number) => Math.max(1, Math.ceil(T.economy.goldPerMinute * Math.max(0, (j.end - now) / 60000) ** T.economy.goldPower));
 /** What the gold at hand buys: `gold` to pay and the milliseconds it saves. Short of gold, it pays for part of the wait. */
 export function speedUpOffer(s: GameState, j: Job, now: number): { gold: number; saves: number; ends: boolean } {
   const full = speedUpCost(j, now), gold = Math.min(full, Math.floor(s.res.gold)), ends = gold >= full;
-  return { gold, ends, saves: ends ? Math.max(0, j.end - now) : Math.min(Math.max(0, j.end - now), gold ** (1 / T.economy.goldPower) * 60000) };
+  return { gold, ends, saves: ends ? Math.max(0, j.end - now) : Math.min(Math.max(0, j.end - now), (gold / T.economy.goldPerMinute) ** (1 / T.economy.goldPower) * 60000) };
 }
 export function speedUp(s: GameState, kind: JobKind, now: number): string | null {
   const j = s.jobs[kind];
@@ -341,8 +341,6 @@ export interface RaidOutcome { levelBefore: number; levelAfter: number; scrapped
 /** The night counts from its first finished wave on: closing the page after that does not bring it back. */
 export function clockIn(s: GameState, day: number) { if (s.night?.day !== day) s.night = { day, wave: 0, kills: 0, row: rowAfter(s.night, day), best: s.night?.best ?? 0 }; }
 export const nightLeft = (s: GameState, day: number) => s.night?.day !== day;
-/** Gold for every goal met for the first time. */
-export const GOAL_GOLD = 25;
 /** One for every time the base was taken, up to three. */
 export const starsOf = (s: GameState, name: string) => Math.min(T.raid.again.loot.length, s.cleared[name] ?? 0);
 /** The goals of a base that were met, one bit each. Every new one pays gold. */
@@ -385,7 +383,7 @@ export function applyRaid(s: GameState, r: RaidResult): RaidOutcome {
   let stars: RaidOutcome['stars'], goals: RaidOutcome['goals']; const before = starsOf(s, r.name);
   if (r.win) s.cleared[r.name] = (s.cleared[r.name] ?? 0) + 1;
   if (r.win && !r.rival && at >= 0) {
-    const had = goalsOf(s, r.name), now = had | earned(r), fresh = now & ~had, all = starsOf(s, r.name); (s.goals ??= {})[r.name] = now; goals = { now, fresh }; stars = { now: all, fresh: all > before }; s.res.gold += goalCount(fresh) * GOAL_GOLD;
+    const had = goalsOf(s, r.name), now = had | earned(r), fresh = now & ~had, all = starsOf(s, r.name); (s.goals ??= {})[r.name] = now; goals = { now, fresh }; stars = { now: all, fresh: all > before }; s.res.gold += goalCount(fresh) * T.economy.goldPerGoal;
     // the third star comes with a piece of armor nobody throws away
     if (stars.fresh && all === T.raid.again.loot.length) { const p = rollPart(rng(s.seed + s.nextId * 7919), s.nextId++, playerLevel(s), 2); if (s.parts.length < partBag(s)) { s.parts.push(p); parts.push(p); } else { s.res.machinery += partScrap(p); scrapped++; } }
   }

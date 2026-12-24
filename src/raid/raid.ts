@@ -23,7 +23,7 @@ import type { Gear } from '../rules/armor';
 import { BOSSES, type AirId, type BossDef } from '../rules/bosses';
 import { gear, lookOf, maxHealth, maxStamina, playerLevel, VIEWS, type GameState, type RaidResult, type View } from '../rules/economy';
 import { itemName, POWERS, prizes, rarityColor, rollWeapon, stats, type WeaponItem } from '../rules/loot';
-import { atHome, type RaidSpec } from '../rules/raidspec';
+import { atHome, winGold, type RaidSpec } from '../rules/raidspec';
 import { bite, NIGHT_BOSSES, crowd, toughness } from '../rules/night';
 import { Coach } from './coach';
 import { TeamFight } from './match';
@@ -432,7 +432,7 @@ export class Raid {
   /** One more kill in the row: every step pays gold and more experience. */
   private chain(xp: number) {
     const s = this.streak, before = streakStep(s.n); s.n++; s.t = STREAK.gap; s.best = Math.max(s.best, s.n); const at = streakStep(s.n), p = this.player; this.xp += xp * (1 + at * STREAK.xp);
-    if (at > before) { this.hud.streak(at); sound.play('rage', 0, 0, 1 + at * 0.08); if (!this.spec.drill) for (let i = 0; i < at; i++) this.orb(p.x, 2.4, p.z, 'gold', 1, true); }
+    if (at > before) { this.hud.streak(at); sound.play('rage', 0, 0, 1 + at * 0.08); if (!this.spec.drill) this.orb(p.x, 2.4, p.z, 'gold', 1, true); }
   }
   private freezeAll(r: number, seconds: number, damage: number) {
     const p = this.player, at = { x: p.x, y: 1, z: p.z }; sound.play('frost'); this.shake(0.3); this.fx.shell(at, 0.5, r, 0.7, '#5fd4ff', 2.2); for (let i = 0; i < 26; i++) { const a = i / 26 * 6.28; this.fx.add({ at, vel: { x: Math.cos(a) * 13, y: 1, z: Math.sin(a) * 13 }, drag: 1.2, g: 3, size: 0.16, end: 0.03, life: 0.8, sprite: 'shard', color: '#bff0ff', glow: 1.5, spin: 5 }); }
@@ -461,7 +461,7 @@ export class Raid {
     const c = r.room.stash[i], kinds = RES.filter(k => k in r.room.spec.loot), res = kinds[Math.floor(Math.random() * kinds.length)] ?? 'metal', p = this.player; r.stash[i] = null; this.hear('chest', c.x, c.z); this.fx.add({ at: { x: c.x, y: 0.7, z: c.z }, size: 0.4, end: 1, life: 0.22, sprite: 'star', color: '#7dffe4', glow: 2 });
     if (f === 'res') for (let n = 0; n < 4; n++) this.orb(c.x, 0.7, c.z, res, Math.round((this.spec.worth ?? 0) * R.crateShare / 4), true);
     else if (f === 'ammo') for (let n = 0; n < 2; n++) this.orb(c.x, 0.7, c.z, 'ammo', 0.4, true);
-    else if (f === 'gold') for (let n = 0; n < 2; n++) this.orb(c.x, 0.7, c.z, 'gold', 1, true);
+    else if (f === 'gold') this.orb(c.x, 0.7, c.z, 'gold', 1, true);
     else if (++this.partsFound < PARTS) { sound.play('loot'); this.hud.toast(`Gun part ${this.partsFound} of ${PARTS}`, 'good'); }
     else { this.hud.toast('All gun parts found. It is yours', 'good'); this.drop(p.x, p.z, 1); }
   }
@@ -517,8 +517,8 @@ export class Raid {
     if (this.has('drain') && p.alive) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.06 * this.has('drain')); if (this.has('chill') && this.kills % 10 === 0) this.freezeAll(9, 2.6, 0);
     if (head && this.has('pop')) { this.fx.explode(new THREE.Vector3(mid.x, mid.y, mid.z), 2.4, '#ffb02e'); this.hear('boom', e.x, e.z); this.blast(new THREE.Vector3(mid.x, mid.y, mid.z), 3.6, e.maxHp * 1.1 / (1 - e.dr), e); } this.hud.mark('kill'); this.hud.kill(e.name, head); const h = new THREE.Vector3(e.x, e.up(0.7), e.z), wet = BLOOD(e.role); if (wet) this.fx.blood(h, new THREE.Vector3(0, 0, 0), 12, e.flies ? wet : '#3dbb52'); else this.fx.explode(h, 1.1); if (!e.flies) this.fx.stain(e.x, e.z, 0.7 * e.scale, '#1d6b34');
     if (head) { this.fx.blood(new THREE.Vector3(e.x, e.height, e.z), new THREE.Vector3(0, 0.4, 0), 9, '#5fe07a'); sound.play('head'); }
-    if (Math.random() < R.ammoDropChance) this.orb(e.x, 1, e.z, 'ammo', 0.4, false); if (!this.spec.drill && Math.random() < 0.06) this.orb(e.x, 1, e.z, 'gold', 1, false);
-    if (e.special) { for (let i = 0; i < 4; i++) this.orb(e.x, 1, e.z, 'gold', 1, true); this.orb(e.x, 1, e.z, 'ammo', 0.5, true); this.xp += R.xpPerKill.Sniper * this.scaleXp; this.fx.explode(h, 2, SPECIALS[e.special].look.color); }
+    if (Math.random() < R.ammoDropChance) this.orb(e.x, 1, e.z, 'ammo', 0.4, false); if (!this.spec.drill && Math.random() < 0.02) this.orb(e.x, 1, e.z, 'gold', 1, false);
+    if (e.special) { for (let i = 0; i < 2; i++) this.orb(e.x, 1, e.z, 'gold', 1, true); this.orb(e.x, 1, e.z, 'ammo', 0.5, true); this.xp += R.xpPerKill.Sniper * this.scaleXp; this.fx.explode(h, 2, SPECIALS[e.special].look.color); }
     if (!this.spec.drill && !this.match && Math.random() < (e.special ? T.mutants.special.drop : e.def?.champ ? T.mutants.champion.drop : R.dropChance[e.role])) this.drop(e.x, e.z, e.special ? 1 : e.def ? e.def.champ ? 1 : 2 : 0); if (e.role === 'Boss') { this.shake(1); this.fx.explode(h, 4); sound.play('boom'); this.room.queue.length = 0; for (const o of this.enemies) if (!o.dead && o.room === e.room) o.hurt(1e6, { x: 0, z: 1 }, false); }
   }
 
@@ -771,7 +771,7 @@ export class Raid {
     if (this.state === 'over' || this.state === 'ride') return; this.curtain(); sound.siren(0); this.won = win; this.seconds = this.time - this.began; if (atHome(this.spec) || !this.player.alive) this.finish(win); else { this.hud.fade(false, 0.1); this.board('pickup'); }
   }
   private finish(win: boolean) {
-    this.state = 'over'; const keep = win || this.night ? 1 : R.retreatKeep, loot: Cost = {}; if (win) { for (const d of this.drops) this.found.push(d.item); this.xp += R.xpWin * this.scaleXp; if (!this.spec.drill) this.loot.gold = (this.loot.gold ?? 0) + T.economy.goldPerRaid * (this.spec.rival || this.spec.defend ? 2 : 1); }
+    this.state = 'over'; const keep = win || this.night ? 1 : R.retreatKeep, loot: Cost = {}; if (win) { for (const d of this.drops) this.found.push(d.item); this.xp += R.xpWin * this.scaleXp; if (!this.spec.drill) this.loot.gold = (this.loot.gold ?? 0) + winGold(this.spec); }
     for (const [k, v] of Object.entries(this.loot)) loot[k as Res] = Math.round(v! * keep);
     this.result = { name: this.spec.name, win, drill: this.spec.drill, rival: this.spec.rival, defend: this.spec.defend, night: this.night ? { day: this.night.night.day, survived: this.night.survived, wave: this.rooms[1].wave } : undefined, match: this.match ? { us: this.match.us, them: this.match.them } : undefined, deaths: this.match?.deaths ?? R.resurrections - this.lives, xp: Math.round(this.xp), loot, weapons: this.found, kills: this.kills, headshots: this.headshots, streak: this.streak.best, seconds: Math.round(this.seconds), rooms: this.cleared }; this.onEnd(this.result);
   }

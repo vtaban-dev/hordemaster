@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BUILDINGS, NPC_BASES, T } from '../src/rules/data';
 import { buyOffer, marketOf, newGame, speedUpCost, storageCap, stored, type Job } from '../src/rules/economy';
-import { baseSpec, reachOf, rivalBases, sumOf, totalLoot } from '../src/rules/raidspec';
+import { baseSpec, reachOf, rivalBases, sumOf, totalLoot, winGold } from '../src/rules/raidspec';
 
 const haul = (i: number, wins = 0) => sumOf(totalLoot(baseSpec(NPC_BASES[i], false, 0, wins)));
 describe('what a raid is worth', () => {
@@ -22,13 +22,17 @@ describe('what a base makes', () => {
     for (const x of BUILDINGS.forge.slice(2)) { const hours = x.capacity / x.perHour; expect(hours).toBeGreaterThanOrEqual(1); expect(hours).toBeLessThanOrEqual(4); }
   });
   it('asks more for every level, but never several times what the one before cost', () => {
-    for (const all of Object.values(BUILDINGS)) for (let i = 3; i < all.length; i++) { const now = sumOf(all[i].cost), was = sumOf(all[i - 1].cost); expect(now).toBeGreaterThan(was); if (all === BUILDINGS.hq) expect(now / was).toBeLessThan(i < 5 ? 5 : 3); }
+    for (const all of Object.values(BUILDINGS)) for (let i = 3; i < all.length; i++) { const now = sumOf(all[i].cost), was = sumOf(all[i - 1].cost); expect(now).toBeGreaterThan(was); if (all === BUILDINGS.hq) expect(now / was).toBeLessThan(3.5); }
     // the store has room for the next level of the yard
     for (let i = 1; i < 9; i++) { const s = newGame(0); s.buildings.push({ id: 90, type: 'silo', q: 9, r: 9, rot: 0, level: i, since: 0, guards: {} }); expect(storageCap(s)).toBeGreaterThanOrEqual(BUILDINGS.hq[i].cost.metal!); }
   });
 });
 describe('gold', () => {
-  it('makes long waits cheaper by the minute', () => { const job = (min: number) => speedUpCost({ end: min * 6e4 } as Job, 0); expect(job(1)).toBe(1); expect(job(600)).toBeLessThan(150); expect(job(600)).toBeGreaterThan(job(60)); });
+  it('pays more for every star, and never enough to skip everything and empty the market too', () => {
+    const b = NPC_BASES[3], pay = [0, 1, 2].map(w => winGold(baseSpec(b, false, 0, w))); expect(pay[1]).toBeGreaterThan(pay[0]); expect(pay[2]).toBeGreaterThan(pay[1]); expect(winGold(baseSpec(b, false, 0, 9))).toBe(pay[2]);
+    expect(pay[0]).toBeLessThan(T.economy.market.gold['2'] / 4);
+  });
+  it('makes long waits cheaper by the minute', () => { const job = (min: number) => speedUpCost({ end: min * 6e4 } as Job, 0); expect(job(1)).toBe(2); expect(job(600)).toBeLessThan(300); expect(job(600)).toBeGreaterThan(job(60)); });
   it('buys each thing on the market once a day', () => {
     const s = newGame(0); s.res.gold = 2000; expect(buyOffer(s, 7, 0)).toBeTruthy(); s.cleared[T.economy.market.after] = 1; const o = marketOf(s, 7); expect(o).toEqual(marketOf(s, 7)); expect(o.every(x => x.rarity >= 2)).toBe(true);
     const had = s.weapons.length; expect(buyOffer(s, 7, 0)).toBeNull(); expect(s.weapons.length).toBe(had + 1); expect(s.res.gold).toBe(2000 - o[0].gold); expect(buyOffer(s, 7, 0)).toMatch(/Sold/); expect(marketOf(s, 8)[0].sold).toBe(false); s.res.gold = 0; expect(buyOffer(s, 8, 1)).toBe('Not enough gold');

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { NPC_BASES } from '../src/rules/data';
-import { applyRaid, newGame, plunder, starsOf, GOAL_GOLD, type RaidResult } from '../src/rules/economy';
+import { NPC_BASES, T } from '../src/rules/data';
+import { applyRaid, newGame, plunder, starsOf, type RaidResult } from '../src/rules/economy';
 import { revengeSpec, rivalBases } from '../src/rules/raidspec';
 
 const raid = (o: Partial<RaidResult>): RaidResult => ({ name: NPC_BASES[0].name, win: true, drill: false, rival: false, xp: 0, loot: {}, weapons: [], kills: 0, headshots: 0, streak: 0, seconds: 999, rooms: 2, deaths: 1, ...o });
@@ -10,7 +10,7 @@ describe('stars', () => {
     const s = newGame(0), gold = s.res.gold;
     expect(applyRaid(s, raid({})).stars).toEqual({ now: 1, fresh: true }); expect(s.res.gold).toBe(gold);
     const o = applyRaid(s, raid({ deaths: 0, seconds: 20 })); expect(o.stars!.now).toBe(2); expect(o.goals).toEqual({ now: 3, fresh: 3 });
-    const third = applyRaid(s, raid({ deaths: 0 })); expect(third.stars).toEqual({ now: 3, fresh: true }); expect(third.parts.some(p => p.rarity >= 2)).toBe(true); expect(s.res.gold).toBe(gold + 2 * GOAL_GOLD); expect(applyRaid(s, raid({})).stars).toEqual({ now: 3, fresh: false });
+    const third = applyRaid(s, raid({ deaths: 0 })); expect(third.stars).toEqual({ now: 3, fresh: true }); expect(third.parts.some(p => p.rarity >= 2)).toBe(true); expect(s.res.gold).toBe(gold + 2 * T.economy.goldPerGoal); expect(applyRaid(s, raid({})).stars).toEqual({ now: 3, fresh: false });
   });
   it('earns nothing for a lost raid', () => { const s = newGame(0); applyRaid(s, raid({ win: false, deaths: 0, seconds: 5 })); expect(starsOf(s, NPC_BASES[0].name)).toBe(0); });
 });
