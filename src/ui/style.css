@@ -2,6 +2,11 @@
 @import '@fontsource/barlow-condensed/latin-500.css';
 @import '@fontsource/barlow-condensed/latin-600.css';
 @import '@fontsource/barlow-condensed/latin-700.css';
+/* the letters only Turkish has; fetched when one is on the screen */
+@font-face { font-family: 'Jockey One'; font-weight: 400; font-display: swap; src: url('@fontsource/jockey-one/files/jockey-one-latin-ext-400-normal.woff2') format('woff2'); unicode-range: U+11E-11F, U+130, U+15E-15F; }
+@font-face { font-family: 'Barlow Condensed'; font-weight: 500; font-display: swap; src: url('@fontsource/barlow-condensed/files/barlow-condensed-latin-ext-500-normal.woff2') format('woff2'); unicode-range: U+11E-11F, U+130, U+15E-15F; }
+@font-face { font-family: 'Barlow Condensed'; font-weight: 600; font-display: swap; src: url('@fontsource/barlow-condensed/files/barlow-condensed-latin-ext-600-normal.woff2') format('woff2'); unicode-range: U+11E-11F, U+130, U+15E-15F; }
+@font-face { font-family: 'Barlow Condensed'; font-weight: 700; font-display: swap; src: url('@fontsource/barlow-condensed/files/barlow-condensed-latin-ext-700-normal.woff2') format('woff2'); unicode-range: U+11E-11F, U+130, U+15E-15F; }
 :root { --y: #ffb000; --cy: #45d8ff; --bg: #0e1220; --p1: #161c2e; --p2: #202840; --p3: #2e3957; --tx: #eef2fb; --dim: #a3aec8; --bad: #ff5a4c; --good: #4fe08a; --cut: 14px; }
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--tx); font: 500 18px/1.35 'Barlow Condensed', sans-serif; user-select: none; }

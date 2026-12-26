@@ -1,9 +1,11 @@
+import { localize } from '../lang';
+
 /** Tiny DOM helpers. Every string that can contain user or data text goes through `esc`. */
 export const esc = (s: unknown) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''): HTMLElementTagNameMap[K] { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; }
 
 /** Brings `root` up to date with new markup without replacing what is still there, so a button never vanishes between mouse down and mouse up. A changed `data-key` starts afresh. */
-export function patch(root: Element, html: string) { const t = document.createElement('template'); t.innerHTML = html; sync(root, t.content); }
+export function patch(root: Element, html: string) { const t = document.createElement('template'); t.innerHTML = html; localize(t.content); sync(root, t.content); }
 function sync(a: Element, b: ParentNode) {
   const from = [...a.childNodes], to = [...b.childNodes];
   to.forEach((n, i) => {

@@ -1,6 +1,7 @@
 import { SUIT } from './patterns';
 import * as THREE from 'three';
 import { INFO_OUT } from './ink';
+import { tr } from '../lang';
 import type { FactionId } from './factions';
 
 const mats = new Map<string, THREE.ShaderMaterial>(), /** One picture serves every colour of it. */ pictures = new Map<string, THREE.Texture>();
@@ -22,7 +23,7 @@ const mesh = (m: THREE.Material, w: number, h: number) => { const o = new THREE.
 
 /** Stencilled lettering, `h` metres tall. */
 export function label(text: string, h: number, color: string, glow = 0.7) {
-  const w = Math.round(text.length * 96 + 60);
+  text = tr(text); const w = Math.round(text.length * 96 + 60);
   return mesh(material(`t:${text}`, w, 200, (c, W, H) => { c.font = '190px "Jockey One", Impact, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, W / 2, H / 2 + 8, W - 20); c.globalCompositeOperation = 'destination-out'; c.fillRect(0, H * 0.47, W, 5); }, color, glow), h * w / 200, h);
 }
 /** The Horde mark: a horned mutant skull in a hex. */
@@ -57,17 +58,17 @@ const jag = (c: CanvasRenderingContext2D, pts: [number, number][], w: number) =>
 const drip = (c: CanvasRenderingContext2D, x: number, y: number, l: number, w: number) => { c.beginPath(); c.moveTo(x - w, y); c.quadraticCurveTo(x - w * 0.4, y + l * 0.6, x - w * 0.5, y + l); c.arc(x, y + l, w * 0.6, Math.PI, 0, true); c.quadraticCurveTo(x + w * 0.4, y + l * 0.6, x + w, y); c.fill(); };
 const TAGS: Draw[] = [
   c => { c.beginPath(); c.arc(256, 210, 150, 0, 7); c.lineWidth = 24; c.stroke(); jag(c, [[170, 150], [230, 210]], 22); jag(c, [[230, 150], [170, 210]], 22); jag(c, [[290, 150], [350, 210]], 22); jag(c, [[350, 150], [290, 210]], 22); jag(c, [[160, 270], [200, 300], [230, 268], [262, 304], [296, 268], [326, 300], [352, 262]], 18); drip(c, 150, 320, 90, 9); drip(c, 300, 354, 120, 10); drip(c, 360, 316, 60, 7); },
-  c => { c.font = '150px "Jockey One", Impact'; c.textAlign = 'center'; c.save(); c.translate(256, 180); c.rotate(-0.12); c.fillText('HORDE', 0, 0); c.fillText('EATS', 14, 130); c.restore(); jag(c, [[70, 350], [240, 330], [440, 300]], 16); drip(c, 130, 300, 110, 8); drip(c, 350, 290, 140, 9); },
+  c => { c.font = '150px "Jockey One", Impact'; c.textAlign = 'center'; c.save(); c.translate(256, 180); c.rotate(-0.12); c.fillText(tr('HORDE'), 0, 0, 440); c.fillText(tr('EATS'), 14, 130, 440); c.restore(); jag(c, [[70, 350], [240, 330], [440, 300]], 16); drip(c, 130, 300, 110, 8); drip(c, 350, 290, 140, 9); },
   c => { for (let j = 0; j < 3; j++) { const x = 60 + j * 145; for (let i = 0; i < 4; i++) jag(c, [[x + i * 26, 130 + (i % 2) * 10], [x + 6 + i * 26, 330]], 13); jag(c, [[x - 18, 300], [x + 100, 160]], 14); } },
   c => { jag(c, [[60, 256], [250, 250], [400, 256]], 34); jag(c, [[310, 150], [430, 256], [312, 362]], 34); drip(c, 120, 268, 100, 9); drip(c, 230, 268, 60, 7); },
-  c => { c.save(); c.translate(256, 230); c.rotate(0.08); c.font = '118px "Jockey One", Impact'; c.textAlign = 'center'; c.fillText('SMELLS LIKE', 0, -30, 460); c.fillText('OVERTIME', 0, 90, 440); c.restore(); jag(c, [[60, 350], [452, 372]], 12); drip(c, 180, 320, 90, 8); },
+  c => { c.save(); c.translate(256, 230); c.rotate(0.08); c.font = '118px "Jockey One", Impact'; c.textAlign = 'center'; c.fillText(tr('SMELLS LIKE'), 0, -30, 460); c.fillText(tr('OVERTIME'), 0, 90, 440); c.restore(); jag(c, [[60, 350], [452, 372]], 12); drip(c, 180, 320, 90, 8); },
   c => { for (let i = 0; i < 4; i++) { c.lineWidth = 20 - i * 2; c.beginPath(); c.arc(256, 230, 40 + i * 48, 0.3 * i, 5.9 + 0.2 * i); c.stroke(); } drip(c, 256, 420, 70, 10); drip(c, 110, 300, 110, 8); },
 ];
 /** Something a bored mutant painted on the wall. */
 export const graffiti = (size: number, color: string, n: number) => mesh(material(`tag${n % TAGS.length}`, 512, 512, TAGS[n % TAGS.length], color, 0.85), size, size);
 /** Ink for a poster: headline, picture, small print. The paper is a real sheet behind it. */
 export const poster = (w: number, color: string, n: number) => mesh(material(`post${n % 4}`, 360, 520, (c, W) => {
-  const [a, b, d] = [['WANTED', 'YOU', 'ALIVE-ISH'], ['OBEY', 'THE BELL', 'IT IS LUNCH'], ['JOIN THE', 'HORDE', 'FREE BRAINS'], ['0 DAYS', 'SINCE LAST', 'INCIDENT']][n % 4]; c.lineWidth = 9; c.strokeRect(12, 12, W - 24, 496); c.textAlign = 'center'; c.font = '86px "Jockey One", Impact'; c.fillText(a, W / 2, 96, W - 50); c.font = '64px "Jockey One", Impact'; c.fillText(b, W / 2, 430, W - 50); c.font = '32px "Jockey One", Impact'; c.fillText(d, W / 2, 482, W - 60);
+  const [a, b, d] = [['WANTED', 'YOU', 'ALIVE-ISH'], ['OBEY', 'THE BELL', 'IT IS LUNCH'], ['JOIN THE', 'HORDE', 'FREE BRAINS'], ['0 DAYS', 'SINCE LAST', 'INCIDENT']][n % 4].map(x => tr(x)); c.lineWidth = 9; c.strokeRect(12, 12, W - 24, 496); c.textAlign = 'center'; c.font = '86px "Jockey One", Impact'; c.fillText(a, W / 2, 96, W - 50); c.font = '64px "Jockey One", Impact'; c.fillText(b, W / 2, 430, W - 50); c.font = '32px "Jockey One", Impact'; c.fillText(d, W / 2, 482, W - 60);
   c.beginPath(); c.arc(W / 2, 236, 100, 0, 7); c.fill(); c.globalCompositeOperation = 'destination-out'; if (n % 4 === 3) { c.font = '190px "Jockey One", Impact'; c.fillText('0', W / 2, 304); } else { for (const s of [-1, 1]) { c.beginPath(); c.moveTo(W / 2 + s * 14, 236); c.lineTo(W / 2 + s * 70, 200); c.lineTo(W / 2 + s * 64, 246); c.closePath(); c.fill(); } for (let i = 0; i < 5; i++) c.fillRect(W / 2 - 52 + i * 22, 276, 15, 30); }
 }, color, 0.8), w, w * 520 / 360);
 /** Old oil, spilled paint, scorch: soft flat blots with splashes round them. */

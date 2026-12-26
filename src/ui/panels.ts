@@ -2,7 +2,7 @@ import type { Spot } from '../gfx/atlas';
 import { HUE } from '../gfx/buildings';
 import { clanIn } from '../gfx/factions';
 import { canFull, touch, viaHomeScreen } from '../mobile';
-import { ARMORS, BUILDINGS, BUILDING_INFO, clock, GUARD_ROLES, guardCapacity, levelOf, MUTANTS, mutant, NPC_BASES, RES, SKILL_IDS, SKILL_INFO, SKILLS, short, TECHS, weapon, WEAPONS, type BuildingType, type Cost } from '../rules/data';
+import { ARMORS, BUILDINGS, BUILDING_INFO, clock, GUARD_ROLES, guardCapacity, levelOf, MUTANTS, mutant, NPC_BASES, RES, SKILL_IDS, SKILL_INFO, SKILLS, short, TECHS, weapon, WEAPONS, type BuildingType, type Cost, point } from '../rules/data';
 import { MAX_PART_LEVEL, markOf, PART_NAME, PART_SLOTS, partCost, partName, partScrap, partStats, partUpgrade, type ArmorPart, type Look, type PartSlot } from '../rules/armor';
 import { bagSize, betterGuns, GUN_KINDS, sameKind, canBuild, defence, gear, guardLoad, lookOf, nightLeft, partBag, partBlock, wornPart, levelOfType, maxHealth, maxStamina, missing, mutantBlock, gunBlock, shortOf, advice, playerLevel, produceBlock, questDone, questOf, questProgress, scrapValue, seconds, skillBlock, speedUpCost, speedUpOffer, storageCap, stored, techBlock, marketBlock, marketOf, marketOpen, type Offer, upgradeBlock, VIEWS, weaponSlots, type Building, type GameState, type JobKind, type RaidOutcome, type RaidResult, starsOf, goalsOf } from '../rules/economy';
 import { MATCH } from '../rules/match';
@@ -12,6 +12,7 @@ import { isBossBase } from '../rules/bosses';
 import { dps, itemName, power, POWERS, rarityColor, stats, type WeaponItem, gunLevel, gunUpgrade, MAX_GUN_LEVEL } from '../rules/loot';
 import { baseSpec, rivalBases, reachOf, totalLoot, WELCOME, winGold } from '../rules/raidspec';
 import { T } from '../rules/data';
+import { lang, LANGS } from '../lang';
 import { padded } from './caps';
 import { esc } from './dom';
 import { icon, type Icon } from './icons';
@@ -104,7 +105,7 @@ function buildPanel(s: GameState, pick: string) {
 }
 
 const bar = (name: string, v: number, max: number, text: string, cmp?: number) => `<div class="stat"><span>${name}</span><i><u style="transform:scaleX(${Math.min(1, v / max)})"></u></i><b class="${cmp === undefined || Math.abs(v - cmp) < 0.01 ? '' : v > cmp ? 'up' : 'down'}">${text}</b></div>`;
-const rare = (r: number) => `${T.rarity[r].name}`, one = (v: number) => (Math.round(v * 10) / 10).toString();
+const rare = (r: number) => `${T.rarity[r].name}`, one = (v: number) => point((Math.round(v * 10) / 10).toString());
 /** What a piece gives besides defence, in words. */
 const perks = (p: ArmorPart) => { const x = partStats(p); return [x.healthBonus && `+${Math.round(x.healthBonus * 100)}% health`, x.healthRegen && 'heals over time', x.staminaBonus && `+${Math.round(x.staminaBonus * 100)}% stamina`, x.staminaRegen && 'faster stamina', x.gunDamage && `+${Math.round(x.gunDamage * 100)}% weapon damage`, x.skillDamage && `+${Math.round(x.skillDamage * 100)}% skill damage`, x.weaponSlots && `${x.weaponSlots} weapon slots`].filter(Boolean).join(', '); };
 const marks = (level: number, mk = true) => `<div class="pips">${Array.from({ length: MAX_PART_LEVEL }, (_, k) => `<i class="${k < level ? 'on' : ''}${mk && (k === 4 || k === 8) ? ' mk' : ''}"></i>`).join('')}</div>`;
@@ -152,8 +153,8 @@ function workshop(s: GameState, pick: string, tab: string, now: number) {
   }
   if (at === 'armor') {
     const q = suits.find(x => x.a.alias === pick) ?? suits.find(x => x.parts.some(p => !p.no)) ?? suits[0], look = (alias: string) => Object.fromEntries(PART_SLOTS.map(x => [x, { suit: alias, level: 1 }])) as Look;
-    return shelf({ ...base, cols: 4, rows: 2, color: '#5fd35a', tiles: suits.map(x => { const own = x.parts.filter(p => p.own).length, go = x.parts.some(p => !p.no); return tile({ id: x.a.alias, color: '#5fd35a', pic: figurePicture('hero', null, 1, true, look(x.a.alias)), name: x.a.name.replace(' Armor', ''), sub: `${icon('shield')}${x.a.defense}${own ? `, ${own}/4` : ''}`, tag: go ? 'Ready' : '', state: go ? 'can' : own === 4 ? 'done' : x.shut ? 'shut' : '', on: x === q }); }).join(''),
-      pic: '', body: `<h3>${esc(q.a.name)}</h3><p>Full set: defense <b>${q.a.defense}</b></p>${q.shut ? why(produceBlock(s, `${q.a.alias}:chest`)) : ''}<div class="lines">${q.parts.map(p => `<div class="line"><img src="${piecePicture(p.x, q.a.alias, 1)}" alt=""><span>${PART_NAME[p.x]}</span>${p.own ? `<p class="ok">${icon('check')}Owned</p>` : `${price({ machinery: p.cost.cost }, s)}${btn('produce', 'Make', { arg: `${q.a.alias}:${p.x}`, cls: `small ${p.no ? '' : 'go'}`, off: p.no })}`}</div>`).join('')}</div>`, foot: '' });
+    return shelf({ ...base, cols: 4, rows: 2, color: '#5fd35a', tiles: suits.map(x => { const own = x.parts.filter(p => p.own).length, go = x.parts.some(p => !p.no); return tile({ id: x.a.alias, color: '#5fd35a', pic: figurePicture('hero', null, 1, true, look(x.a.alias)), name: x.a.name.replace(' Armor', ''), sub: `${icon('shield')}${one(x.a.defense)}${own ? `, ${own}/4` : ''}`, tag: go ? 'Ready' : '', state: go ? 'can' : own === 4 ? 'done' : x.shut ? 'shut' : '', on: x === q }); }).join(''),
+      pic: '', body: `<h3>${esc(q.a.name)}</h3><p>Full set: defense <b>${one(q.a.defense)}</b></p>${q.shut ? why(produceBlock(s, `${q.a.alias}:chest`)) : ''}<div class="lines">${q.parts.map(p => `<div class="line"><img src="${piecePicture(p.x, q.a.alias, 1)}" alt=""><span>${PART_NAME[p.x]}</span>${p.own ? `<p class="ok">${icon('check')}Owned</p>` : `${price({ machinery: p.cost.cost }, s)}${btn('produce', 'Make', { arg: `${q.a.alias}:${p.x}`, cls: `small ${p.no ? '' : 'go'}`, off: p.no })}`}</div>`).join('')}</div>`, foot: '' });
   }
   const list = guns.filter(g => GUN_KINDS.find(k => k[0] === at)![2].includes(g.w.cls)), g = list.find(x => x.w.alias === pick) ?? list.find(x => !x.no) ?? list[0], x = stats({ uid: 0, alias: g.w.alias, rarity: 1, mods: {} }), cols = list.length > 12 ? 5 : 4;
   return shelf({ ...base, cols, rows: Math.ceil(list.length / cols), color: '#6fb4ff', tiles: list.map(y => tile({ id: y.w.alias, color: '#6fb4ff', pic: weaponPicture(y.w.alias, 1), name: y.w.name, sub: `${icon(y.w.cls, 'kind')}Power ${short(y.power)}`, tag: beats(y) ? 'Better' : '', state: y.shut ? 'shut' : beats(y) ? 'can' : '', on: y === g })).join(''),
@@ -205,7 +206,7 @@ export const settingsBody = (s: GameState) => {
   return `<div class="settings"><section><h3>Sound</h3>${bar('music', 'Music', o.music, 0, 1)}${bar('sfx', 'Effects', o.sfx, 0, 1)}</section><section><h3>Picture</h3>${choice('quality', 'Graphics', o.quality, [['high', 'High'], ['low', 'Fast']])}${touch ? choice('frames', 'Motion', String(o.frames ?? 60), [['60', 'Smooth'], ['30', 'Cool phone']]) : ''}${choice('view', 'View', o.view ?? 'behind', VIEWS.map(v => [v.id, v.name]))}</section>
   ${padded() ? `<section${touch ? '' : ' class="wide"'}><h3>Controller</h3>${bar('padSpeed', 'Stick speed', o.padSpeed ?? 1, 0.4, 2)}${flip('aimAssist', 'Aim assist', o.aimAssist ?? true)}${flip('rumble', 'Vibration', o.rumble ?? true)}</section>` : `<section${touch ? '' : ' class="wide"'}><h3>Controls</h3>${bar('sensitivity', touch ? 'Look speed' : 'Mouse speed', o.sensitivity, 0.3, 2.5)}${touch ? flip('aimAssist', 'Aim assist', o.aimAssist ?? true) + flip('autoFire', 'Auto fire', !!o.autoFire) : ''}</section>`}${full ? `<section><h3>Screen</h3>${btn('full', `${icon('full')}Full screen`)}</section>` : ''}</div>`;
 };
-const settings = (s: GameState) => sheet('Settings', 'Saved in this browser.', `<div class="prefs">${settingsBody(s)}<div class="again">${btn('lessons', 'Show the lessons again', { cls: 'ghost small' })}<p>Start over deletes your base and everything in it.</p>${btn('reset', 'Start over', { cls: 'ghost small' })}</div></div>`);
+const settings = (s: GameState) => sheet('Settings', 'Saved in this browser.', `<div class="prefs">${settingsBody(s)}<div class="again">${choice('lang', 'Language', lang, LANGS)}${btn('lessons', 'Show the lessons again', { cls: 'ghost small' })}<p>Start over deletes your base and everything in it.</p>${btn('reset', 'Start over', { cls: 'ghost small' })}</div></div>`);
 
 export function panel(id: string, s: GameState, now: number, ui: { slot: number; pick: string; part: PartSlot | ''; look: number; item: string; tab: string }) {
   switch (id) { case 'build': return buildPanel(s, ui.item); case 'loadout': return loadout(s, ui.slot, ui.part, ui.look, now); case 'workshop': return workshop(s, ui.item, ui.tab, now); case 'research': return research(s, ui.item, ui.tab, now); case 'mutants': return mutants(s, ui.item, now); case 'map': return map(s, ui.pick); case 'settings': return settings(s); case 'night': return night(s, now); case 'match': return match(); default: return ''; }

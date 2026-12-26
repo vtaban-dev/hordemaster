@@ -16,6 +16,7 @@ import type { Cover as Made } from '../rules/looks';
 import { FACTIONS, type Faction, type FactionId } from './factions';
 import { clutter, dressCeiling, dressFloor, dressGate, dressPad, dressWall, feature, gantry, hoist, litter, scrawl, trade } from './dress';
 import { Ship } from './ship';
+import { tr, upper } from '../lang';
 
 export const APOTHEM = 17, SPACING = 42, GATE = 5, CORRIDOR = SPACING - APOTHEM * 2, WALL_H = 7.5;
 const SIDE = (APOTHEM * 2) / Math.sqrt(3), CORNER = SIDE;
@@ -279,7 +280,7 @@ function wallKit(b: Builder, k: number, group: THREE.Group, index: number, nth: 
     s.box(1.7, 1.5, 0.35, { color: t.trim, at: [1.95, 3.6, 0.25], rot: [0.12, 0, 0] }, 0.12); local(screen(1.45, 1.2, t.accent, k + index), 1.95, 3.6, 0.47); s.box(1.7, 0.8, 0.5, { color: t.wall, panel: 1, at: [1.95, 1.9, 0.3] }, 0.12); for (let i = 0; i < 4; i++) s.box(0.18, 0.18, 0.1, { color: ['#ff4a3c', '#ffc83c', '#4fe08a', t.accent][i], glow: 1.5, at: [1.4 + i * 0.36, 2, 0.57] }, 0.03);
   } else { // name board
     s.box(6.1, 3.5, 0.36, { color: t.paint, panel: 0.8, at: [0, 3.05, 0.08] }, 0.35); s.box(6.4, 0.24, 0.55, { color: t.trim, at: [0, 4.85, 0.15] }, 0.08); s.box(6.4, 0.24, 0.55, { color: t.trim, at: [0, 1.25, 0.15] }, 0.08);
-    const name = BUILDING_INFO[b.type].name.toUpperCase(), m = label(name, Math.min(1.25, 9 / name.length), t.trim, 1); local(m, 0, 2.5, 0.28); local(emblem(b.owner, 1.5, t.trim, 1), -1.9, 4, 0.28); local(label('0' + index, 1.1, t.trim, 1), 1.9, 4, 0.28);
+    const name = upper(tr(BUILDING_INFO[b.type].name)), m = label(name, Math.min(1.25, 9 / name.length), t.trim, 1); local(m, 0, 2.5, 0.28); local(emblem(b.owner, 1.5, t.trim, 1), -1.9, 4, 0.28); local(label('0' + index, 1.1, t.trim, 1), 1.9, 4, 0.28);
   }
   for (const [y, r, c] of [[6.45, 0.2, '#aab4ce'], [6.9, 0.14, t.paint], [6.1, 0.1, t.trim]] as const) s.pipe([-SIDE / 2 + 0.6, y, 0.35], [SIDE / 2 - 0.6, y, 0.35], r, { color: c, gloss: 1 }, r, 10);
   for (let i = -2; i <= 2; i++) s.box(0.24, 1.15, 0.7, { color: t.trim, at: [i * 3.4 + (rand() - 0.5), 6.5, 0.25] }, 0.06);

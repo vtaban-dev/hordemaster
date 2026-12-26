@@ -11,6 +11,7 @@ import weaponTechCsv from '../data/weapon_tech.csv?raw';
 import armorTechCsv from '../data/armor_tech.csv?raw';
 import tuning from '../data/tuning.json';
 import quests from '../data/quests.json';
+import { lang, locale } from '../lang';
 
 export const T = tuning;
 
@@ -283,14 +284,15 @@ export interface Quest {
 }
 export const QUESTS = quests as Quest[];
 
+/** The mark before the tenths, as the language writes it. */ export const point = (s: string) => lang === 'tr' ? s.replace('.', ',') : s;
 export const short = (v: number) => {
   v = Math.floor(v);
-  if (v < 10000) return v.toLocaleString('en-US');
-  if (v < 1e6) return `${+(v / 1e3).toFixed(v < 1e5 ? 1 : 0)}k`;
-  return `${+(v / 1e6).toFixed(1)}M`;
+  if (v < 10000) return v.toLocaleString(locale);
+  if (v < 1e6) return point(`${+(v / 1e3).toFixed(v < 1e5 ? 1 : 0)}k`);
+  return point(`${+(v / 1e6).toFixed(1)}M`);
 };
 export const clock = (s: number) => {
   s = Math.max(0, Math.ceil(s));
   const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
-  return h ? `${h}h ${m}m` : `${m}:${String(s % 60).padStart(2, '0')}`;
+  return h ? lang === 'tr' ? `${h} sa ${m} dk` : `${h}h ${m}m` : `${m}:${String(s % 60).padStart(2, '0')}`;
 };

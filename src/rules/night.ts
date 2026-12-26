@@ -1,6 +1,7 @@
 import { T, type Role, type WaveUnit } from './data';
 import type { RaidSpec } from './raidspec';
 import { rng } from './rng';
+import { lang, locale } from '../lang';
 
 /** Night Shift: once a day, one room, one life and waves without end. The day decides the waves and the rule, so everybody gets the same night. */
 export type RuleId = 'heads' | 'chain' | 'moon' | 'glass' | 'swarm' | 'dark';
@@ -20,7 +21,7 @@ export interface NightLog { day: number; wave: number; kills: number; row: numbe
 
 /** Days since 1970 on the player's own calendar. */
 export const dayOf = (now: number) => Math.floor((now - new Date(now).getTimezoneOffset() * 60000) / 864e5);
-export const dayName = (day: number) => new Date(day * 864e5).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+export const dayName = (day: number) => new Date(day * 864e5).toLocaleDateString(lang === 'tr' ? locale : 'en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 export const ruleOf = (day: number) => RULES[((day % RULES.length) + RULES.length) % RULES.length];
 export const tonight = (now: number): Night => { const day = dayOf(now); return { day, rule: ruleOf(day) }; };
 
