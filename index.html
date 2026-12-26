@@ -5,6 +5,8 @@
 <meta name="theme-color" content="#0e1220"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Hordemaster</title>
 <link rel="icon" type="image/svg+xml" href="/emblem.svg"><link rel="apple-touch-icon" href="/icon-180.png"><link rel="manifest" href="/manifest.webmanifest">
+<!-- ahead of the sounds, or the logo waits behind all of them on a first visit -->
+<link rel="preload" as="image" type="image/svg+xml" href="/emblem.svg" fetchpriority="high"><link rel="preload" as="image" type="image/svg+xml" href="/title.svg" fetchpriority="high">
 </head>
 <body><canvas id="view"></canvas><div id="ui"></div><script type="module" src="/src/main.ts"></script></body>
 </html>
