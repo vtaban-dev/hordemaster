@@ -199,7 +199,7 @@ export interface WaveUnit { role: Role; level: number; count: number }
 /** What a room asks of the player. Without one it is an arena: the doors lock and the mutants come in waves. In the others the doors stay open and the crew knows nothing yet: `patrol` indoors, `maze` in corridors, `yard` under the open sky. In `quiet` there is nobody. */
 export type Mood = 'patrol' | 'maze' | 'yard' | 'quiet';
 export interface NpcRoom { type: BuildingType; waves: WaveUnit[][]; mood?: Mood }
-export interface NpcBase { name: string; faction: string; level: number; rooms: NpcRoom[]; blurb: string; /** What it holds in all, where that does not follow from its level: a rival has about what the bases on the road have by then. */ haul?: number }
+export interface NpcBase { name: string; faction: string; level: number; rooms: NpcRoom[]; blurb: string; /** What it holds in all, where that does not follow from its level: a rival has about what the bases on the road have by then. */ haul?: number; /** The same for how hard it fights. */ climb?: number }
 
 const ROOM_TYPE = (s: string): BuildingType =>
   s === 'HQ' ? 'hq' : s.startsWith('Forge') ? 'forge' : s.startsWith('Junk') ? 'junk' : s.startsWith('Resource Silo') ? 'silo' : 'chem';

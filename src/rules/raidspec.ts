@@ -9,7 +9,7 @@ import { pathOf, type Path } from './maze';
 import type { MachineKind, Night } from './night';
 import type { Match } from './match';
 import { BOSSES, CHAMPIONS, rivalBoss, type BossDef } from './bosses';
-export interface RaidSpec { /** They have been raided before and took measures: 1 after the first time, 2 from then on. */ alert?: number; /** What a room of it holds; the small crates have a share of that. */ worth?: number; name: string; faction: string; level: number; rooms: RoomSpec[]; seed: number; drill: boolean; rival: boolean; /** Somebody attacks the player's base; the hero stays and holds it. */ defend?: boolean; /** The daily Night Shift. */ night?: Night; /** Who comes with the last wave of the last room. */ boss?: BossDef; /** Two teams of four. */ match?: Match; /** Whose sign hangs there, where `faction` says something else. */ clan?: string }
+export interface RaidSpec { /** How hard it fights, where its place on the road does not say it. */ climb?: number; /** They have been raided before and took measures: 1 after the first time, 2 from then on. */ alert?: number; /** What a room of it holds; the small crates have a share of that. */ worth?: number; name: string; faction: string; level: number; rooms: RoomSpec[]; seed: number; drill: boolean; rival: boolean; /** Somebody attacks the player's base; the hero stays and holds it. */ defend?: boolean; /** The daily Night Shift. */ night?: Night; /** Who comes with the last wave of the last room. */ boss?: BossDef; /** Two teams of four. */ match?: Match; /** Whose sign hangs there, where `faction` says something else. */ clan?: string }
 export const atHome = (s: RaidSpec) => s.drill || !!s.defend || !!s.night || !!s.match;
 
 /** What one room holds at this level: more than twice as much with every level at first, later a third more. */
@@ -37,13 +37,13 @@ const along = (list: number[], name: string, level: number) => { const own = NPC
 /** The first bases are generous with gold; further down the road it has to come from quests, the daily jobs and the market of the player's patience. */
 export const goldShare = (name: string, level: number) => along(T.economy.goldRoad, name, level);
 /** How many levels past the easy ones a base fights. From the fifth base on it takes better guns and armor: levels alone do not carry anybody through the middle of the road. */
-export const climbOf = (s: Pick<RaidSpec, 'name' | 'level'>) => Math.max(0, s.level - T.raid.climb.after) + along(T.raid.climb.extra, s.name, s.level);
+export const climbOf = (s: Pick<RaidSpec, 'name' | 'level' | 'climb'>) => s.climb ?? Math.max(0, s.level - T.raid.climb.after) + along(T.raid.climb.extra, s.name, s.level);
 /** Gold for winning it: more for every star, twice for a horde master. */
 export const winGold = (s: RaidSpec) => Math.round(T.economy.goldPerRaid[s.alert ?? 0] * goldShare(s.name, s.level) * (s.rival || s.defend ? 2 : 1));
 export const sumOf = (c: Cost) => Object.values(c).reduce((a, v) => a + v, 0);
 /** The furthest base within reach. Rivals are about as strong and hold a little more, however far the player's own level has run ahead. */
-export interface Reach { level: number; haul: number }
-export function reachOf(cleared: Record<string, number>): Reach { const i = NPC_BASES.findIndex(b => !cleared[b.name]), b = NPC_BASES[i < 0 ? NPC_BASES.length - 1 : i]; return { level: b.level, haul: sumOf(totalLoot(baseSpec(b))) }; }
+export interface Reach { level: number; haul: number; climb: number }
+export function reachOf(cleared: Record<string, number>): Reach { const i = NPC_BASES.findIndex(b => !cleared[b.name]), b = NPC_BASES[i < 0 ? NPC_BASES.length - 1 : i]; return { level: b.level, haul: sumOf(totalLoot(baseSpec(b))), climb: climbOf(b) }; }
 
 /** The 2014 demo "greatly increased" mutant numbers; the tables still hold the small ones. */
 const crowd = (waves: WaveUnit[][]): WaveUnit[][] => waves.map(w => w.map(u => ({
@@ -112,7 +112,7 @@ export function baseSpec(b: NpcBase, rival = false, roll = 0, wins = 0): RaidSpe
   const boss = rival ? rivalBoss(b.name, b.level) : BOSSES[b.name] ?? CHAMPIONS[b.name], waves = rooms[rooms.length - 1].waves, last = waves[waves.length - 1];
   // the boss takes the place of half of the last crowd
   if (boss?.champ && last) waves[waves.length - 1] = [{ role: 'Boss', level: Math.max(...last.map(u => u.level)), count: 1 }, ...last.map(u => ({ ...u, count: Math.floor(u.count / 2) })).filter(u => u.count)];
-  const spec: RaidSpec = { name: b.name, faction: b.faction, level: b.level, rooms, seed, drill: false, rival, worth: roomWorth(b.level), ...(alert ? { alert } : {}), ...(boss ? { boss: alert ? wiser(boss, alert) : boss } : {}) };
+  const spec: RaidSpec = { name: b.name, faction: b.faction, level: b.level, rooms, seed, drill: false, rival, worth: roomWorth(b.level), ...(b.climb === undefined ? {} : { climb: b.climb }), ...(alert ? { alert } : {}), ...(boss ? { boss: alert ? wiser(boss, alert) : boss } : {}) };
   if (alert) { const kinds = [...KIN.slice(0, Math.max(2, known)), ...late], extra = rng(own + 3); for (const x of rooms) x.waves = braced(x.waves, alert, !!x.mood, kinds, extra); }
   const part = T.raid.again.loot[alert] * (b.haul ? b.haul / sumOf(totalLoot(spec)) : 1); if (part !== 1) { spec.worth! *= part; for (const x of rooms) for (const k of Object.keys(x.loot) as (keyof Cost)[]) x.loot[k] = Math.round(x.loot[k]! * part); }
   return spec;
@@ -134,10 +134,11 @@ export function playerSpec(s: GameState): RaidSpec {
   };
 }
 
-/** A rival horde master at the player's own HQ, with the best of the crew that guards their rooms. */
+/** A rival horde master at the player's own HQ, with the best of the crew that guards their rooms. More waves and more of them the further along the player is. */
 export function revengeSpec(b: NpcBase, seed: number): RaidSpec {
-  const waves = baseSpec(b, true).rooms.filter(r => !r.mood).flatMap(r => r.waves).map(w => w.filter(u => u.role !== 'Boss' && !isFlyer(u.role))).filter(w => w.length).slice(-Math.min(5, 3 + Math.floor(b.level / 4)));
-  return { name: b.name, faction: 'Defend your base', level: b.level, seed, drill: false, rival: false, defend: true, worth: roomWorth(b.level), rooms: [
+  const waves = baseSpec(b, true).rooms.filter(r => !r.mood).flatMap(r => r.waves).map(w => w.filter(u => u.role !== 'Boss' && !isFlyer(u.role))).filter(w => w.length).slice(-Math.min(7, 4 + Math.floor(b.level / 3)))
+    .map(w => { const more = 1 + Math.floor(b.level / 4), at = w.findIndex(u => u.role === 'Grunt'); return at < 0 ? [...w, { role: 'Grunt' as const, level: b.level > 6 ? 2 : 1, count: more * 2 }] : w.map((u, i) => i === at ? { ...u, count: u.count + more } : u); });
+  return { name: b.name, faction: 'Defend your base', level: b.level, seed, drill: false, rival: false, defend: true, worth: roomWorth(b.level), ...(b.climb === undefined ? {} : { climb: b.climb }), rooms: [
     { type: 'pad', q: 0, r: 0, links: [{ side: 0, to: 1 }], waves: [], loot: {} }, { type: 'hq', q: DIRS[0][0], r: DIRS[0][1], links: [{ side: 3, to: 0 }], waves, loot: b.haul ? { metal: b.haul / 5, machinery: b.haul / 5 } : roomLoot('hq', Math.min(b.level, T.raid.lootEasesAt)) },
   ] };
 }
@@ -170,7 +171,7 @@ export function rivalBases(playerLevel: number, seed: number, reach?: Reach): Np
       return { type, waves: Array.from({ length: last ? 3 : 2 }, (_, h) => wave(h)) };
     });
     const at = (seed * 3 + i) % NAMES.length;
-    return { name: NAMES[at], faction: 'Rival horde master', level, rooms, ...(reach ? { haul: Math.round(reach.haul * T.economy.rivalLoot[i]) } : {}), blurb: 'Another horde master. Their base is as good as their patience.' };
+    return { name: NAMES[at], faction: 'Rival horde master', level, rooms, ...(reach ? { haul: Math.round(reach.haul * T.economy.rivalLoot[i]), climb: +(reach.climb * T.raid.rivalClimb[i]).toFixed(1) } : {}), blurb: 'Another horde master. Their base is as good as their patience.' };
   });
 }
 

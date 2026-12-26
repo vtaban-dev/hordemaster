@@ -89,10 +89,11 @@ export class Raid {
 
   /** Powers taken in this raid, and the three on the table. While there is a choice the world stands still. */
   /** The daily room without a morning. */ night: NightShift | null = null; /** Two teams of four. */ match: TeamFight | null = null;
-  /** How much more a mutant takes than the tables say. */ get tough() { return this.night ? toughness(this.night.night, this.rooms[1].wave) * this.armed : this.match ? R.match.tough * this.armed : 1 + this.climb * R.climb.tough; }
-  get bite() { return this.night ? bite(this.rooms[1].wave) * this.plated : this.match ? (R.match.bite + R.match.bitePerLevel * this.level) * this.plated : 1 + this.climb * R.climb.bite; }
+  /** How much more a mutant takes than the tables say. */ get tough() { return this.night ? toughness(this.night.night, this.rooms[1].wave) * this.armed : this.match ? R.match.tough * this.armed : 1 + this.steep('tough'); }
+  get bite() { return this.night ? bite(this.rooms[1].wave) * this.plated : this.match ? (R.match.bite + R.match.bitePerLevel * this.level) * this.plated : 1 + this.steep('bite'); }
   /** At home it is the hand that counts: whatever the gunsmith did for the hero, he did for everybody. */ private get armed() { return Math.max(1, ...this.slots.filter(x => x).map(x => forged(x!.item))); }
   private get plated() { return 1 + T.armor.healthPerLevel * (armorAt(this.s) - 1); }
+  /** Far along the road a base gets more dangerous instead of slower: beyond a point its mutants gain less health and hit harder. */ private steep(of: 'tough' | 'bite') { const { late } = R.climb, c = this.climb, over = Math.max(0, c - late.after); return (c - over) * R.climb[of] + over * late[of]; }
   /** Bases further on fight harder than the tables say: how many levels past the easy ones this is. */ private get climb() { return climbOf(this.spec) + (this.spec.alert ?? 0) * R.again.climb; }
   /** Somebody who has not been through all the lessons yet has one. */ coach: Coach | null = null;
   readonly boosts: BoostId[] = []; choice: { cards: Boost[]; on: number; t: number; x: number } | null = null; private offerIn = -1; private grit = false; private spikeAt = -9;
@@ -386,8 +387,10 @@ export class Raid {
     if (r.state === 'fight') {
       r.next -= dt;
       const up = r.queue.findIndex(u => !isFlyer(u.role) || this.flying < T.mutants.fly.most); if (up >= 0 && r.next <= 0 && this.alive < (this.night ? crowd(this.night.night, r.wave) : R.maxAlive)) {
-        const far = r.room.spawns.filter(s => s.open <= 0.05).sort((a, b) => Math.hypot(b.ox - p.x, b.oz - p.z) - Math.hypot(a.ox - p.x, a.oz - p.z)), s = far[Math.floor(Math.random() * Math.min(3, far.length))] ?? r.room.spawns[0], u = r.queue.splice(up, 1)[0];
-        s.open = 1; r.next = this.stock ? 0.8 : 0.38; const e = isFlyer(u.role) ? new Flyer(this, u.role, u.level, r.room, s) : new Enemy(this, u.role, u.level, r.room, s, false, null, this.somebody(u.role)); if (e.special) { const who = SPECIALS[e.special]; this.tip(`special ${e.special}`, who.tip); this.hear('roar', s.x, s.z); } if (this.stock && (u.role === 'Grunt' || u.role === 'Bomber')) e.greedy = this.thieves++ % 2 === 0; this.enemies.push(e); this.hear('spawn', s.x, s.z); if (u.role !== 'Boss') for (let i = 0; i < 6; i++) this.fx.add({ at: { x: s.ox, y: 0.3, z: s.oz }, vel: { x: Math.random() * 3 - 1.5, y: 0.8, z: Math.random() * 3 - 1.5 }, drag: 2, size: 0.3, end: 0.9, life: 0.8, sprite: 'puff', color: '#cfe8d8' });
+        const u = r.queue.splice(up, 1)[0], k = this.stock, thief = !!k && (u.role === 'Grunt' || u.role === 'Bomber') && this.thieves++ % 2 === 0;
+        // at home they come from two sides: one party goes for the hero from afar, the other for the goods by the shortest way
+        const off = (s: { ox: number; oz: number }) => thief ? -Math.hypot(s.ox - k!.x, s.oz - k!.z) : Math.hypot(s.ox - p.x, s.oz - p.z), far = r.room.spawns.filter(s => s.open <= 0.05).sort((a, b) => off(b) - off(a)), s = far[Math.floor(Math.random() * Math.min(3, far.length))] ?? r.room.spawns[0];
+        s.open = 1; r.next = this.stock ? 0.8 : 0.38; const e = isFlyer(u.role) ? new Flyer(this, u.role, u.level, r.room, s) : new Enemy(this, u.role, u.level, r.room, s, false, null, this.somebody(u.role)); if (e.special) { const who = SPECIALS[e.special]; this.tip(`special ${e.special}`, who.tip); this.hear('roar', s.x, s.z); } e.greedy = thief; this.enemies.push(e); this.hear('spawn', s.x, s.z); if (u.role !== 'Boss') for (let i = 0; i < 6; i++) this.fx.add({ at: { x: s.ox, y: 0.3, z: s.oz }, vel: { x: Math.random() * 3 - 1.5, y: 0.8, z: Math.random() * 3 - 1.5 }, drag: 2, size: 0.3, end: 0.9, life: 0.8, sprite: 'puff', color: '#cfe8d8' });
         const about = isKin(u.role) ? T.mutants.kin[u.role].tip : isFlyer(u.role) ? T.mutants.fly[u.role].tip : ''; if (about) this.tip(u.role, about);
         if (u.role === 'Boss') this.meet(e, s);
       }
@@ -777,9 +780,9 @@ export class Raid {
     if (this.state === 'over' || this.state === 'ride') return; this.curtain(); sound.siren(0); this.won = win; this.seconds = this.time - this.began; if (atHome(this.spec) || !this.player.alive) this.finish(win); else { this.hud.fade(false, 0.1); this.board('pickup'); }
   }
   private finish(win: boolean) {
-    this.state = 'over'; const keep = win || this.night ? 1 : R.retreatKeep, loot: Cost = {}; if (win) { for (const d of this.drops) this.found.push(d.item); this.xp += R.xpWin * this.scaleXp; if (!this.spec.drill) this.loot.gold = (this.loot.gold ?? 0) + winGold(this.spec); }
+    this.state = 'over'; const keep = win || this.night ? 1 : R.retreatKeep, loot: Cost = {}; if (win) { for (const d of this.drops) this.found.push(d.item); this.xp += R.xpWin * this.scaleXp; if (!this.spec.drill) this.loot.gold = (this.loot.gold ?? 0) + winGold(this.spec) + (this.stock ? Math.round(R.defend.gold * this.stock.left) : 0); }
     for (const [k, v] of Object.entries(this.loot)) loot[k as Res] = Math.round(v! * keep);
-    this.result = { name: this.spec.name, win, drill: this.spec.drill, rival: this.spec.rival, defend: this.spec.defend, night: this.night ? { day: this.night.night.day, survived: this.night.survived, wave: this.rooms[1].wave } : undefined, match: this.match ? { us: this.match.us, them: this.match.them } : undefined, deaths: this.match?.deaths ?? R.resurrections - this.lives, xp: Math.round(this.xp), loot, weapons: this.found, kills: this.kills, headshots: this.headshots, streak: this.streak.best, seconds: Math.round(this.seconds), rooms: this.cleared }; this.onEnd(this.result);
+    this.result = { name: this.spec.name, win, drill: this.spec.drill, rival: this.spec.rival, defend: this.spec.defend, kept: this.stock?.left, night: this.night ? { day: this.night.night.day, survived: this.night.survived, wave: this.rooms[1].wave } : undefined, match: this.match ? { us: this.match.us, them: this.match.them } : undefined, deaths: this.match?.deaths ?? R.resurrections - this.lives, xp: Math.round(this.xp * (win || this.night || this.match ? 1 : R.retreatXp)), loot, weapons: this.found, kills: this.kills, headshots: this.headshots, streak: this.streak.best, seconds: Math.round(this.seconds), rooms: this.cleared }; this.onEnd(this.result);
   }
   dispose() {
     for (const e of this.enemies) this.scene.add(e.rig.root); sound.slow(1); sound.dull(0); sound.siren(0); this.hud.stop(); this.fx.clear(); const u = this.pipe.look.uniforms; u.uDying.value = u.uBeat.value = u.uHurt.value = u.uRage.value = u.uGrey.value = u.uFrost.value = u.uDark.value = 0; release(this.scene);

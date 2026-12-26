@@ -2,7 +2,7 @@ import { price, T, WEAPONS, weapon, type Weapon, type WeaponClass } from './data
 import { pick, type Rng } from './rng';
 
 export type Mod = 'damage' | 'rate' | 'magazine' | 'accuracy' | 'reload';
-export interface WeaponItem { uid: number; alias: string; rarity: number; mods: Partial<Record<Mod, number>>; /** What the gunsmith has made of it; fresh from a crate it has none, which is level 1. */ level?: number; /** What it does that no other gun does. */ power?: Power }
+export interface WeaponItem { uid: number; alias: string; rarity: number; mods: Partial<Record<Mod, number>>; /** What the gunsmith has made of it; fresh from a crate it has none, which is level 1. */ level?: number; /** Levels it was made with; nobody paid for them. */ given?: number; /** What it does that no other gun does. */ power?: Power }
 
 export type Power = 'bounce' | 'cryo' | 'toss';
 export const POWERS: Record<Power, { name: string; text: string; cls: WeaponClass[]; color: string }> = {
@@ -60,7 +60,9 @@ const step = (item: WeaponItem, level: number) => price(Math.round(G.upgradeCost
 /** The next level of a gun; the workshop has to be as far along as the gun is. */
 export const gunUpgrade = (item: WeaponItem) => { const l = gunLevel(item); return { cost: step(item, l), time: G.upgradeTime * (weapon(item.alias).meta / 10) ** 0.5 * G.timeGrowth ** (l - 1), workshop: l }; };
 /** What went into it so far. */
-export const invested = (item: WeaponItem) => Array.from({ length: gunLevel(item) - 1 }, (_, i) => step(item, i + 1)).reduce((a, b) => a + b, 0);
+export const invested = (item: WeaponItem) => Array.from({ length: gunLevel(item) - 1 }, (_, i) => i + 1 > (item.given ?? 0) ? step(item, i + 1) : 0).reduce((a, b) => a + b, 0);
+/** A gun as the workshop makes it, before the small extras. */
+export const plain = (alias: string, level = 1): WeaponItem => ({ uid: 0, alias, rarity: T.economy.producedRarity, mods: { damage: T.rarity[T.economy.producedRarity].bonus }, level });
 
 export function stats(item: WeaponItem): Weapon {
   const w = weapon(item.alias), m = item.mods;

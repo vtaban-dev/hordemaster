@@ -3,12 +3,12 @@ Construction Yard (HQ),construction_yard,1,,0,0,0,0,0,,,,,,,150,yes
 Construction Yard (HQ),construction_yard,2,,3000,3000,0,0,60,,,,,,,180,yes
 Construction Yard (HQ),construction_yard,3,,36000,36000,0,0,300,,,,,,,200,yes
 Construction Yard (HQ),construction_yard,4,,400000,400000,0,0,1800,,,,,,,240,yes
-Construction Yard (HQ),construction_yard,5,,1600000,1600000,1200000,1200000,14400,,,,,,,280,yes
-Construction Yard (HQ),construction_yard,6,,4800000,4800000,3600000,3600000,43200,,,,,,,300,yes
-Construction Yard (HQ),construction_yard,7,,12000000,12000000,12000000,12000000,172800,,,,,,,320,yes
-Construction Yard (HQ),construction_yard,8,,24000000,24000000,24000000,24000000,432000,,,,,,,350,yes
-Construction Yard (HQ),construction_yard,9,,40000000,40000000,40000000,40000000,1036800,,,,,,,400,yes
-Construction Yard (HQ),construction_yard,10,,90000000,90000000,90000000,90000000,1728000,,,,,,,450,yes
+Construction Yard (HQ),construction_yard,5,,1250000,1250000,300000,300000,14400,,,,,,,280,yes
+Construction Yard (HQ),construction_yard,6,,3300000,3300000,800000,800000,43200,,,,,,,300,yes
+Construction Yard (HQ),construction_yard,7,,8200000,8200000,2050000,2050000,172800,,,,,,,320,yes
+Construction Yard (HQ),construction_yard,8,,24000000,24000000,4200000,4200000,432000,,,,,,,350,yes
+Construction Yard (HQ),construction_yard,9,,40000000,40000000,7000000,7000000,1036800,,,,,,,400,yes
+Construction Yard (HQ),construction_yard,10,,90000000,90000000,15500000,15500000,1728000,,,,,,,450,yes
 Forge,sawmill,1,1,0,500,0,0,1,500,500,,,,,150,yes
 Forge,sawmill,2,,0,1000,0,0,60,2000,4000,,,,,,as research bonus
 Forge,sawmill,3,,0,9000,0,0,600,5000,20000,,,,,,as research bonus

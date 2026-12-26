@@ -1,5 +1,5 @@
 import { BUILDING_INFO, MUTANTS, NPC_BASES, TECHS, weapon, GUARD_ROLES, type BuildingType, type Quest } from '../rules/data';
-import { defence, levelOfType, ofType, questDone, questOf, weaponSlots, type GameState } from '../rules/economy';
+import { defence, yardShort, levelOfType, ofType, questDone, questOf, weaponSlots, type GameState } from '../rules/economy';
 
 /** One thing to press: the first of a list that is on the screen is the next step. */
 export interface Step { at: string; text: string }
@@ -24,7 +24,7 @@ function way(s: GameState, type: Quest['type'], t: string): Step[] {
   const b = ofType(s, t as BuildingType); if (Object.values(s.jobs).some(j => j && (j.target === t || j.target === String(b?.id)))) return [];
   const sign = (x = b) => step(`.sign[data-sign="${x?.id}"]`, `Open the ${BUILDING_INFO[x!.type].name}`), tile = (id: string | number, name: string) => step(`.tile[data-arg="${id}"]`, name), tab = (id: string, name: string) => step(`.dock [data-arg=${id}]`, name);
   switch (type) {
-    case 'raid': { const id = t === 'Drill' ? 'home' : `n${NPC_BASES.findIndex(x => x.name === t)}`; return [step(t === 'Drill' ? '.poster [data-act=drill]' : `.poster [data-act=attack][data-arg=${id}]`, 'Go get them'), step(`.pin[data-pin=${id}]`, `Pick ${t === 'Drill' ? 'your base' : t}`), tab('map', 'Go on a raid')]; }
+    case 'raid': { const at = NPC_BASES.findIndex(x => x.name === t), id = t === 'Drill' ? 'home' : `n${at}`; if (at >= 0 && yardShort(s, at)) return way(s, 'upgrade', 'hq'); return [step(t === 'Drill' ? '.poster [data-act=drill]' : `.poster [data-act=attack][data-arg=${id}]`, 'Go get them'), step(`.pin[data-pin=${id}]`, `Pick ${t === 'Drill' ? 'your base' : t}`), tab('map', 'Go on a raid')]; }
     case 'collect': return [step(`.side [data-act=collect][data-arg="${b!.id}"]`, 'Collect it'), sign()];
     case 'build': return [step(`.pick [data-act=place][data-arg=${t}]`, 'Place it'), tile(t, BUILDING_INFO[t as BuildingType].name), step('.hintbar [data-act=drop]', 'Put it here'), tab('build', 'Open Build')];
     case 'upgrade': return [step(`.side [data-act=upgrade][data-arg="${b!.id}"]`, 'Upgrade it'), sign()];
