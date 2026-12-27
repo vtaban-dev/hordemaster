@@ -182,7 +182,7 @@ input[type=range] { accent-color: var(--y); height: 26px; }
 .settings { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; width: min(900px, 100%); } .settings section { display: grid; align-content: start; gap: 10px; padding: 14px 20px 16px; background: #0f1426; border-left: 4px solid var(--p3); } .settings h3 { font-size: 23px; color: var(--y); }
 .opt { display: grid; grid-template-columns: 104px 1fr; align-items: center; gap: 14px; min-height: 42px; font-weight: 600; font-size: 19px; text-align: left; } .opt input { width: 100%; margin: 0; } .settings section > .btn { width: 100%; }
 .seg { display: flex; gap: 3px; } .seg .btn { flex: 1 1 auto; min-height: 40px; padding: 4px 8px; font-size: 18px; clip-path: none; } .seg .btn:active { transform: none; }
-.prefs { display: grid; gap: 18px; justify-items: center; } .again { display: flex; align-items: center; justify-content: space-between; gap: 18px; width: min(900px, 100%); color: var(--dim); }
+.prefs { display: grid; gap: 18px; justify-items: center; } .again:not(:last-child) { justify-content: flex-start; } .again { display: flex; align-items: center; justify-content: space-between; gap: 18px; width: min(900px, 100%); color: var(--dim); }
 .pause { width: min(980px, 96vw); } .ways { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 16px; }
 .touch .pause { padding: 12px 26px 14px; gap: 10px; } .touch .pause h1 { font-size: 36px; } .touch .settings { gap: 8px 12px; } .touch .settings section { padding: 5px 16px 6px; gap: 3px; } .touch .settings h3 { font-size: 19px; } .touch .prefs { gap: 8px; } .touch .sheet .body:has(.prefs) { padding-top: 12px; padding-bottom: 10px; } .touch .ways .btn { min-height: 48px; padding: 6px 26px; }
 

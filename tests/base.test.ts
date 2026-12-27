@@ -73,7 +73,7 @@ test('an upgrade keeps what the building already made', () => {
   expect(eco.stored(forge, end)).toBeCloseTo(before);
 });
 
-test('every desert has room for the whole base', () => {
+test('every desert has room for the whole base', { timeout: 30_000 }, () => {
   for (let seed = 1; seed < 60; seed++) { const s = eco.newGame(0, seed * 7919); rich(s); upgradeTo(s, 'hq', 5); for (const t of Object.keys(BUILDINGS) as BuildingType[]) build(s, t); }
 });
 

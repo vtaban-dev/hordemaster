@@ -38,7 +38,7 @@ export class Flyer extends Enemy {
   }
 
   override update(dt: number) {
-    const { raid, wings: w } = this; if (this.dead) { this.tumble(dt); return; } if (!this.smoulder(dt)) return; this.clock += dt; this.wait -= dt;
+    const { raid, wings: w } = this; if (this.dead) { this.dim(dt); this.tumble(dt); return; } if (!this.smoulder(dt)) return; this.clock += dt; this.wait -= dt;
     if (this.hold) { const h = this.hold(this); this.x = h.x; this.z = h.z; this.feet = h.y; this.show(dt); return; }
     if (this.freeze > 0) { w.beat = 0; this.vy -= 20 * dt; this.feet += this.vy * dt; if (this.feet <= 0.1) { this.feet = 0.1; this.hp = 0; this.die({ x: 0, z: 0 }, false); return; } this.show(dt); return; } // ice does not fly
     const p = raid.player, dx = p.x - this.x, dz = p.z - this.z, dist = Math.hypot(dx, dz), awake = p.alive && raid.state === 'play', K = F[this.kind], clear = awake && sees(this.eye, { x: p.x, y: p.feet + 1.2, z: p.z }, raid.solids); w.beat = 1; w.rage = 0;

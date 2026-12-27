@@ -73,6 +73,7 @@ const LEAP = { air: 0.8, speed: 7.6, up: 0.72 };
 const CAMERA: Record<View, { back: number; side: number; up: number }> = { behind: { back: 2.9, side: 0.72, up: 0 }, shoulder: { back: 1.35, side: 0.46, up: 0.06 }, wide: { back: 4.3, side: 0.35, up: 0.55 }, first: { back: 0, side: 0, up: 0 } };
 const JUMP = { speed: 6.9, gravity: 17.5 }, BLAST = { barrel: 4.4, furnace: 8.5, countdown: 3.2 };
 
+/** How many times the size of a plain mutant, for the camera. */ const bulk = (e: Enemy) => Math.max(1, e.height / 2.2);
 /** One raid from landing to report: world, player, mutants, loot and clock. */
 export class Raid {
   readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.1, 400); readonly fx = new Fx();
@@ -208,10 +209,10 @@ export class Raid {
   private pace(real: number) {
     const p = this.player, to = this.last ? 0.12 + 0.5 * (this.last.t / this.last.len) ** 1.5 : p.dive > 0 ? LEAP.air / SKILLS.dive[(this.s.skills.dive ?? 1) - 1].duration : 1; this.warp = to === 1 && this.warp > 0.985 ? 1 : damp(this.warp, to, to < this.warp ? 22 : 8, real); sound.slow(this.warp); return real * this.warp;
   }
-  /** The last one falls slowly, seen from behind with the hero in the background. The trigger still works. */
+  /** The last one falls slowly, seen from behind with the hero in the background. A boss is seen from the side and from further away, or he is all legs and falls on the lens. The trigger still works. */
   private endFight(e: Enemy) {
-    const p = this.player, to = Math.atan2(p.x - e.x, p.z - e.z), o = { x: e.x, y: 1.2, z: e.z }; let eye: { a: number; r: number } | null = null;
-    for (const turn of [2.5, -2.5, 2, -2, 1.3, -1.3]) { const a = to + turn, r = Math.min(3.6, rayWorld(o, { x: Math.sin(a), y: 0, z: Math.cos(a) }, 4, this.solids) - 0.35); if (r > 1.8 && (!eye || r > eye.r + 0.5)) eye = { a, r }; }
+    const p = this.player, to = Math.atan2(p.x - e.x, p.z - e.z), o = { x: e.x, y: 1.2, z: e.z }; let eye: { a: number; r: number } | null = null; const far = 3.6 * bulk(e);
+    for (const turn of bulk(e) > 1.2 ? [1.7, -1.7, 1.3, -1.3, 2.1, -2.1] : [2.5, -2.5, 2, -2, 1.3, -1.3]) { const a = to + turn, r = Math.min(far, rayWorld(o, { x: Math.sin(a), y: 0, z: Math.cos(a) }, far + 0.4, this.solids) - 0.35); if (r > 1.8 && (!eye || r > eye.r + 0.5)) eye = { a, r }; }
     this.last = { e, t: 0, len: this.room.room.spec.type === 'hq' ? 2.7 : 2, eye, cool: 0.15 }; e.rig.mat.fx.uFlashAmount.value = 0.2; this.hud.finale(!!eye); sound.play('slam', 0, 0, 0.8);
   }
   private updateFinale(real: number) {
@@ -741,7 +742,7 @@ export class Raid {
     this.fovNow = damp(this.fovNow, scoped ? 20 : 68 + f * 8 - p.aim * (17 + f * 5) + p.sprint * 7, 14, dt); if (Math.abs(this.camera.fov - this.fovNow) > 0.01 || snap) { this.camera.fov = this.fovNow; this.camera.updateProjectionMatrix(); }
     this.rig.root.visible = !scoped && this.camDist > 0.75; const near = f > 0.6 ? 0.04 : 0.1; if (this.camera.near !== near) { this.camera.near = near; this.camera.updateProjectionMatrix(); }
     this.arms.rig.root.visible = !scoped && f > 0.9; if (f > 0) this.arms.update(this.camera, { ...this.pose, aim: p.aim, dt });
-    const l = this.last; if (l?.eye) { const at = l.e.rig.root.position, a = l.eye.a + l.t * 0.16, r = l.eye.r - l.t * 0.25; this.camera.position.set(l.e.x + Math.sin(a) * r, 0.75 + l.t * 0.25, l.e.z + Math.cos(a) * r); this.camera.lookAt(at.x + (p.x - at.x) * 0.12, Math.min(0.5, at.y) + 0.8, at.z + (p.z - at.z) * 0.12); this.camera.fov = 52; this.camera.updateProjectionMatrix(); this.rig.root.visible = true; }
+    const l = this.last; if (l?.eye) { const at = l.e.rig.root.position, k = bulk(l.e), a = l.eye.a + l.t * 0.16, r = l.eye.r - l.t * 0.25; this.camera.position.set(l.e.x + Math.sin(a) * r, 0.75 * k + l.t * 0.25, l.e.z + Math.cos(a) * r); this.camera.lookAt(at.x + (p.x - at.x) * 0.12, Math.min(0.5, at.y) + 0.8 * k ** 1.3, at.z + (p.z - at.z) * 0.12); this.camera.fov = Math.min(74, 52 * Math.max(1, 3.4 * k / l.eye.r) ** 0.7); this.camera.updateProjectionMatrix(); this.rig.root.visible = true; }
   }
   private updateLight(dt: number, snap = false) {
     const t = this.room.room.theme, pad = this.room.room.open, r = this.room.room, p = this.player, u = this.pipe.look.uniforms, k = snap ? 1 : 1 - Math.exp(-dt * 3), c = new THREE.Color();

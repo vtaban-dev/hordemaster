@@ -137,6 +137,7 @@ export class Enemy {
     this.rig.recoil(0.6); this.raid.fx.muzzle(from, to, 0.75, '#ff8a3c'); this.raid.hear('enemy', this.x, this.z);
   }
 
+  /** The hit that killed him stops glowing, and so does the fire. */ protected dim(dt: number) { const fx = this.rig.mat.fx; fx.uFlashAmount.value *= Math.exp(-dt * 18); fx.uBurn.value *= Math.exp(-dt * 2); }
   /** Flash, frost and fire on the body. False once the fire has finished it. */
   protected smoulder(dt: number) {
     const { raid } = this, fx = this.rig.mat.fx;
@@ -145,7 +146,7 @@ export class Enemy {
   }
   update(dt: number) {
     const { raid, rig } = this, fx = rig.mat.fx; this.swing = Math.max(0, this.swing - dt * 2.6);
-    if (this.dead) { rig.update({ vx: 0, vz: 0, crouch: 0, pitch: 0, aim: 0, sprint: 0, reload: 0, roll: 0, throwing: 0, dt }); if (rig.fallTime > 6) rig.root.position.y = -(rig.fallTime - 6) * 0.5; return; }
+    if (this.dead) { this.dim(dt); rig.update({ vx: 0, vz: 0, crouch: 0, pitch: 0, aim: 0, sprint: 0, reload: 0, roll: 0, throwing: 0, dt }); if (rig.fallTime > 6) rig.root.position.y = -(rig.fallTime - 6) * 0.5; return; }
     if (!this.smoulder(dt)) return;
     if (this.armored > 0) { this.armored -= dt; this.freeze = 0; fx.uFlashAmount.value = 0.15 + Math.sin(raid.time * 16) * 0.1; if (Math.random() < dt * 9) raid.fx.shell({ x: this.x, y: this.height * 0.5, z: this.z }, this.height * 0.45, this.height * 0.62, 0.3, this.def!.color, 1.2); }
     this.powers?.update(dt); this.table?.update(dt); if (this.air) { this.air.update(dt); rig.root.position.y = this.feet + this.bob; } if (this.core) this.vent(dt);
