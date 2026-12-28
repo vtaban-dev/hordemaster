@@ -3,8 +3,9 @@ import { rng } from '../rules/rng';
 import { inkMaterial } from './ink';
 import { FACTIONS, type Land } from './factions';
 import { Kit } from './kit';
+import { footShade } from './shade';
 
-const H = Math.PI / 2, mat = () => (own ??= inkMaterial(true)); let own: ReturnType<typeof inkMaterial> | null = null;
+const H = Math.PI / 2, mat = () => (own ??= inkMaterial(true, undefined, undefined, true)); let own: ReturnType<typeof inkMaterial> | null = null;
 const GREY = '#8792b0', DARK = '#262c42', STEEL = '#566080', GOLD = '#ffb000';
 
 /** One industrial tower of a base: stepped foot, a bundle of stacks, collars, decks and lamps. */
@@ -30,7 +31,7 @@ export function rampart(k: Kit, a: [number, number], b: [number, number], h = 5,
 
 /** Canyon land with a rival skyline. Nothing tall stands within reach of the points in `keep`. */
 export function desert(keep: { x: number; z: number }[] = [{ x: 0, z: 0 }], near = 27, land: Land = FACTIONS.home.land) {
-  const k = new Kit(), g = new THREE.Group(), r = rng(4242), free = (x: number, z: number, rad: number) => keep.every(c => Math.hypot(c.x - x, c.z - z) > near + rad), ROCK = land.rock, y0 = -0.7;
+  const k = new Kit(-0.7), g = new THREE.Group(), r = rng(4242), free = (x: number, z: number, rad: number) => keep.every(c => Math.hypot(c.x - x, c.z - z) > near + rad), ROCK = land.rock, y0 = -0.7;
   k.cyl(330, 1, { color: land.ground, gloss: 0.05, at: [0, y0 - 0.5, 0] }, 48);
   // mesas: hard bright strata over soft dark ones, each step a little out of line
   for (let i = 0, made = 0; made < 40 && i < 300; i++) {
@@ -47,5 +48,5 @@ export function desert(keep: { x: number; z: number }[] = [{ x: 0, z: 0 }], near
   }
   for (let i = 0; i < 46; i++) { const a = i / 46 * 6.283, h = 26 + r() * 40, w = 26 + r() * 20; k.tube([[-4, w * 1.4, w], [h * 0.55, w * 0.75, w * 0.5], [h, w * 0.12, w * 0.1]], { color: land.hill[i % 2], at: [Math.cos(a) * 285, 0, Math.sin(a) * 285], rot: [0, -a + H + r() * 0.4, 0] }, 7, false); }
   for (let i = 0, made = 0; made < 7 && i < 200; i++) { const a = r() * 6.283, R = 58 + r() * 60, x = Math.cos(a) * R, z = Math.sin(a) * R; if (!free(x, z, 9)) continue; made++; tower(k, x, z, 0.9 + r() * 0.6, made); const b = a + 0.16 + r() * 0.1; rampart(k, [x, z], [Math.cos(b) * R, Math.sin(b) * R], 4 + r() * 2, made); }
-  const m = new THREE.Mesh(k.build(), mat()); m.receiveShadow = true; g.add(m); return g;
+  const m = new THREE.Mesh(k.build(), mat()); m.receiveShadow = true; g.add(m); const dark = footShade(k.feet, y0 + 0.1, 1.6); if (dark) g.add(dark); return g;
 }

@@ -3,6 +3,7 @@ import { CELL, maze, type Edge, type Path } from '../rules/maze';
 import { BUILDING_INFO, RES, type BuildingType } from '../rules/data';
 import type { RoomSpec } from '../rules/raidspec';
 import { rng, type Rng } from '../rules/rng';
+import { footShade } from './shade';
 import { boxSolid, cylSolid, outline, NavGrid, type Solid } from '../raid/world';
 import { arrows, blot, emblem, graffiti, hazard, label, screen } from './decals';
 import { Haul } from './haul';
@@ -464,6 +465,8 @@ function layRoom(spec: RoomSpec, index: number, seed: number, owner: Faction, st
   const move = (s: Solid) => ({ ...s, x: s.x + x, z: s.z + z }), solids = [...b.solids.map(move), ...walls, ...props.map(p => p.solid)], nav = new NavGrid(x, z, solids, APOTHEM, 0.55, maze ? 0.5 : 1);
   const mesh = (k: Kit, cast: boolean, skin: Skin | null = null) => { if (k.empty) return; const m = new THREE.Mesh(k.build(), laid(skin)); if (cast) thrifty(m); m.castShadow = cast; m.receiveShadow = true; group.add(m); };
   mesh(shell, false); mesh(kit, true); mesh(b.clad, false, b.skin); mesh(b.blocks, true, b.skin); mesh(deck, false, style ? bare ? style.ground : style.floor : null);
+  // props are left out: they blow up, and their shade would stay
+  const dark = footShade([...b.solids, ...walls.map(w => ({ ...w, x: w.x - x, z: w.z - z }))].filter(s => s.y0 < 0.1), 0.03, 0.9); if (dark) group.add(dark);
   if (pad) { group.add(lay(emblem(owner.id, 5, t.accent, 0.8), 6, 0, -Math.PI / 2), lay(label(owner.sign, owner.id === 'home' ? 1.6 : 1.1, '#eef2fb', 0.8), 2.2, 11, 0)); }
   return { machines, spec, index, open, x, z, group, solids, nav, spawns, theme: t, chest, stash, haul, props, core, ship: dock?.ship ?? null, berth: dock?.berth.map(move) ?? [], covers: b.covers.map(c => ({ ...c, x: c.x + x, z: c.z + z })).filter(c => nav.free(c.x, c.z)) };
 }

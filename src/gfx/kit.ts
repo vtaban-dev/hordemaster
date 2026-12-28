@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { touch } from '../mobile';
+import type { Foot } from './shade';
 
 export type V3 = [number, number, number];
 export interface Paint {
@@ -20,6 +21,8 @@ const C = new THREE.Color(), A = new THREE.Vector3(), B = new THREE.Vector3(), N
 export class Kit {
   private pos: number[] = []; private nor: number[] = []; private col: number[] = []; private fx: number[] = [];
   private stack = [new THREE.Matrix4()];
+  /** Where parts touch the ground, for `footShade`. */ readonly feet: (Foot & { top: number })[] = [];
+  constructor(/** Height of the ground to look for feet on. */ private ground?: number) {}
 
   push(at: V3 = [0, 0, 0], rot: V3 = [0, 0, 0], scale: number | V3 = 1) {
     this.stack.push(this.top.clone().multiply(compose(at, rot, scale)));
@@ -31,7 +34,7 @@ export class Kit {
   /** pos and nor are flat triangle lists. */
   raw(pos: ArrayLike<number>, nor: ArrayLike<number> | null, p: Paint = {}, shade?: ArrayLike<number>) {
     const m = this.top.clone().multiply(compose(p.at, p.rot, p.scale)), nm = new THREE.Matrix3().getNormalMatrix(m), flip = m.determinant() < 0;
-    C.set(p.color ?? '#ffffff');
+    C.set(p.color ?? '#ffffff'); const from = this.pos.length;
     const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], w = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     for (let i = 0; i < pos.length; i += 9) {
       for (let k = 0; k < 3; k++) v[k].fromArray(pos, i + k * 3).applyMatrix4(m);
@@ -47,7 +50,16 @@ export class Kit {
         this.col.push(C.r * q, C.g * q, C.b * q); this.fx.push(p.glow ?? 0, p.panel ?? 0, p.gloss ?? 0.22);
       }
     }
+    if (this.ground !== undefined) this.foot(from, this.ground);
     return this;
+  }
+
+  /** Notes what the part that starts at `from` covers of the ground. Sheets of land and small stuff do not count. */
+  private foot(from: number, ground: number) {
+    const p = this.pos; let low = Infinity, top = -Infinity, n = 0, x = 0, z = 0, xx = 0, xz = 0, zz = 0; for (let i = from + 1; i < p.length; i += 3) { low = Math.min(low, p[i]); top = Math.max(top, p[i]); } if (low > ground + 0.35 || top < ground + 0.6) return;
+    const each = (fn: (x: number, z: number) => void) => { for (let i = from; i < p.length; i += 3) if (p[i + 1] < Math.max(low, ground) + 0.5) fn(p[i], p[i + 2]); }; each((a, b) => { n++; x += a; z += b; }); if (!n) return; x /= n; z /= n; each((a, b) => { a -= x; b -= z; xx += a * a; xz += a * b; zz += b * b; });
+    const turn = -0.5 * Math.atan2(2 * xz, xx - zz), cos = Math.cos(turn), sin = Math.sin(turn); let hx = 0, hz = 0; each((a, b) => { a -= x; b -= z; hx = Math.max(hx, Math.abs(a * cos - b * sin)); hz = Math.max(hz, Math.abs(a * sin + b * cos)); });
+    if (Math.max(hx, hz) > 0.1 && Math.max(hx, hz) < 24) this.feet.push({ x, z, hx, hz, cos, sin, round: true, top });
   }
 
   geo(g: THREE.BufferGeometry, p: Paint = {}, flat = false) {

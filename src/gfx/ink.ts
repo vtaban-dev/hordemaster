@@ -8,7 +8,8 @@ export const INFO_OUT = 'layout(location = 1) out highp vec4 gInfo;\n';
 
 let tex: THREE.Texture | null = null, ramp: THREE.Texture | null = null;
 /** What polished surfaces mirror. The raid tints it per room so armor, walls and floor sit in the same light. */
-export const env = { uEnvSky: { value: new THREE.Color('#6b9eff') }, uEnvGround: { value: new THREE.Color('#8c4219') }, uEnvLamp: { value: new THREE.Color('#fff2db') }, uEnvAccent: { value: new THREE.Color('#ff8a28') } };
+export const env = { uEnvSky: { value: new THREE.Color('#6b9eff') }, uEnvGround: { value: new THREE.Color('#8c4219') }, uEnvLamp: { value: new THREE.Color('#fff2db') }, uEnvAccent: { value: new THREE.Color('#ff8a28') },
+  /** Clouds over open land: how far they have drifted, in metres, and how dark they lie on it. */ uEnvCloud: { value: new THREE.Vector2(0, 0) }, /** Indoors: how much colour the walls lose with distance, so that whoever stands before them does not get lost. */ uEnvCalm: { value: 0 } };
 const shared = { uInk: { value: null as THREE.Texture | null }, uRelief: { value: null as THREE.Texture | null }, uShade: { value: new THREE.Color('#1a1440') }, ...env };
 
 export interface InkUniforms {
@@ -18,12 +19,12 @@ export interface InkUniforms {
 export interface InkMaterial extends THREE.MeshToonMaterial { fx: InkUniforms }
 
 /** The one surface material. `world` textures follow world space (rooms); otherwise they stick to the object (characters). */
-export function inkMaterial(world: boolean, scale = world ? 0.11 : 0.9, /** What it is laid with. */ skin?: Skin): InkMaterial {
+export function inkMaterial(world: boolean, scale = world ? 0.11 : 0.9, /** What it is laid with. */ skin?: Skin, /** Open land: sun and wind have been at it, and clouds pass over it. */ land = false): InkMaterial {
   tex ??= inkTexture(); ramp ??= toonRamp();
   shared.uInk.value = tex; shared.uRelief.value ??= reliefTexture();
   const m = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: ramp }) as InkMaterial;
   m.fx = { uFlash: { value: new THREE.Color('#fff') }, uFlashAmount: { value: 0 }, uFreeze: { value: 0 }, uBurn: { value: 0 }, uScale: { value: scale }, uThreat: { value: 0 }, uReach: { value: 1 } };
-  m.defines = { ...m.defines, RELIEF: world ? '1.0' : '1.25', ...(world ? { INK_WORLD: 1 } : {}), ...(touch ? { ONE_SIDE: 1 } : {}), ...(skin ? { PATTERN: 1 } : {}) };
+  m.defines = { ...m.defines, RELIEF: world ? '1.0' : '1.25', ...(world ? { INK_WORLD: 1 } : {}), ...(touch ? { ONE_SIDE: 1 } : {}), ...(skin ? { PATTERN: 1 } : {}), ...(land ? { LAND: 1 } : {}) };
   const laid = skin && { uPat: { value: patternTexture(skin.pattern) }, uPatA: { value: new THREE.Color(skin.a) }, uPatB: { value: new THREE.Color(skin.b) }, uPatSize: { value: 1 / skin.size } };
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, shared, m.fx, laid);
@@ -65,6 +66,11 @@ export function inkMaterial(world: boolean, scale = world ? 0.11 : 0.9, /** What
         #else
           vec3 tri(float k) { vec3 p = vTP * k, w = tw; return texture2D(uInk, p.zy).rgb * w.x + texture2D(uInk, p.xz).rgb * w.y + texture2D(uInk, p.xy).rgb * w.z; }
         #endif
+        uniform vec2 uEnvCloud; uniform float uEnvCalm;
+        #ifdef LAND
+          // soft islands a few metres (or a few dozen) across, out of nothing but waves
+          float isles(vec2 p) { p += 0.8 * sin(p.yx * 1.3 + vec2(0.4, 1.9)); return sin(p.x) * sin(p.y * 0.9 + 1.0) + 0.45 * sin(p.x * 2.1 + p.y * 1.7); }
+        #endif
         vec3 bump;
         float inkHatch;
         // a painted photo studio: bright sky, dark horizon, a warm and a coloured softbox
@@ -89,6 +95,20 @@ export function inkMaterial(world: boolean, scale = world ? 0.11 : 0.9, /** What
           diffuseColor.rgb *= mix(1.0, surf.r * 1.06, 0.4);
         #else
           diffuseColor.rgb *= mix(1.0, surf.r * 1.03, 0.10);
+        #endif
+        #ifdef LAND
+        {
+          float bare = (1.0 - step(0.3, vFx.z)) * (1.0 - step(0.01, vFx.y)), up = normalize(vTN).y, steep = 1.0 - smoothstep(0.3, 0.6, up), wide = isles(vTP.xz * 0.045), fine = isles(vTP.xz * 0.21 + 3.0);
+          // flat ground in patches, sunburnt and cool; cliffs in layers, darker towards the foot
+          vec3 flats = mix(vec3(0.86, 0.90, 0.98), vec3(1.07, 1.03, 0.95), smoothstep(-0.35, 0.45, wide)) * mix(0.93, 1.04, smoothstep(-0.1, 0.1, fine));
+          float layer = sin(vTP.y * 0.85 + wide * 1.6 + fine * 0.35);
+          vec3 cliff = mix(vec3(0.88, 0.85, 0.93), vec3(1.04, 1.02, 0.99), mix(1.0, smoothstep(-0.75, -0.5, layer), 1.0 - smoothstep(50.0, 130.0, vDist))) * mix(0.86, 1.04, smoothstep(0.0, 14.0, vTP.y));
+          diffuseColor.rgb *= mix(vec3(1.0), mix(flats, cliff, steep), bare);
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.56, 0.61, 0.80), smoothstep(0.25, 0.5, isles((vTP.xz + vec2(uEnvCloud.x, 0.0)) * 0.05)) * uEnvCloud.y);
+        }
+        #endif
+        #ifdef INK_WORLD
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) * 0.9 + 0.012, uEnvCalm * smoothstep(5.0, 24.0, vDist) * (1.0 - clamp(vFx.x, 0.0, 1.0) * 0.6));
         #endif
         #ifdef INK_WORLD
           relief = vFx.y * (1.0 - far);
