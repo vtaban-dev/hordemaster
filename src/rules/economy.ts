@@ -435,8 +435,7 @@ export function applyRaid(s: GameState, r: RaidResult): RaidOutcome {
 }
 
 export const questOf = (s: GameState) => QUESTS[s.quest] as Quest | undefined;
-export function questProgress(s: GameState): number {
-  const q = questOf(s);
+export function questProgress(s: GameState, q: Pick<Quest, 'type' | 'target'> | undefined = questOf(s)): number {
   if (!q) return 0;
   switch (q.type) {
     case 'raid': return s.cleared[q.target] ?? 0;

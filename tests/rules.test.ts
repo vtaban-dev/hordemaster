@@ -87,7 +87,7 @@ test('the way in changes from base to base', () => {
   expect(approach(playerSpec(eco.newGame(0)))).toBeNull();
 });
 test('the first guard is one step away at any time', () => {
-  const s = eco.newGame(0); expect(firstGuard(s)).toEqual({ type: 'build', target: 'mutantlab' });
+  const s = eco.newGame(0); expect(firstGuard(s)).toEqual({ type: 'build', target: 'mutantlab', goal: 1 });
   s.buildings.push({ ...s.buildings[1], id: 99, type: 'mutantlab' }); expect(firstGuard(s).type).toBe('mutant');
   s.mutants.Grunt = 1; expect(firstGuard(s).type).toBe('guard'); expect(guide(s, { type: 'raid', target: 'Drill' })[0].at).toContain('guard+');
   s.buildings[1].guards.Grunt = 1; expect(guide(s, { type: 'raid', target: 'Drill' })[0].at).toContain('drill');

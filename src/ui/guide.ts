@@ -1,23 +1,23 @@
 import { BUILDING_INFO, MUTANTS, NPC_BASES, TECHS, weapon, GUARD_ROLES, type BuildingType, type Quest } from '../rules/data';
-import { defence, yardShort, levelOfType, ofType, questDone, questOf, weaponSlots, type GameState } from '../rules/economy';
+import { defence, yardShort, levelOfType, ofType, questDone, questOf, questProgress, weaponSlots, type GameState } from '../rules/economy';
 
 /** One thing to press: the first of a list that is on the screen is the next step. */
 export interface Step { at: string; text: string }
 const step = (at: string, text: string): Step => ({ at, text });
 const shelf: Record<string, string> = { Pistol: 'pistol', SMG: 'smg', Shotgun: 'shotgun' };
 
-/** Something the player asked the way to: the current quest, or a first guard. */
-export type Errand = Pick<Quest, 'type' | 'target'>;
+/** Something the player asked the way to: the current quest, or a first guard. With a `goal`, it is over once that is reached, whichever press did it. */
+export type Errand = Pick<Quest, 'type' | 'target'> & { goal?: number };
 /** Teaches the base by doing: the way to what the current quest asks for, the last press first. Every kind of quest is shown once; `taught` is saved with the game. */
 export function guide(s: GameState, errand: Errand | null = null): Step[] {
-  if (errand) return way(s, errand.type, errand.target);
+  if (errand) return errand.goal !== undefined && questProgress(s, errand) >= errand.goal ? [] : way(s, errand.type, errand.target);
   const q = questOf(s), taught = s.taught ?? []; if (!q || s.revenge) return [];
   if (questDone(s)) return taught.includes('claim') ? [] : [step('.quest [data-act=claim]', 'Take your reward'), step('.modal .x', 'Close this')];
   return taught.includes(`base-${q.type}`) ? [] : way(s, q.type, q.target);
 }
 /** What is missing for the first guard in the first room: the lab, a mutant, or only the order. */
 export function firstGuard(s: GameState): Errand {
-  return GUARD_ROLES.some(r => s.mutants[r]) ? { type: 'guard', target: '' } : levelOfType(s, 'mutantlab') ? { type: 'mutant', target: GUARD_ROLES[0] } : { type: 'build', target: 'mutantlab' };
+  return GUARD_ROLES.some(r => s.mutants[r]) ? { type: 'guard', target: '' } : levelOfType(s, 'mutantlab') ? { type: 'mutant', target: GUARD_ROLES[0], goal: 1 } : { type: 'build', target: 'mutantlab', goal: 1 };
 }
 function way(s: GameState, type: Quest['type'], t: string): Step[] {
   if (t === 'Drill' && !defence(s)) { const n = firstGuard(s); return way(s, n.type, n.target); }
