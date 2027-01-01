@@ -14,7 +14,7 @@ import { type Daily } from './daily';
 
 export interface Building extends Placed { level: number; since: number; guards: Partial<Record<GuardRole, number>> }
 export type JobKind = 'build' | 'research' | 'workshop' | 'mutant';
-export interface Job { kind: JobKind; target: string; label: string; start: number; end: number }
+export interface Job { kind: JobKind; target: string; label: string; start: number; end: number; /** What took time off it last, for the reports. */ hurried?: 'gold' | 'ad' }
 
 export type View = 'behind' | 'shoulder' | 'wide' | 'first';
 /** Camera views of a raid, in the order the view key goes through them. */
@@ -29,7 +29,7 @@ export interface GameState {
   techs: string[]; mutants: Partial<Record<GuardRole, number>>;
   jobs: Partial<Record<JobKind, Job>>;
   /** What is gone from today's black market. */ market?: { day: number; sold: number[] };
-  quest: number; progress: number; cleared: Record<string, number>; rivalSeed: number; /** Lessons of the first raid already learned; bases from before there were any have none. */ taught?: string[]; /** Special mutants already met, so each is introduced once. */ met?: string[]; /** A horde master on the way to the player's base. */ revenge?: NpcBase; /** The last Night Shift that counted. */ night?: NightLog; /** Goals met in the bases of the road, a bit each. */ goals?: Record<string, number>;
+  quest: number; progress: number; cleared: Record<string, number>; /** Attacks on every base, and how strong the hero was at the last one; for the reports. */ tries?: Record<string, { n: number; might: string }>; rivalSeed: number; /** Lessons of the first raid already learned; bases from before there were any have none. */ taught?: string[]; /** Special mutants already met, so each is introduced once. */ met?: string[]; /** A horde master on the way to the player's base. */ revenge?: NpcBase; /** The last Night Shift that counted. */ night?: NightLog; /** Goals met in the bases of the road, a bit each. */ goals?: Record<string, number>;
   /** Today's jobs, the days in a row, and what the advertisements have paid. */ daily?: Daily;
   settings: { music: number; sfx: number; sensitivity: number; quality: 'high' | 'low'; /** Phones: pictures a second; 30 keeps it cool and saves the battery. */ frames?: 60 | 30; view?: View; /** Phones: pull the aim to the nearest mutant (on unless switched off), and shoot by itself when it is there. */ aimAssist?: boolean; autoFire?: boolean; /** Controller: how fast the stick turns the view, and whether it shakes. */ padSpeed?: number; rumble?: boolean };
 }

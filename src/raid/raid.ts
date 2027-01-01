@@ -81,7 +81,7 @@ export class Raid {
   state: 'play' | 'dead' | 'haul' | 'ride' | 'over' = 'play'; private stateTime = 0; cur = 0; readonly loot: Cost = {}; found: WeaponItem[] = []; kills = 0; headshots = 0; xp = 0; cleared = 0; private result: RaidResult | null = null;
   readonly player; readonly slots: (Slot | null)[]; slot = 0; readonly skills: { id: SkillId; level: number; ready: number; cost: number; cooldown: number }[]; drops: Drop[] = []; near: Drop | null = null;
   /** Rooms that are drawn and alive right now. */ private vis = new Set<number>(); /** Somebody is after the player. */ private hot: boolean | null = null; /** The mutant that can be taken down from behind. */ prey: Enemy | null = null;
-  onEnd: (r: RaidResult) => void = () => undefined;
+  onEnd: (r: RaidResult) => void = () => undefined; /** The hero went down. */ onFall: () => void = () => undefined; onBoost: (taken: BoostId, cards: BoostId[]) => void = () => undefined;
   /** The ship is flying the hero in or out: no controls, no meters. Changes are announced through `onRide`. */
   ride: Flight | null = null; onRide: () => void = () => undefined; private away = -1; private won = false; private began = 0; private seconds = 0; private owner: Faction;
   private rig: Rig; private arms: Arms; /** 0 behind the hero, 1 through their eyes. */ private first = 0; private cam = { ...CAMERA.behind }; private pose: Pose = REST; private suit: Gear; private shots: Live[] = []; private orbs: Orb[] = []; private doorSolids: Solid[]; private outside: THREE.Group;
@@ -175,6 +175,7 @@ export class Raid {
   /** On a phone: what the thumb is aiming near, and whether a shot now would land on it. */ private mark: unknown = null; private sure = false;
   get sensitivity() { return this.s.settings.sensitivity; }
   get holsters() { return this.suit.weaponSlots; }
+  /** Seconds since the fighting began. */ get fought() { return Math.round(this.time - this.began); } /** Where they are, counted from 1. */ get roomNo() { return this.cur + 1; }
   get room() { return this.rooms[this.cur]; }
   get scoped() { return this.player.aim > 0.8 && this.gun.w.cls === 'Rifle' && this.player.reload <= 0; }
   get props() { return this.room.props; }
@@ -432,7 +433,7 @@ export class Raid {
     const key = c.cards.findIndex((_, n) => i.pressed.has(`Digit${n + 1}`)); if (key >= 0) this.pickBoost(key); else if (i.pressed.has('Enter') || (!touch && i.clicked.has(0))) this.pickBoost(c.on);
   }
   pickBoost(n: number) {
-    const b = this.choice?.cards[n], p = this.player; if (!b) return; this.boosts.push(b.id); this.choice = null; this.hud.choose(null); this.input.release(); sound.play('level'); this.hud.toast(`${b.name}: ${b.text}`, 'good'); this.fx.shell({ x: p.x, y: 1, z: p.z }, 0.3, 4, 0.5, b.color, 2);
+    const b = this.choice?.cards[n], p = this.player; if (!b) return; this.boosts.push(b.id); this.onBoost(b.id, this.choice!.cards.map(c => c.id)); this.choice = null; this.hud.choose(null); this.input.release(); sound.play('level'); this.hud.toast(`${b.name}: ${b.text}`, 'good'); this.fx.shell({ x: p.x, y: 1, z: p.z }, 0.3, 4, 0.5, b.color, 2);
     if (b.id === 'tough') { p.maxHp = Math.round(p.maxHp * 1.3); p.hp = p.maxHp; } if (b.id === 'mind') for (const k of this.skills) { k.cooldown *= 0.65; k.ready = Math.min(k.ready, this.time + k.cooldown); } if (b.id === 'grit') this.grit = true;
   }
   /** One more kill in the row: every step pays gold and more experience. */
@@ -536,7 +537,7 @@ export class Raid {
     p.hp -= damageTaken(raw, playerDR(this.suit.defense, meta)); this.regenAt = this.time + P.regenDelay; this.hurtK = 1; this.rig.hit(); this.shake(0.22); this.input.rumble(0.7, 0.4, 140); sound.play('hurt'); this.hud.hurtFrom(fromX, fromZ);
     if (this.has('spikes') && this.time - this.spikeAt > 1.2) { this.spikeAt = this.time; const at = new THREE.Vector3(p.x, 1, p.z); this.fx.shell(at, 0.4, 5, 0.35, '#c98cff', 2.2); this.hear('ping', p.x, p.z); this.blast(at, 5, 14 * (1 + S.damagePerPlayerLevel * (this.level - 1))); }
     if (p.hp <= 0 && this.grit) { this.grit = false; p.hp = p.maxHp * 0.25; p.safe = this.time + 1.8; this.hud.toast('Not today', 'good'); this.fx.shell({ x: p.x, y: 1, z: p.z }, 0.3, 5, 0.5, '#fff0a0', 2.4); sound.play('shield'); }
-    if (p.hp > 0) return; p.hp = 0; p.frozen = 0; this.act = null; this.streak.n = 0; p.alive = false; this.state = 'dead'; this.stateTime = 0; if (this.match) { this.match.deaths++; this.match.score(false); } else this.lives--; this.rig.die(new THREE.Vector3((p.x - fromX) * 0.3, 2, (p.z - fromZ) * 0.3).clampLength(1, 3.5), false); this.hud.died(this.lives);
+    if (p.hp > 0) return; p.hp = 0; p.frozen = 0; this.act = null; this.streak.n = 0; p.alive = false; this.state = 'dead'; this.stateTime = 0; if (this.match) { this.match.deaths++; this.match.score(false); } else this.lives--; this.onFall(); this.rig.die(new THREE.Vector3((p.x - fromX) * 0.3, 2, (p.z - fromZ) * 0.3).clampLength(1, 3.5), false); this.hud.died(this.lives);
   }
   /** Asked once, when the last life is gone: the raid stands still until `secondWind` or the end. */ onLast: (() => void) | null = null;
   secondWind() { this.lives = 0; this.revive(); }

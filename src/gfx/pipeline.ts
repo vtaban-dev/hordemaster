@@ -276,6 +276,7 @@ export class Pipeline {
   }
 
   /** What the machine manages at the moment, for the test page. */
+  /** What a slow machine has given up so far: 0 is nothing. */ get step() { return this.pace.step; }
   get report() { return `${this.target.width} x ${this.target.height} on ${this.renderer.domElement.width} x ${this.renderer.domElement.height}, step ${this.pace.step}, ${Math.round(1 / this.pace.mean)} frames`; }
   /** Keeps the frame rate by giving up looks, and takes them back when it can (gfx/pace.ts). */
   watch(dt: number, goal = 60) { if (document.visibilityState === 'visible' && this.pace.frame(dt, goal)) this.resize(); }
